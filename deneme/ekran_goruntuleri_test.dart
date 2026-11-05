@@ -1,7 +1,9 @@
 // Arayüzün ekran görüntülerini üretir (GitHub'da "Ekran görüntüleri" iş akışı):
 //   flutter test --update-goldens deneme/ekran_goruntuleri_test.dart
 // Çıktı: deneme/goldens/*.png
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:egitim_asistani/app_services.dart';
 import 'package:egitim_asistani/rag/embedder.dart';
@@ -80,7 +82,28 @@ void main() {
     });
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({'conversationMode': true});
-    s = await AppServices.createAt(Directory.systemTemp.createTempSync('ekran').path);
+    final root = Directory.systemTemp.createTempSync('ekran').path;
+    // Örnek hazır kütüphane (Vikipedi): uygulamanın okuduğu şemayla küçük bir dizin.
+    final libDir = Directory('$root/kutuphaneler/vikipedi')..createSync(recursive: true);
+    final lib = IndexStore.open('${libDir.path}/kutuphane.sqlite');
+    for (final (title, text) in [
+      ('Yunus Emre', 'Yunus Emre (1238-1320), Anadolu\'da yaşamış Türk halk ozanı ve mutasavvıftır. '
+          'Şiirlerinde sade bir Türkçe kullanmış, ilahi aşkı ve insan sevgisini işlemiştir. Divan ve Risaletü\'n-Nushiyye adlı eserleri vardır.'),
+      ('Ankara', 'Ankara, Türkiye\'nin başkenti ve en kalabalık ikinci şehridir.'),
+    ]) {
+      final id = lib.addDocument(title, 'vikipedi:1');
+      lib.addChunks(id, [(page: 1, heading: title, text: text, vector: Float32List(0))]);
+      lib.setDocumentStatus(id, 'ready', pages: 1);
+    }
+    lib.dispose();
+    File('${libDir.path}/kutuphane.json').writeAsStringSync(jsonEncode({
+      'tur': 'kutuphane', 'id': 'vikipedi', 'ad': 'Türkçe Vikipedi', 'kisa': 'Vikipedi', 'oncelik': 3,
+      'aciklama': 'Genel kültür ansiklopedisi (maddelerin giriş ve ilk bölümleri)',
+      'lisans': 'İçerik: tr.wikipedia.org katkıcıları · CC BY-SA 4.0', 'tarih': '2026-11-01',
+      'belge': 412530, 'bayt': 1610612736, 'dosya': 'kutuphane.sqlite',
+    }));
+    s = await AppServices.createAt(root);
+    await s.loadLibraries();
 
     final emb = HashingEmbedder();
     for (final (title, pages) in [
@@ -156,6 +179,21 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
     });
   });
+  testWidgets('kütüphaneden cevap', (t) async {
+    await shot(t, '9_kutuphane_cevap', act: () async {
+      await t.enterText(find.byType(TextField).first, 'Yunus Emre kimdir?');
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      for (var i = 0; i < 15; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('ayarlar kütüphaneler', (t) => shot(t, '10_ayarlar_kutuphaneler', tab: 3, act: () async {
+        await t.scrollUntilVisible(find.text('Kütüphane paketi kur'), 400, scrollable: find.byType(Scrollable).first);
+        await t.pump(const Duration(milliseconds: 300));
+      }));
   testWidgets('kurulum', (t) => shot(t, '0_kurulum', home: SetupScreen(services: s, forceReinstall: true)));
   testWidgets('okuyucu', (t) {
     final doc = s.index.listDocuments().firstWhere((d) => d.path != IndexStore.notesPath);

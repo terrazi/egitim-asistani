@@ -560,6 +560,8 @@ class _Intro extends StatelessWidget {
       (Icons.auto_awesome, s.aiReady ? 'Yapay zeka: ${s.llm!.name}' : 'Yapay zeka kurulu değil', s.aiReady),
       (Icons.record_voice_over_outlined, s.speechReady ? 'Sesli konuşma hazır' : 'Ses kurulu değil', s.speechReady),
       (Icons.library_books_outlined, '$books kitap', books > 0),
+      if (s.libraries.any(s.libraryEnabled))
+        (Icons.local_library_outlined, s.libraries.where(s.libraryEnabled).map((l) => l.short).join(' · '), true),
     ];
     return Padding(
       padding: const EdgeInsets.only(top: 8),
