@@ -157,6 +157,41 @@ void main() {
       expect(a.sources, isEmpty);
     });
 
+    test('matematik: model denklem kurar, hesabı kod yapar (modelin yanlış sonucu düzeltilir)', () async {
+      final llm = _Llm('BİLİNMEYEN: x = babanın bugünkü yaşı\nDENKLEM: x + 6 = 3*(x/4 + 6)\nSONUÇ: 52\nCEVAP: E');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final a = await solver.solve(parseQuestion('Bir babanın yaşı, oğlunun yaşının 4 katıdır. 6 yıl sonra babanın yaşı '
+          'oğlunun yaşının 3 katı olacaktır. Buna göre babanın bugünkü yaşı kaçtır?\nA) 44\nB) 40\nC) 48\nD) 36\nE) 52'));
+      expect(a.solution!.answer, 'C');
+      expect(a.solution!.explanation, contains('x + 6 = 3*(x/4 + 6)'));
+      expect(a.solution!.options.firstWhere((o) => o.label == 'C').fits, isTrue);
+      expect(a.solution!.options.firstWhere((o) => o.label == 'E').reason, contains('sağlamıyor'));
+      expect(llm.grammar, contains('eq ::= "DENKLEM: " side "=" side'));
+      expect(llm.turns!.last.text, contains('BİLİNMEYEN: x ='));
+    });
+
+    test('matematik: doğrusal olmayan denklem (iş problemi) ve harfle yazılan sonuç', () async {
+      final solver = QuestionSolver(
+          store: store, retriever: retriever, llm: _Llm('BİLİNMEYEN: x = gün\nDENKLEM: 1/12 + 1/6 = 1/x\nSONUÇ: 6\nCEVAP: A'));
+      const soru = 'Bir işi Ahmet tek başına 12 günde, Burak tek başına 6 günde bitirebilmektedir. İkisi birlikte bu işi '
+          'kaç günde bitirir?\nA) 6\nB) 3\nC) 5\nD) 4\nE) 9';
+      expect((await solver.solve(parseQuestion(soru))).solution!.answer, 'D');
+      // Denklem bozuksa modelin "SONUÇ: D" satırı kullanılır.
+      solver.llm = _Llm('BİLİNMEYEN: x = gün\nDENKLEM: x = (\nSONUÇ: D\nCEVAP: A');
+      expect((await solver.solve(parseQuestion(soru))).solution!.answer, 'D');
+    });
+
+    test('mantık: birden çok DOĞRU varsa SONUÇ satırındaki cevap seçenekle eşlenir', () async {
+      final llm = _Llm('SONUÇ: Deniz\nA) Ece: en sağda | DOĞRU\nB) Cem: dördüncü | YANLIŞ\nC) Banu: ikinci | YANLIŞ\n'
+          'D) Ali: birinci | YANLIŞ\nE) Deniz: üçüncü sırada | DOĞRU\nCEVAP: D');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final a = await solver.solve(parseQuestion('Ali, Banu, Cem, Deniz ve Ece adlı beş arkadaş bir sırada yan yana '
+          'oturmaktadır. Bilinenler şunlardır:\n- Ali en soldadır.\n- Cem, Deniz\'in hemen sağındadır.\n- Ece en sağdadır.\n'
+          '- Banu, Ali\'nin hemen sağındadır.\nBuna göre soldan üçüncü sırada kim oturmaktadır?\nA) Ece\nB) Cem\nC) Banu\nD) Ali\nE) Deniz'));
+      expect(a.solution!.answer, 'E');
+      expect(llm.grammar, contains('res ::= "SONUÇ: "'));
+    });
+
     test('İngilizce soru İngilizce yönergeyle çözülür, kitaplarda aranmaz', () async {
       final llm = _Llm('A) alleviated: wrong meaning | YANLIŞ\nB) precipitated: caused by events | DOĞRU\n'
           'C) refuted: wrong | YANLIŞ\nCEVAP: B');

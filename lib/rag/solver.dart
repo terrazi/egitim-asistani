@@ -21,6 +21,7 @@ import 'dictionary.dart';
 import 'exam_domain.dart';
 import 'index_store.dart';
 import 'llm_engine.dart';
+import 'math_expr.dart';
 import 'question_parser.dart';
 import 'retriever.dart';
 
@@ -620,9 +621,14 @@ Rules:
   static const String mathSystemPrompt = '''
 Sen dikkatli bir matematik öğretmenisin. Soruyu adım adım çözer, her işlemi kontrol edersin.
 Kurallar:
-- Önce verilenleri ve isteneni belirle, sonra denklemi kur ve çöz.
-- Bulduğun sonucu soruda verilenlere yerleştirerek doğrula.
-- Kısa yaz. Madde işareti ve kalın yazı kullanma.''';
+- Sorunun istediği değere x de ve soruyu yalnızca x içeren tek bir denkleme çevir.
+- Birden çok bilinmeyen varsa önce onları bul; denklemde x dışında harf kullanma.
+- Denklemde yalnızca sayılar, x, + - * / ^ ( ) ve = kullan. Yüzdeleri 40/100 gibi yaz.
+- Kısa yaz. Madde işareti ve kalın yazı kullanma.
+Örnek: "Bir babanın yaşı oğlunun yaşının 3 katıdır. 10 yıl sonra babanın yaşı oğlununkinin 2 katı olacaktır. Babanın bugünkü yaşı kaçtır?"
+BİLİNMEYEN: x = babanın bugünkü yaşı
+DENKLEM: x + 10 = 2*(x/3 + 10)
+SONUÇ: 30''';
 
   static const String logicSystemPrompt = '''
 Sen dikkatli bir mantık öğretmenisin. Verilen koşulları tek tek uygular, olası bütün yerleşimleri kontrol edersin.
@@ -689,17 +695,22 @@ Kurallar:
         }
         b.writeln();
         if (domain == ExamDomain.matematik) {
-          b.writeln('Soruyu adım adım çöz ve sonucu bul. İlk satıra SONUÇ: bulduğun değer yaz. Sonra her seçenek için bir satır '
-              'yaz: kısa gerekçe, | işareti ve karar (sonuca eşit olan seçenek DOĞRU, diğerleri YANLIŞ). Son satıra CEVAP: harf yaz:');
-          b.writeln('SONUÇ: değer');
+          b.writeln('Sorunun istediği değere x de. Soruyu x içeren tek bir denkleme çevir, denklemi çöz ve sonucu '
+              'seçeneklerle karşılaştır. Şu biçimde yaz:');
+          b.writeln('BİLİNMEYEN: x = (sorunun istediği değer)');
+          b.writeln('DENKLEM: (x içeren denklem)');
+          b.writeln("SONUÇ: (x'in değeri)");
+          b.writeln('CEVAP: harf');
+          return b.toString().trim();
         } else {
           if (q.negative) {
             b.writeln('Dikkat: soru olumsuz soruluyor ("${_negativeWord(q.question)}"). Bu yüzden her seçeneği olumsuzluğu '
                 'yok sayarak değerlendir: seçenekteki bilgi doğruysa, soru konusuyla uyuşuyorsa DOĞRU; yanlışsa, '
                 'uyuşmuyorsa YANLIŞ yaz. Cevap, YANLIŞ olan (uymayan) seçenektir.');
           } else if (domain == ExamDomain.mantik) {
-            b.writeln('Koşulları tek tek uygula. Her seçenek için: koşullardan kesin olarak çıkıyorsa DOĞRU, '
-                'çıkmıyorsa YANLIŞ yaz. Cevap, DOĞRU olan seçenektir.');
+            b.writeln('Koşulları tek tek uygula ve sorunun cevabını bul. İlk satıra SONUÇ: ve yalnızca bulduğun cevabı yaz. '
+                'Sonra her seçenek için: koşullardan kesin olarak çıkıyorsa DOĞRU, çıkmıyorsa YANLIŞ yaz. '
+                'Cevap, DOĞRU olan seçenektir.');
           } else if (domain == ExamDomain.paragraf) {
             b.writeln('Her seçeneği yalnızca verilen metne ve anlam kurallarına göre değerlendir: soruya doğru cevap oluyorsa '
                 'DOĞRU, olmuyorsa YANLIŞ yaz. Cevap, DOĞRU olan seçenektir.');
@@ -709,6 +720,7 @@ Kurallar:
           }
           b.writeln('Her seçenek için bir satır yaz: önce $basis kısa gerekçe, sonra | işareti ve kararın '
               '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı. Son satıra CEVAP: harf yaz:');
+          if (domain == ExamDomain.mantik) b.writeln('SONUÇ: cevap');
         }
         for (final o in q.options) {
           b.writeln('${o.letter}) ${lineHead(o.text)}: kısa gerekçe | DOĞRU ya da YANLIŞ');
@@ -821,14 +833,19 @@ Kurallar:
     // aksi hâlde doğru bulduğu şıkkı ilk satıra "A)" diye yazıp harfleri kaydırıyor.
     final heads = [for (final t in texts) lineHead(t)];
     final isMath = domain == ExamDomain.matematik && q.kind == QuestionKind.coktanSecmeli;
-    final grammar = buildGrammar(
-      labels,
-      heads,
-      answerLetters: q.kind == QuestionKind.dogruYanlis ? null : [for (final o in q.options) o.letter],
-      resultLine: isMath,
-    );
+    final isLogic = domain == ExamDomain.mantik && q.kind == QuestionKind.coktanSecmeli;
+    final letters = [for (final o in q.options) o.letter];
+    // Sayısal soru: model denklem kurar, hesabı kod yapar (seçenek satırı yok).
+    final grammar = isMath
+        ? buildMathGrammar(letters)
+        : buildGrammar(
+            labels,
+            heads,
+            answerLetters: q.kind == QuestionKind.dogruYanlis ? null : letters,
+            resultLine: isLogic,
+          );
     final headTokens = heads.fold<int>(0, (n, h) => n + h.length ~/ 2 + 3);
-    final maxTokens = math.min(900, 40 + headTokens + 58 * labels.length);
+    final maxTokens = isMath ? 240 : math.min(900, 40 + headTokens + 58 * labels.length);
 
     var current = _pending(q);
     var out = '';
@@ -871,6 +888,7 @@ Kurallar:
     refresh();
     debugOutput?.call(out);
 
+    if (isMath) return _mathResult(q, out, current);
     final verdicts = isMc ? current.options : current.statements;
     final modelAnswer = finalLetter(out);
     switch (q.kind) {
@@ -889,14 +907,14 @@ Kurallar:
         final target = !q.negative;
         final cands = [for (final v in verdicts) if (v.fits == target) v.label];
         String? letter;
-        // Matematik: modelin bulduğu sonuç bir seçeneğe birebir eşitse o seçenek.
-        final result = isMath ? RegExp(r'SONUÇ:\s*([^\n]+)').firstMatch(out)?.group(1) : null;
-        final byValue = result == null ? null : resultValue(result);
-        final valueLetter = byValue == null ? null : optionForValue(byValue, q.options);
-        if (valueLetter != null) {
-          letter = valueLetter;
-        } else if (cands.length == 1) {
+        // Mantık: kararlar tek bir seçeneği göstermiyorsa modelin "SONUÇ:" satırındaki
+        // cevap, seçenek metniyle eşlenir.
+        final result = isLogic ? RegExp(r'SONUÇ:\s*([^\n]+)').firstMatch(out)?.group(1) : null;
+        final textLetter = result == null ? null : optionForText(result, q.options);
+        if (cands.length == 1) {
           letter = cands.first;
+        } else if (textLetter != null) {
+          letter = textLetter;
         } else if (modelAnswer != null && q.option(modelAnswer) != null && (cands.isEmpty || cands.contains(modelAnswer))) {
           letter = modelAnswer;
         } else if (cands.length > 1) {
@@ -913,6 +931,84 @@ Kurallar:
         return current.copyWith(answer: letter, explanation: reason);
     }
   }
+
+  /// Sayısal soru: modelin denklemi her seçenek değeriyle denetlenir; tek
+  /// seçenek sağlıyorsa cevap odur. Olmazsa denklemin kökü, sonra modelin
+  /// "SONUÇ:" değeri, en son "CEVAP:" harfi kullanılır.
+  Solution _mathResult(ParsedQuestion q, String out, Solution current) {
+    String? line(String key) => RegExp('$key:\\s*([^\\n]+)').firstMatch(out)?.group(1)?.trim();
+    final unknown = line('BİLİNMEYEN')?.replaceFirst(RegExp(r'^x\s*=\s*'), '');
+    final eqText = line('DENKLEM');
+    final resText = line('SONUÇ');
+    final eq = eqText == null ? null : Equation.parse(eqText);
+    final values = {for (final o in q.options) o.letter: parseNumber(o.text)};
+    String? letter;
+    if (eq != null) {
+      final sat = [for (final e in values.entries) if (e.value != null && eq.satisfiedBy(e.value!)) e.key];
+      if (sat.length == 1) letter = sat.first;
+      if (letter == null) {
+        final x = eq.solve();
+        if (x != null) letter = optionForValue(x, q.options) ?? nearestOption(x, q.options);
+      }
+    }
+    if (letter == null && resText != null) {
+      final v = resultValue(resText);
+      if (v != null) letter = optionForValue(v, q.options) ?? nearestOption(v, q.options);
+      final m = RegExp(r'^\(?([A-E])\)?\.?$').firstMatch(resText);
+      if (letter == null && m != null && q.option(m[1]!) != null) letter = m[1];
+    }
+    final model = finalLetter(out);
+    if (letter == null && model != null && q.option(model) != null) letter = model;
+
+    final options = [
+      for (final o in q.options)
+        Verdict(
+          label: o.letter,
+          text: o.text,
+          fits: letter == null ? null : o.letter == letter,
+          reason: eq == null || values[o.letter] == null
+              ? ''
+              : eq.satisfiedBy(values[o.letter]!)
+                  ? 'x = ${o.text} denklemi sağlıyor.'
+                  : 'x = ${o.text} denklemi sağlamıyor.',
+        ),
+    ];
+    final chosen = letter == null ? null : q.option(letter);
+    final explanation = eq != null && chosen != null && eq.satisfiedBy(values[letter] ?? double.nan)
+        ? '${unknown ?? 'x'} x olsun: ${eq.text}. Bu denklemi sağlayan değer ${chosen.text}.'
+        : (eqText != null ? 'Denklem: $eqText. ' : '') + (resText != null ? 'Sonuç: $resText.' : '');
+    return current.copyWith(answer: letter, options: options, explanation: explanation.trim());
+  }
+
+  /// "SONUÇ: Deniz" → metni sonuçta geçen tek seçenek.
+  static String? optionForText(String result, List<QuestionOption> options) {
+    final r = ' ${trFold(result)} ';
+    final hits = [
+      for (final o in options)
+        if (trFold(o.text).isNotEmpty && r.contains(' ${trFold(o.text)} ')) o.letter,
+    ];
+    return hits.length == 1 ? hits.first : null;
+  }
+
+  /// Yuvarlanmış sonuç (ör. 0,333 yerine 1/3): %1 yakınındaki tek seçenek.
+  static String? nearestOption(double value, List<QuestionOption> options) {
+    final hits = [
+      for (final o in options)
+        if (parseNumber(o.text) case final v? when (v - value).abs() <= 0.01 * math.max(1.0, v.abs())) o.letter,
+    ];
+    return hits.length == 1 ? hits.first : null;
+  }
+
+  /// Sayısal soruların biçim kuralı: bilinmeyen, denklem (yalnızca sayı, x ve
+  /// işlem işaretleri), sonuç ve cevap harfi.
+  static String buildMathGrammar(List<String> answerLetters) => [
+        'root ::= unk eq res ans',
+        r'unk ::= "BİLİNMEYEN: x = " [^\n]{2,80} "\n"',
+        r'eq ::= "DENKLEM: " side "=" side "\n"',
+        r'side ::= [-0-9xX+*/()., ^%]{1,90}',
+        r'res ::= "SONUÇ: " [^\n]{1,60} "\n"',
+        'ans ::= "CEVAP: " (${answerLetters.map((l) => '"$l"').join(' | ')})',
+      ].join('\n');
 
   static String _statementsExplanation(ParsedQuestion q, List<Verdict> st) {
     final ok = [for (final v in st) if (v.fits == true) v.label];

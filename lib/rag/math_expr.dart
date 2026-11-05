@@ -1,0 +1,193 @@
+/// Küçük denklem ayrıştırıcı: yapay zeka sayısal soruyu "x + 6 = 3*(x/4 + 6)"
+/// gibi tek bilinmeyenli bir denkleme çevirir; hesabı kod yapar. Küçük dil
+/// modelleri denklem kurmakta, hesaplamaktan çok daha başarılıdır.
+library;
+
+import 'dart:math' as math;
+
+typedef _Fn = double Function(double x);
+
+/// İki taraflı denklem.
+class Equation {
+  Equation._(this._lhs, this._rhs, this.text);
+
+  final _Fn _lhs, _rhs;
+
+  /// Ayrıştırılan (sadeleştirilmiş) yazım.
+  final String text;
+
+  /// "x + 6 = 3(x/4 + 6)", "0,4x + 6 = 0,5·(x + 6)", "x = 800 × 0,75 × 1,1".
+  /// Ayrıştırılamazsa null.
+  static Equation? parse(String input) {
+    final parts = _normalize(input).split('=');
+    if (parts.length != 2 || parts[0].trim().isEmpty || parts[1].trim().isEmpty) return null;
+    try {
+      final l = _Parser(parts[0]).parseAll();
+      final r = _Parser(parts[1]).parseAll();
+      return Equation._(l, r, '${parts[0].trim()} = ${parts[1].trim()}');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// [x] denklemi sağlıyor mu (yuvarlama payıyla)?
+  bool satisfiedBy(double x) {
+    final l = _lhs(x), r = _rhs(x);
+    if (!l.isFinite || !r.isFinite) return false;
+    return (l - r).abs() <= 1e-6 * (1 + l.abs() + r.abs());
+  }
+
+  double _f(double x) => _lhs(x) - _rhs(x);
+
+  /// Denklemin kökü: doğrusal ise kesin, değilse sayısal arama (bulunamazsa null).
+  double? solve() {
+    final f0 = _f(0), f1 = _f(1), f2 = _f(2);
+    if (f0.isFinite && f1.isFinite && f2.isFinite) {
+      final slope = f1 - f0;
+      // Doğrusal: üç noktada eğim aynı.
+      if (slope.abs() > 1e-12 && ((f2 - f1) - slope).abs() <= 1e-9 * (1 + slope.abs())) {
+        final x = -f0 / slope;
+        if (satisfiedBy(x)) return x;
+      }
+    }
+    // Doğrusal değil (ör. 1/12 + 1/6 = 1/x): işaret değişimini tara, ikiye bölerek daralt.
+    const points = [0.001, 0.01, 0.1, 0.5, 1, 2, 3, 5, 8, 10, 15, 20, 30, 50, 75, 100, 200, 500, 1000, 5000, 1e4, 1e5, 1e6];
+    final xs = [...points.reversed.map((p) => -p), ...points];
+    for (var i = 0; i + 1 < xs.length; i++) {
+      var a = xs[i], b = xs[i + 1];
+      var fa = _f(a), fb = _f(b);
+      if (!fa.isFinite || !fb.isFinite) continue;
+      if (fa == 0) return a;
+      if (fa.sign == fb.sign) continue;
+      for (var k = 0; k < 200; k++) {
+        final m = (a + b) / 2;
+        final fm = _f(m);
+        if (!fm.isFinite) break;
+        if (fa.sign == fm.sign) {
+          a = m;
+          fa = fm;
+        } else {
+          b = m;
+        }
+      }
+      final x = (a + b) / 2;
+      if (satisfiedBy(x)) return x;
+    }
+    return null;
+  }
+
+  static String _normalize(String s) {
+    var t = s
+        .replaceAll('−', '-')
+        .replaceAll('–', '-')
+        .replaceAll('×', '*')
+        .replaceAll('·', '*')
+        .replaceAll('⋅', '*')
+        .replaceAll('÷', '/')
+        .replaceAll('X', 'x');
+    // Ondalık virgül: "0,75" → "0.75"
+    t = t.replaceAllMapped(RegExp(r'(\d),(\d)'), (m) => '${m[1]}.${m[2]}');
+    return t;
+  }
+}
+
+class _Parser {
+  _Parser(String s) : _s = s.replaceAll(' ', '');
+  final String _s;
+  int _i = 0;
+
+  _Fn parseAll() {
+    final e = _expr();
+    if (_i != _s.length) throw const FormatException('fazla karakter');
+    return e;
+  }
+
+  String? get _c => _i < _s.length ? _s[_i] : null;
+
+  // expr := term (('+'|'-') term)*
+  _Fn _expr() {
+    var left = _term();
+    while (_c == '+' || _c == '-') {
+      final op = _s[_i++];
+      final a = left, b = _term();
+      left = op == '+' ? (x) => a(x) + b(x) : (x) => a(x) - b(x);
+    }
+    return left;
+  }
+
+  // term := power (('*'|'/'|örtük çarpma) power)*
+  _Fn _term() {
+    var left = _unary();
+    while (true) {
+      final c = _c;
+      if (c == '*' || c == '/') {
+        _i++;
+        final a = left, b = _unary();
+        left = c == '*' ? (x) => a(x) * b(x) : (x) => a(x) / b(x);
+      } else if (c != null && (c == '(' || c == 'x' || _digit(c))) {
+        // "3x", "3(x+1)", "(x+1)(x-1)", "x(x+2)"
+        final a = left, b = _power();
+        left = (x) => a(x) * b(x);
+      } else {
+        return left;
+      }
+    }
+  }
+
+  _Fn _unary() {
+    if (_c == '-') {
+      _i++;
+      final a = _unary();
+      return (x) => -a(x);
+    }
+    if (_c == '+') {
+      _i++;
+      return _unary();
+    }
+    return _power();
+  }
+
+  // power := atom ('^' unary)?  ve yüzde: "40%" → 0,4
+  _Fn _power() {
+    var base = _atom();
+    while (_c == '%') {
+      _i++;
+      final a = base;
+      base = (x) => a(x) / 100;
+    }
+    if (_c == '^') {
+      _i++;
+      final a = base, e = _unary();
+      return (x) => math.pow(a(x), e(x)).toDouble();
+    }
+    return base;
+  }
+
+  _Fn _atom() {
+    final c = _c;
+    if (c == null) throw const FormatException('eksik');
+    if (c == '(') {
+      _i++;
+      final e = _expr();
+      if (_c != ')') throw const FormatException('parantez');
+      _i++;
+      return e;
+    }
+    if (c == 'x') {
+      _i++;
+      return (x) => x;
+    }
+    if (_digit(c) || c == '.') {
+      final start = _i;
+      while (_c != null && (_digit(_c!) || _c == '.')) {
+        _i++;
+      }
+      final v = double.tryParse(_s.substring(start, _i));
+      if (v == null) throw const FormatException('sayı');
+      return (_) => v;
+    }
+    throw FormatException('beklenmeyen: $c');
+  }
+
+  static bool _digit(String c) => c.codeUnitAt(0) >= 48 && c.codeUnitAt(0) <= 57;
+}
