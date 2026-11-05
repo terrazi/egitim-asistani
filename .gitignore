@@ -19,3 +19,6 @@ cikti/
 # flutter create ile CI'da üretilen platform klasörleri
 /android/
 /ios/
+
+# Denemelerde indirilen PDFium
+.pdfium/

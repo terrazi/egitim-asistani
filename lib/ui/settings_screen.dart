@@ -404,7 +404,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           // ------------------------------------------------ Cihaz
-          const _Header('Hakkında', icon: Icons.info_outline, subtitle: 'Eğitim Asistanı 0.5 · telefon bilgisi ve gizlilik'),
+          const _Header('Hakkında', icon: Icons.info_outline, subtitle: 'Eğitim Asistanı 1.0 · telefon bilgisi ve gizlilik'),
           Text(s.profile.summary),
           const SizedBox(height: 4),
           const Text('Tüm işlemler telefonda yapılır. Doküman, ses ve görüntü internete gönderilmez.'),

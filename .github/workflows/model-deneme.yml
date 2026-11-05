@@ -59,6 +59,12 @@ jobs:
 
       - name: Paketleri indir
         run: flutter pub get
+      - name: PDFium (telefondaki PDF okuyucusunun motoru)
+        run: |
+          mkdir -p .pdfium
+          curl -sSL --retry 3 "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8125/pdfium-linux-x64.tgz" | tar xz -C .pdfium
+          echo "PDFIUM_PATH=$PWD/.pdfium/lib/libpdfium.so" >> "$GITHUB_ENV"
+          ls -l .pdfium/lib
 
       - name: Birim testleri
         continue-on-error: true
@@ -100,6 +106,12 @@ jobs:
           flutter-version: 3.47.x
           cache: true
       - run: flutter pub get
+      - name: PDFium (telefondaki PDF okuyucusunun motoru)
+        run: |
+          mkdir -p .pdfium
+          curl -sSL --retry 3 "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8125/pdfium-linux-x64.tgz" | tar xz -C .pdfium
+          echo "PDFIUM_PATH=$PWD/.pdfium/lib/libpdfium.so" >> "$GITHUB_ENV"
+          ls -l .pdfium/lib
       - name: PDF okuma denetimi
         env:
           DENEME_DIR: deneme/kullanici

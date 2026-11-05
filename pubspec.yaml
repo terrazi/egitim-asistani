@@ -1,7 +1,7 @@
 name: egitim_asistani
 description: "Çevrimdışı Türkçe yapay zeka ders asistanı: belgelerden kaynaklı açıklama, sesli sohbet, kamera ile okuma, harici mikrofon/kulaklık/kamera desteği."
 publish_to: "none"
-version: 0.4.0+4
+version: 1.0.0+5
 
 environment:
   sdk: ">=3.10.7 <4.0.0"
