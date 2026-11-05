@@ -276,6 +276,52 @@ def meb_kur() -> None:
     upload([OUT / "meb-kutuphane.sqlite", OUT / "meb-kutuphane.json", OUT / "meb-rapor.txt"])
 
 
+SINAV_SAYFALARI = [
+    "https://osym.gov.tr/2025ales1-temel-soru-kitapcigi-ve-cevap-anahtari-yayimlandi",
+    "https://osym.gov.tr/2025ales2-temel-soru-kitapcigi-ve-cevap-anahtari-yayimlandi",
+    "https://osym.gov.tr/2025ales3-temel-soru-kitapcigi-ve-cevap-anahtari-yayimlandi",
+    "https://osym.gov.tr/2025yds1-temel-soru-kitapciklari-ve-cevap-anahtarlari-yayimlandi",
+    "https://osym.gov.tr/2025ydsingilizce-temel-soru-kitapcigi-ve-cevap-anahtari-yayimlandi",
+    "https://osym.gov.tr/2024yokdil1-sinavi-temel-soru-kitapciklari-ve-cevap-anahtarlari-yayimlandi",
+]
+
+
+def sinav_indir() -> None:
+    """ÖSYM'nin yayımladığı çıkmış soru kitapçıkları ve cevap anahtarları
+    (yalnızca doğruluk ölçmek için; kişisel kullanım)."""
+    d = OUT / "sinav"
+    d.mkdir(exist_ok=True)
+    found = []
+    for page in SINAV_SAYFALARI:
+        try:
+            body = fetch(page).decode("utf-8", "replace")
+        except Exception as e:  # noqa: BLE001
+            summary(f"- HATA {page}: {e}")
+            continue
+        exam = page.rsplit("/", 1)[-1].split("-")[0]
+        for href, label in ANCHOR.findall(body):
+            url = urllib.parse.urljoin(page, html.unescape(href.strip()))
+            if not url.lower().split("?")[0].endswith(".pdf"):
+                continue
+            text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", label))).strip()
+            found.append((exam, text, url))
+    paths = []
+    for i, (exam, text, url) in enumerate(found):
+        name = f"sinav-{exam}-{i:02d}-" + re.sub(r"[^A-Za-z0-9._-]+", "_", urllib.parse.unquote(url.rsplit("/", 1)[-1]))[-60:]
+        p = d / name
+        try:
+            p.write_bytes(fetch(_quote(url), timeout=300))
+        except Exception as e:  # noqa: BLE001
+            summary(f"- HATA {url}: {e}")
+            continue
+        paths.append(p)
+        summary(f"- {exam} · {text} · `{name}` ({p.stat().st_size / 1e6:.1f} MB)")
+    (d / "sinav-liste.json").write_text(
+        json.dumps([{"sinav": e, "baslik": t, "url": u} for e, t, u in found], ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    upload(paths + [d / "sinav-liste.json"])
+
+
 # ---------------------------------------------------------------- Vikipedi
 
 def vikipedi_indir() -> None:
@@ -293,4 +339,4 @@ def vikipedi_indir() -> None:
 
 
 if __name__ == "__main__":
-    {"meb-kesif": meb_kesif, "meb-sayfa": meb_sayfa, "meb-kur": meb_kur, "meb-indir": meb_indir, "vikipedi-indir": vikipedi_indir}[sys.argv[1]]()
+    {"meb-kesif": meb_kesif, "meb-sayfa": meb_sayfa, "meb-kur": meb_kur, "sinav-indir": sinav_indir, "meb-indir": meb_indir, "vikipedi-indir": vikipedi_indir}[sys.argv[1]]()
