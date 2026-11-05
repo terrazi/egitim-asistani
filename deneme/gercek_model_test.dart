@@ -109,6 +109,16 @@ void main() {
 
     // 2) Sorular
     final solver = QuestionSolver(store: store, retriever: Retriever(store, embedder), llm: llm);
+    // Telefondaki gibi İngilizce–Türkçe sözlük (kitaplar paketinde gelir): kelime sorularında şık tanımları.
+    final dictGz = File('deneme/sozluk/kutuphane.sqlite.gz');
+    if (dictGz.existsSync()) {
+      final dictPath = '${tmp.path}/sozluk.sqlite';
+      File(dictPath).writeAsBytesSync(gzip.decode(dictGz.readAsBytesSync()));
+      final dict = IndexStore.open(dictPath, label: 'Sözlük');
+      solver.dictionary = () => dict;
+      report.writeln('- İngilizce–Türkçe sözlük: ${dict.chunkCount} madde (telefondaki kitaplar paketindeki)');
+      report.writeln();
+    }
     var lastRaw = '';
     QuestionSolver.debugOutput = (raw) => lastRaw = raw;
     final lines = File('$dataDir/sorular.jsonl').readAsLinesSync().where((l) => l.trim().isNotEmpty).toList();
