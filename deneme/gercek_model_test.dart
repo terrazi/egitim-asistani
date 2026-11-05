@@ -112,7 +112,7 @@ void main() {
     var lastRaw = '';
     QuestionSolver.debugOutput = (raw) => lastRaw = raw;
     final lines = File('$dataDir/sorular.jsonl').readAsLinesSync().where((l) => l.trim().isNotEmpty).toList();
-    var correct = 0, solved = 0;
+    var correct = 0, solved = 0, evidenceCorrect = 0;
     final byType = <String, List<int>>{}; // tür → [doğru, toplam]
     var totalMs = 0;
     final rows = StringBuffer();
@@ -122,6 +122,9 @@ void main() {
       final text = item['soru'] as String;
       final key = (item['cevap'] as String).trim().toUpperCase();
       final q = parseQuestion(text);
+      // Yalnızca kitaptaki kanıtla (yapay zekasız) tahmin: karşılaştırma için.
+      final guess = q.kind == QuestionKind.dogruYanlis ? null : (await solver.solve(q, useAi: false)).solution?.answer;
+      if (guess == key) evidenceCorrect++;
       final t = Stopwatch()..start();
       lastRaw = '';
       final a = await solver.solve(q, deepThinking: deep);
@@ -145,7 +148,7 @@ void main() {
         c[1]++;
         if (ok) c[0]++;
       }
-      rows.writeln('| ${i + 1} | ${q.kind.name} | $key | $given | ${ok ? '✓' : '✗'} | '
+      rows.writeln('| ${i + 1} | ${q.kind.name} | $key | $given | ${ok ? '✓' : '✗'} | ${guess ?? '-'} | '
           '${(t.elapsedMilliseconds / 1000).toStringAsFixed(1)} | ${a.lowConfidence ? 'düşük' : ''} |');
       if (!ok) {
         wrong
@@ -183,8 +186,10 @@ void main() {
       ..writeln(byType.isEmpty
           ? ''
           : '| Soru türü | Doğru |\n| --- | --- |\n${byType.entries.map((e) => '| ${e.key} | ${e.value[0]}/${e.value[1]} |').join('\n')}\n')
-      ..writeln('| # | Tür | Doğru | Verilen | | Süre (sn) | Güven |')
-      ..writeln('| - | - | - | - | - | - | - |')
+      ..writeln('Yalnızca kitaptaki kanıtla (yapay zekasız) tahmin: **$evidenceCorrect/$n**.')
+      ..writeln()
+      ..writeln('| # | Tür | Doğru | Verilen | | Kanıt | Süre (sn) | Güven |')
+      ..writeln('| - | - | - | - | - | - | - | - |')
       ..write(rows)
       ..writeln();
     if (wrong.isNotEmpty) {

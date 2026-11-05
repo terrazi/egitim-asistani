@@ -169,7 +169,7 @@ def vikipedi(args) -> None:
     b = Builder(out / "kutuphane.sqlite")
     kept = skipped = 0
     max_chars = args.azami
-    files = sorted(glob.glob(os.path.join(args.girdi, "*", "wiki_*")))
+    files = [f for g in args.girdi for f in sorted(glob.glob(os.path.join(g, "*", "wiki_*")))]
     for fi, f in enumerate(files):
         with open(f, encoding="utf-8") as fh:
             for line in fh:
@@ -414,7 +414,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("vikipedi")
-    v.add_argument("--girdi", required=True)
+    v.add_argument("--girdi", required=True, action="append")
     v.add_argument("--cikti", required=True)
     v.add_argument("--tarih", default=time.strftime("%Y-%m-%d"))
     v.add_argument("--en-az", dest="en_az", type=int, default=200)

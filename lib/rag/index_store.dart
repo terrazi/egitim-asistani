@@ -274,18 +274,28 @@ class IndexStore {
       if (op == ' OR ' && stems.length == 1) break;
       final match = stems.map((s) => '"$s"*').join(op);
       // Kütüphanelerde FTS tablosu metin saklamaz (yer kazanmak için);
-      // eşleşen kök sayısı parça metninden hesaplanır.
+      // eşleşen kök sayısı parça metninden hesaplanır. Fazladan aday alınıp
+      // başlığı soruyla örtüşenler öne alınır ("Fotosentez" maddesi,
+      // "Anoksijenik fotosentez"ten önce).
       final rows = _db.select(
         'SELECT c.id AS id, c.heading AS heading, c.text AS text FROM chunks_fts f JOIN chunks c ON c.id = f.rowid '
         'WHERE chunks_fts MATCH ? ORDER BY bm25(chunks_fts) LIMIT ?',
-        [match, limit],
+        [match, limit * 4],
       );
       if (rows.isEmpty) continue;
-      return rows.map((r) {
-        final folded = ' ${trFold('${r['heading']} ${r['text']}')}';
+      final ranked = <({int id, int matchedTerms, int bonus, int order})>[];
+      var order = 0;
+      for (final r in rows) {
+        final heading = r['heading'] as String;
+        final folded = ' ${trFold('$heading ${r['text']}')}';
         final matched = stems.where((s) => folded.contains(' $s')).length;
-        return (id: r['id'] as int, matchedTerms: matched);
-      }).toList();
+        final titleWords = trFold(heading).split(' ').where((w) => w.isNotEmpty).toList();
+        final inTitle = stems.where((s) => titleWords.any((w) => w.startsWith(s))).length;
+        final bonus = inTitle == stems.length ? (titleWords.length == stems.length ? 3 : 2) : (inTitle > 0 ? 1 : 0);
+        ranked.add((id: r['id'] as int, matchedTerms: matched, bonus: bonus, order: order++));
+      }
+      ranked.sort((a, b) => a.bonus != b.bonus ? b.bonus.compareTo(a.bonus) : a.order.compareTo(b.order));
+      return [for (final x in ranked.take(limit)) (id: x.id, matchedTerms: x.matchedTerms)];
     }
     return const [];
   }
@@ -295,6 +305,9 @@ class IndexStore {
     'kimdir', 'kim', 'kimin', 'kime', 'kimi', 'nerede', 'nerededir', 'nereye', 'nereden', 'neresi', 'neresidir',
     'zaman', 'hangisi', 'hangisidir', 'kactir', 'kacinci', 'nelerdir', 'neydi', 'kimdi', 'nedir', 'ne', 'mi',
     'midir', 'mudur', 'misin', 'soyler', 'misiniz', 'bilgi', 'ver', 'hakkinda', 'anlatir', 'anlatin',
+    // Kesme işaretinden sonra kalan ekler: "Türkiye'nin" → "turkiye nin"
+    'nin', 'nun', 'in', 'un', 'dan', 'den', 'tan', 'ten', 'ndan', 'nden', 'na', 'ye', 'yi', 'yu', 'si', 'su', 'ni',
+    'nu', 'te', 'ta', 'dir', 'dur', 'tir', 'tur', 'li', 'lu', 'ler', 'lar', 'deki', 'daki',
   };
 
   /// Hazır öğrenilmiş kitapları (başka bir dizin dosyası) bu dizine ekler.
