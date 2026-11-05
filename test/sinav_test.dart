@@ -120,7 +120,7 @@ void main() {
       expect(plausibleTrOrEn(''), isTrue);
       expect(plausibleTrOrEn('Фотосинтез что это'), isFalse);
       expect(plausibleTrOrEn('Fotosintez nədir?'), isFalse); // Azerice
-      expect(plausibleTrOrEn('Wie funktioniert die Fotosynthese genau'), isFalse);
+      expect(plausibleTrOrEn('La fotosíntesis es un proceso'), isFalse);
     });
 
     test('İngilizce olumsuz soru sezilir', () {

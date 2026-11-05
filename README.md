@@ -189,6 +189,16 @@ kolaydır; gerçek ders kitabı ve sınav sorularıyla oran düşecektir.
 - **Tanım çıkarma** yazım kalıplarına dayanır; kalıp dışı yazılmış tanımlar
   bilgi bankasına girmez (ama kitap bölümü olarak aramada yine bulunur).
   Yanlış öğrenilen kavram Öğrendiklerim ekranından silinebilir.
+- **Sınav soruları:** ÖSYM'nin YDS / YÖKDİL / ALES soru kitapçıkları telif
+  korumalıdır ("çoğaltılamaz, dağıtılamaz"); uygulamaya soru yüklenmedi.
+  Asistan soru çözme becerisiyle çalışır; denemeler, gerçek sınav biçiminde
+  yazılmış özgün sorularla (`deneme/sinav/sorular.jsonl`) yapıldı. Küçük
+  model C2 düzeyindeki her soruyu doğru çözemez; derin düşünme açıkken
+  isabet artar.
+- **Sesle İngilizce:** konuşma dili "Türkçe" iken İngilizce söylenen cümle
+  anlaşılmaz; Ayarlar'dan "İngilizce" ya da "Otomatik" seçilmeli. Türkçe
+  cümle içinde söylenen tek İngilizce kelime ("precipitate ne demek")
+  Türkçe yazıya dökülebilir; kelime sorularını yazarak sormak daha sağlamdır.
 - **Şekil, grafik ve tablo** içeren sorular: kamera yalnızca yazıyı okur;
   şekle dayalı sorular çözülemez.
 - **Lisans:** espeak-ng GPL-3.0'dır; uygulamayı dağıtacaksan koşullarına uy.
