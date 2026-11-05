@@ -92,6 +92,8 @@ jobs:
     if: inputs.veri == 'ekran'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -105,6 +107,17 @@ jobs:
         run: flutter test
       - name: Ekran görüntülerini üret
         run: flutter test --update-goldens deneme/ekran_goruntuleri_test.dart
+      - name: Görüntüleri ekran-goruntuleri dalına koy
+        run: |
+          mkdir -p /tmp/g && cp deneme/goldens/*.png /tmp/g/
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan ekran-goruntuleri
+          git rm -rfq .
+          cp /tmp/g/*.png .
+          git add *.png
+          git commit -qm "Ekran görüntüleri"
+          git push -f origin ekran-goruntuleri
       - uses: actions/upload-artifact@v4
         if: always()
         with:
