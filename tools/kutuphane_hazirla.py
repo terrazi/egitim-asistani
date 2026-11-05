@@ -313,6 +313,41 @@ def meb_manifest(out: Path, tarih: str, books: int, chunks: int) -> None:
     )
 
 
+# ------------------------------------------------------------------ tekilleştirme
+
+def tekille(args) -> None:
+    """Aynı metni taşıyan parçaları (iki dönemde aynı kitap, aynı sayfa) atarak
+    kütüphaneyi yeniden kurar; içeriği tamamen tekrar olan kitap düşer."""
+    src = Path(args.girdi)
+    old_manifest = json.loads((src / "kutuphane.json").read_text(encoding="utf-8"))
+    out = Path(args.cikti)
+    out.mkdir(parents=True, exist_ok=True)
+    old = sqlite3.connect(str(src / "kutuphane.sqlite"))
+    b = Builder(out / "kutuphane.sqlite")
+    seen: set[str] = set()
+    dropped_chunks = dropped_docs = 0
+    docs = old.execute("SELECT id, title, path, pages FROM documents ORDER BY title").fetchall()
+    for doc_id, title, path, pages in docs:
+        chunks = []
+        for page, heading, text in old.execute(
+            "SELECT page, heading, text FROM chunks WHERE doc_id = ? ORDER BY id", (doc_id,)
+        ):
+            key = re.sub(r"^\d+\s+", "", tr_fold(text))[:400]
+            if len(key) > 60 and key in seen:
+                dropped_chunks += 1
+                continue
+            seen.add(key)
+            chunks.append((page, heading, text))
+        if len(chunks) < 5:
+            dropped_docs += 1
+            continue
+        b.add_document(title, path, chunks, pages=pages)
+    b.finish()
+    m = {k: v for k, v in old_manifest.items() if k not in ("bayt", "dosya", "belge", "parca")}
+    write_manifest(out, **m, belge=b.doc_id, parca=b.chunk_id)
+    print(f"atılan tekrar parça: {dropped_chunks}, tamamen tekrar kitap: {dropped_docs}")
+
+
 # ------------------------------------------------------------------ paket
 
 def paketle(args) -> None:
@@ -393,11 +428,14 @@ def main() -> None:
     p.add_argument("--hazir")
     p.add_argument("--cikti", required=True)
     p.add_argument("--parca-mb", dest="parca_mb", type=int, default=1900)
+    t = sub.add_parser("tekille")
+    t.add_argument("--girdi", required=True)
+    t.add_argument("--cikti", required=True)
     k = sub.add_parser("katlama-ornekleri")
     k.add_argument("--girdi", required=True)
     k.add_argument("--cikti", required=True)
     a = ap.parse_args()
-    {"vikipedi": vikipedi, "meb": meb, "paketle": paketle, "katlama-ornekleri": katlama_ornekleri}[a.cmd](a)
+    {"vikipedi": vikipedi, "meb": meb, "tekille": tekille, "paketle": paketle, "katlama-ornekleri": katlama_ornekleri}[a.cmd](a)
 
 
 if __name__ == "__main__":
