@@ -3,6 +3,7 @@
 /// öğrencinin soruyu çözmeden önce konu özetine bakması gibi.
 library;
 
+import '../core/turkish_text.dart';
 import 'exam_methods.dart';
 import 'question_parser.dart';
 
@@ -104,6 +105,113 @@ KONU NOTU (sözel mantık teknikleri):
 - Eşleştirme sorularında satırlar kişiler, sütunlar seçenekler olan bir tablo düşün; her "değil" bilgisi bir hücreyi kapatır, tek açık hücre kalan satır kesinleşir.
 - "Kesinlikle doğru" = her olası yerleşimde doğru; "olabilir" = en az bir yerleşimde doğru; "kesinlikle yanlış" = hiçbir yerleşimde doğru değil.''');
 
+// ------------------------------------------------------------ ALES sayısal formülleri
+
+const _fNumbers = Topic('f-sayilar', 'Sayılar', '''
+FORMÜLLER (sayılar):
+- 1'den n'ye kadar sayıların toplamı n(n+1)/2; ilk n çift sayının toplamı n(n+1); ilk n tek sayının toplamı n^2.
+- Ardışık sayılarda terim sayısı = (son − ilk)/artış + 1; toplam = (ilk + son)*terim sayısı/2.
+- Bölünebilme: 2 (son basamak çift), 3 (rakamlar toplamı 3'ün katı), 4 (son iki basamak 4'ün katı), 5 (son basamak 0 ya da 5), 6 (2 ve 3), 8 (son üç basamak), 9 (rakamlar toplamı 9'un katı), 10 (son basamak 0), 11 (sağdan + − + − toplamı 11'in katı).
+- a*b = ebob(a,b)*ekok(a,b). Asal çarpanlar n = 2^a*3^b*5^c ise pozitif bölen sayısı (a+1)(b+1)(c+1).
+- Basamak: ab = 10a + b, abc = 100a + 10b + c; ab + ba = 11(a + b), ab − ba = 9(a − b).
+- Bölünen = bölen*bölüm + kalan (kalan < bölen). Kalanlar toplanır ve çarpılır: (a + b) mod n = (a mod n + b mod n) mod n.''');
+
+const _fPowers = Topic('f-uslu', 'Üslü, köklü sayılar ve mutlak değer', '''
+FORMÜLLER (üslü, köklü, mutlak değer):
+- a^m*a^n = a^(m+n); a^m/a^n = a^(m−n); (a^m)^n = a^(m*n); a^0 = 1 (a ≠ 0); a^(−n) = 1/a^n; (a*b)^n = a^n*b^n.
+- sqrt(a*b) = sqrt(a)*sqrt(b); sqrt(a^2) = |a|; a*sqrt(b) + c*sqrt(b) = (a + c)*sqrt(b); 1/sqrt(a) = sqrt(a)/a.
+- |x| = x (x ≥ 0), −x (x < 0); |x − a| = b ise x = a + b ya da x = a − b.
+- Eşitsizlikte iki taraf negatif sayıyla çarpılırsa ya da bölünürse yön değişir.''');
+
+const _fGeneral = Topic('f-genel', 'Oran, ortalama, kümeler', '''
+FORMÜLLER (oran, ortalama, kümeler):
+- Doğru orantı: a/b = k (biri artınca öteki artar). Ters orantı: a*b = k (işçi sayısı ile süre gibi).
+- a:b:c = 2:3:5 ise a = 2k, b = 3k, c = 5k.
+- Aritmetik ortalama = toplam / adet; toplam = ortalama*adet. Geometrik ortalama sqrt(a*b).
+- Kümeler: s(A∪B) = s(A) + s(B) − s(A∩B); s(A∪B∪C) = s(A) + s(B) + s(C) − s(A∩B) − s(A∩C) − s(B∩C) + s(A∩B∩C). n elemanlı kümenin alt küme sayısı 2^n.
+- Yaş: iki kişinin yaş farkı hiç değişmez; t yıl sonra herkes t yaş büyür, n kişinin yaş toplamı n*t artar.
+- Kesir problemi: bir şeyin a/b'si; "kalanın" kesri, kalan miktar üzerinden alınır.''');
+
+const _fRates = Topic('f-hiz', 'Hız, işçi, havuz', '''
+FORMÜLLER (hız, işçi, havuz):
+- Yol = hız*zaman. Karşılaşma: zaman = aradaki yol/(v1 + v2). Yetişme: zaman = aradaki fark/(v2 − v1).
+- Ortalama hız = toplam yol / toplam zaman (gidiş-dönüşte eşit yol için 2*v1*v2/(v1 + v2); hızların ortalaması değil).
+- Akıntı: akıntı yönünde v + a, akıntıya karşı v − a. Tren köprüyü geçerken yol = köprü + tren boyu.
+- İş: a günde biten işte günlük iş 1/a; birlikte 1/a + 1/b = 1/t; boşaltan musluk −1/c. n işçi t günde bitiriyorsa toplam iş n*t işçi-gün.
+- Saat: akrep ile yelkovan arasındaki açı |30*saat − 5,5*dakika|.''');
+
+const _fPercent = Topic('f-yuzde', 'Yüzde, kâr-zarar, faiz, karışım', '''
+FORMÜLLER (yüzde, kâr-zarar, faiz, karışım):
+- A'nın %p'si = A*p/100. "A, B'nin yüzde kaçı?" = A/B*100. Yüzde değişim = (yeni − eski)/eski*100.
+- %p artış ×(1 + p/100), %p indirim ×(1 − p/100); art arda değişimler çarpılır.
+- Satış = maliyet*(1 + kâr%/100); zarar: maliyet*(1 − zarar%/100). Kâr ve zarar yüzdesi maliyet üzerinden.
+- Basit faiz = anapara*oran*süre/100 (süre yıl; ay ise /1200). Bileşik: anapara*(1 + oran/100)^yıl.
+- Karışım: madde miktarı = toplam*yüzde/100; yeni yüzde = toplam madde / toplam karışım*100. Su eklemek madde miktarını değiştirmez, buharlaştırmak da.''');
+
+const _fCounting = Topic('f-sayma', 'Sayma ve olasılık', '''
+FORMÜLLER (sayma ve olasılık):
+- n farklı nesnenin sıralanışı n!; n'den r tanesinin sıralanışı P(n,r) = n!/(n − r)!; seçimi C(n,r) = n!/(r!*(n − r)!).
+- Tekrarlı harfler: n!/(a!*b!*...). Yuvarlak masa (dairesel): (n − 1)!. Belirli iki kişi yan yana: 2*(n − 1)!.
+- Çarpma kuralı: art arda yapılan seçimler çarpılır; ayrık durumlar toplanır. "En az bir" = tümü − hiç olmayan.
+- Olasılık = istenen/tüm. P(A veya B) = P(A) + P(B) − P(A ve B). Bağımsız olaylarda P(A ve B) = P(A)*P(B). P(olmaması) = 1 − P(olması).
+- İki zar: 36 durum; toplamın 7 olması 6 durum. Madeni para n atış: 2^n durum.''');
+
+const _fFunction = Topic('f-fonksiyon', 'Fonksiyon ve işlem', '''
+FORMÜLLER (fonksiyon ve tanımlı işlem):
+- f(x) verildiyse f(a) için x yerine a yazılır. Bileşke: (f∘g)(x) = f(g(x)); önce içteki hesaplanır.
+- Ters fonksiyon: f(x) = a*x + b ise f^(−1)(x) = (x − b)/a; f(a) = b ise f^(−1)(b) = a.
+- Tanımlı işlemde ("a ∆ b = ...") harflerin yerine sayılar yazılır; iç içe işlemde parantez önce.
+- Değişme özelliği a ∆ b = b ∆ a; birim eleman e: a ∆ e = a; ters eleman a ∆ a' = e.''');
+
+const _fTriangle = Topic('f-ucgen', 'Üçgenler', '''
+FORMÜLLER (üçgen):
+- İç açılar toplamı 180; bir dış açı, kendisine komşu olmayan iki iç açının toplamı. Büyük açı karşısında büyük kenar.
+- Alan = taban*yükseklik/2. Dik üçgen: a^2 + b^2 = c^2 (3-4-5, 5-12-13, 6-8-10, 8-15-17, 7-24-25); alan = dik kenarların çarpımı/2; hipotenüse ait yükseklik = a*b/c.
+- 30-60-90 üçgeni kenarları 1 : sqrt(3) : 2; 45-45-90 üçgeni 1 : 1 : sqrt(2).
+- Eşkenar üçgen: yükseklik a*sqrt(3)/2, alan a^2*sqrt(3)/4. İkizkenarda tepe açıortayı tabanı ortalar.
+- Benzer üçgenlerde kenar oranı k ise alan oranı k^2. Üçgen eşitsizliği: |b − c| < a < b + c.''');
+
+const _fPolygon = Topic('f-dortgen', 'Dörtgenler ve çokgenler', '''
+FORMÜLLER (dörtgen ve çokgen):
+- Kare: alan a^2, çevre 4a, köşegen a*sqrt(2). Dikdörtgen: alan a*b, çevre 2(a + b), köşegen sqrt(a^2 + b^2).
+- Paralelkenar: alan taban*yükseklik. Eşkenar dörtgen: alan köşegenler çarpımı/2. Yamuk: alan (alt + üst)*yükseklik/2.
+- n kenarlı çokgen: iç açılar toplamı (n − 2)*180; düzgün çokgende bir dış açı 360/n; köşegen sayısı n(n − 3)/2.''');
+
+const _fCircle = Topic('f-cember', 'Çember, daire ve katı cisimler', '''
+FORMÜLLER (çember, daire, katı cisimler):
+- Çember çevresi 2*pi*r; daire alanı pi*r^2. Yay uzunluğu 2*pi*r*α/360; daire dilimi alanı pi*r^2*α/360.
+- Çevre açı, gördüğü yayın merkez açısının yarısıdır; çapı gören çevre açı 90.
+- Küp: hacim a^3, yüzey 6a^2. Dikdörtgenler prizması: hacim a*b*c, yüzey 2(ab + bc + ac).
+- Silindir: hacim pi*r^2*h. Koni: pi*r^2*h/3. Küre: hacim 4*pi*r^3/3, yüzey 4*pi*r^2.
+- Koordinat: iki nokta arası uzaklık sqrt((x2 − x1)^2 + (y2 − y1)^2); orta nokta ((x1 + x2)/2, (y1 + y2)/2); eğim (y2 − y1)/(x2 − x1).''');
+
+Topic? _mathTopic(ParsedQuestion q, ExamType type) {
+  final f = trFold(q.raw);
+  switch (type) {
+    case ExamType.mathGeometry:
+      if (RegExp(r'cember|daire|yay|kure|silindir|koni|kup|prizma|hacim|koordinat|egim|nokta').hasMatch(f)) return _fCircle;
+      if (RegExp(r'kare|dikdortgen|paralelkenar|eskenar dortgen|yamuk|cokgen|kosegen|dortgen').hasMatch(f)) return _fPolygon;
+      return _fTriangle;
+    case ExamType.mathNumber:
+      if (RegExp(r'uslu|koklu|karekok|mutlak|esitsizlik|√|\^').hasMatch('$f ${q.raw}')) return _fPowers;
+      return _fNumbers;
+    case ExamType.mathRates:
+      return _fRates;
+    case ExamType.mathPercent:
+      return _fPercent;
+    case ExamType.mathCounting:
+      return _fCounting;
+    case ExamType.mathOperation:
+      return _fFunction;
+    case ExamType.math:
+      if (RegExp(r'uslu|koklu|karekok|mutlak|esitsizlik').hasMatch(f) || RegExp(r'√|\^').hasMatch(q.raw)) return _fPowers;
+      if (RegExp(r'ardisik|toplami|basamak|rakam').hasMatch(f)) return _fNumbers;
+      return _fGeneral;
+    default:
+      return null;
+  }
+}
+
 final RegExp _modalPerfect = RegExp(r"\b(must|can't|cannot|couldn't|could|may|might|should|shouldn't|needn't) have\b", caseSensitive: false);
 final RegExp _inversionCue = RegExp(
     r'\b(not only|hardly|scarcely|no sooner|rarely|seldom|never before|only after|only when|only if|under no circumstances|little did|not until)\b',
@@ -163,6 +271,14 @@ Topic? topicFor(ParsedQuestion q, ExamType type) {
       return _turkishMeaning;
     case ExamType.logic:
       return _logicTable;
+    case ExamType.math ||
+          ExamType.mathCounting ||
+          ExamType.mathNumber ||
+          ExamType.mathOperation ||
+          ExamType.mathGeometry ||
+          ExamType.mathRates ||
+          ExamType.mathPercent:
+      return _mathTopic(q, type);
     default:
       return null;
   }

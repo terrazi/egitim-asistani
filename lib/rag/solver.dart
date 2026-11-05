@@ -24,6 +24,7 @@ import 'exam_methods.dart';
 import 'exam_topics.dart';
 import 'index_store.dart';
 import 'llm_engine.dart';
+import 'logic_solver.dart';
 import 'math_expr.dart';
 import 'mistakes.dart';
 import 'question_parser.dart';
@@ -972,6 +973,11 @@ Kurallar:
     void Function(Solution partial) onPartial, {
     ExamDomain domain = ExamDomain.kitap,
   }) async {
+    // Sözel mantık: model koşulları yazar, bütün yerleşimleri program dener.
+    if (domain == ExamDomain.mantik && q.kind == QuestionKind.coktanSecmeli) {
+      final solved = await _logicSolve(run, q, engine, deep, onPartial);
+      if (solved != null || run != _run) return solved ?? _pending(q);
+    }
     final turns = [
       ChatTurn(TurnRole.system, _systemPromptFor(domain)),
       ChatTurn(TurnRole.user, _userPrompt(q, ev, domain)),
@@ -1131,6 +1137,81 @@ Kurallar:
         final reason = verdicts.where((v) => v.label == letter).map((v) => v.reason).firstOrNull ?? '';
         return current.copyWith(answer: letter, explanation: reason);
     }
+  }
+
+  /// Sözel mantık: koşul dili (logic_solver.dart). Cevap kesinleşmezse null
+  /// döner ve soru seçenek seçenek değerlendirilir.
+  Future<Solution?> _logicSolve(
+    int run,
+    ParsedQuestion q,
+    LlmEngine engine,
+    bool deep,
+    void Function(Solution partial) onPartial,
+  ) async {
+    final b = StringBuffer('SORU:\n')
+      ..writeln(_keepLines(q.raw, q));
+    for (final o in q.options) {
+      b.writeln('${o.letter}) ${o.text}');
+    }
+    b.writeln();
+    _writeMethod(b, q, ExamDomain.mantik);
+    b.writeln(logicFormat.trim());
+    final letters = [for (final o in q.options) o.letter];
+    final grammar = buildLogicGrammar(letters);
+    onPartial(_pending(q).copyWith(thinking: true));
+    var out = '';
+    try {
+      await for (final token in engine.chat(
+        [ChatTurn(TurnRole.system, logicSystemPrompt), ChatTurn(TurnRole.user, b.toString().trim())],
+        maxTokens: 360,
+        temperature: 0.1,
+        thinkBudget: deep ? 1000 : 384,
+        grammar: grammar,
+      )) {
+        if (run != _run) return null;
+        out += token;
+      }
+    } catch (_) {
+      return null;
+    }
+    debugOutput?.call(out);
+    final puzzle = LogicPuzzle.parse(out);
+    if (puzzle == null) return null;
+    final why = StringBuffer();
+    final letter = puzzle.answer(q, why: why);
+    if (letter == null) return null;
+    final rules = puzzle.constraints.join('; ');
+    return Solution(
+      question: q,
+      answer: letter,
+      byAi: true,
+      explanation: 'Koşullar: $rules. ${why.toString()}',
+      options: [for (final o in q.options) Verdict(label: o.letter, text: o.text, fits: o.letter == letter)],
+    );
+  }
+
+  /// Koşul dilinin anlatımı (modele verilir).
+  static const String logicFormat = '''
+Soruyu şu biçimde yaz; bilgisayar bütün yerleşimleri deneyip cevabı bulacak:
+KİŞİLER: (kişiler ya da nesneler, virgülle)
+DEĞERLER: (sıra numaraları 1-5 gibi ya da eşleştirilen şeyler: elma, armut, kiraz)
+KOŞUL: (her bilgi için bir satır)
+SORU: (sorulan kişinin adı; ya da sorulan sıra numarası; seçeneklerden hangisinin doğru olduğu soruluyorsa SEÇENEKLER)
+Koşul yazımı: A = 3 (A üçüncü), A != 1 (A birinci değil), A = B + 1 (A, B'nin hemen sağında/sonrasında/üstünde),
+A > B (A, B'nin sağında/sonrasında/üstünde, uzaklık önemsiz), |A - B| = 1 (yan yana), A = elma veya A = kiraz.
+Numaralar hangi yönden başlıyorsa ona göre yaz: soldan numaralandırılmışsa "sağında" büyük numaradır; 1. kat en alttaysa
+"üstünde" büyük numaradır; 1. raf en üstteyse "altında" büyük numaradır.
+SORU: SEÇENEKLER yazdıysan her seçeneği de koşul olarak yaz (A: L = 5 gibi).''';
+
+  /// Koşul dilinin biçim kuralı.
+  static String buildLogicGrammar(List<String> letters) {
+    final b = StringBuffer('root ::= kis deg kos{1,10} soru sec?\n')
+      ..writeln(r'kis ::= "KİŞİLER: " [^\n]{3,150} "\n"')
+      ..writeln(r'deg ::= "DEĞERLER: " [^\n]{1,150} "\n"')
+      ..writeln(r'kos ::= "KOŞUL: " [^\n]{3,120} "\n"')
+      ..writeln(r'soru ::= "SORU: " [^\n]{1,40} "\n"')
+      ..writeln('sec ::= ${[for (final l in letters) '"$l: " [^\\n]{1,100} "\\n"'].join(' ')}');
+    return b.toString();
   }
 
   static final RegExp _posEn = RegExp(

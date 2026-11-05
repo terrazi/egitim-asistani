@@ -276,7 +276,7 @@ YÖNTEM (deneyimli bir öğretmen sözel mantık sorusunu böyle çözer):
 1. Önce kesin bilgileri yerleştir (en solda, en sağda, ilk sırada, en alt rafta). Sonra "hemen sağında, hemen üstünde" gibi bitişik koşulları iki kişilik blok olarak yerleştir.
 2. Tablo kur: sabit olanlar (sıralar, katlar, günler, aylar, saatler) tablonun başlığıdır; kişiler ve nesneler değişkendir, tablonun içine yerleşir. "Ya A ya B" gibi ihtimalli bilgileri ayrı not et; boş yerleri varsayımla doldurma.
 3. Birden çok olasılık varsa ayrı senaryolar kur, her birine bütün koşulları uygula, çelişeni ele. Tek bir yerleşime bakıp kesin sonuç çıkarma. "Kesinlikle doğrudur" kalan bütün senaryolarda doğru olmalı; "olabilir" en az birinde; "olamaz / kesinlikle yanlıştır" hiçbirinde. "En az" alt sınır, "en çok" üst sınır, "tam olarak" kesin sayıdır.
-Örnek: Dört yarışmacı (K, L, M, N) 1'den 4'e sıralanmıştır. N sonuncudur; K, L'nin hemen önündedir; M birinci değildir. Tablo: 4 N. K-L bloğu 1-2 ya da 2-3 olabilir. 2-3 olursa birinci M olur, bu koşula aykırı. O hâlde 1 K, 2 L, 3 M, 4 N.''',
+Örnek: Dört yarışmacı (K, L, M, N) 1'den 4'e sıralanmıştır. N sonuncudur; K, L'nin hemen önündedir; M birinci değildir. Koşullar: N = 4, K = L - 1, M != 1. Tablo: 4 N. K-L bloğu 1-2 ya da 2-3 olabilir. 2-3 olursa birinci M olur, bu koşula aykırı. O hâlde 1 K, 2 L, 3 M, 4 N.''',
       ExamType.mathCounting => '''
 YÖNTEM (sayma ve olasılık):
 1. Sıra önemliyse permütasyon P(n,k), önemli değilse kombinasyon C(n,k) kullan. n farklı nesnenin sıralanışı n!; tekrarlı nesnelerde n!/(a!*b!).

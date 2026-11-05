@@ -343,6 +343,14 @@ def gen_geometry(n: int = 7) -> None:
 
 
 # ------------------------------------------------------------ sözel mantık
+def gen(name: str) -> str:
+    """Türkçe tamlayan eki: Ali'nin, Banu'nun, Cem'in, Doruk'un."""
+    vowels = [c for c in name.lower() if c in "aeıioöuü"]
+    v = vowels[-1] if vowels else "e"
+    h = {"a": "ı", "ı": "ı", "e": "i", "i": "i", "o": "u", "u": "u", "ö": "ü", "ü": "ü"}[v]
+    return f"{name}'{'n' if name[-1].lower() in 'aeıioöuü' else ''}{h}n"
+
+
 def gen_logic(count: int = 24) -> None:
     people_sets = [["Ahu", "Banu", "Cem", "Doruk", "Eda"], ["Kaan", "Lale", "Mert", "Nur", "Oya"],
                    ["Pelin", "Rıza", "Sena", "Tuna", "Umut"]]
@@ -402,14 +410,69 @@ def gen_logic(count: int = 24) -> None:
             elif kind == "degil":
                 texts.append(f"- {a} soldan {c_val[(kind, a, b)]}. sırada değildir.")
             elif kind == "hemen_sag":
-                texts.append(f"- {a}, {b}'nin hemen sağındadır.")
+                texts.append(f"- {a}, {gen(b)} hemen sağındadır.")
             else:
-                texts.append(f"- {a}, {b}'nin sağında bir yerdedir.")
+                texts.append(f"- {a}, {gen(b)} sağında bir yerdedir.")
         soru = (f"{', '.join(names[:-1])} ve {names[-1]} soldan sağa {n} sandalyeye birer kişi olacak biçimde oturmuştur.\n"
                 + "\n".join(texts) + f"\nBuna göre soldan {target}. sırada kim oturmaktadır?")
+        dsl = []
+        for kind, a, b in cons:
+            dsl.append({"kesin": f"KOŞUL: {a} = {pos[a]}", "degil": f"KOŞUL: {a} != {c_val.get((kind, a, b), 0)}",
+                        "hemen_sag": f"KOŞUL: {a} = {b} + 1", "sag": f"KOŞUL: {a} > {b}"}[kind])
         tablo = ", ".join(f"{k} {a}" for k, a in sorted((v, a) for a, v in pos.items()))
-        cozum = ("Kesin bilgileri önce yerleştir, bitişik olanları blok yap, kalanları dene. Bütün yerleşimler denendiğinde "
-                 f"koşulların hepsini sağlayan tek yerleşim: {tablo}.\nSONUÇ: {who}")
+        cozum = (f"KİŞİLER: {', '.join(names)}\nDEĞERLER: 1-{n}\n" + "\n".join(dsl) + f"\nSORU: {target}\n"
+                 f"(Program bütün yerleşimleri dener; tek yerleşim: {tablo}. Cevap: {who}.)")
+        items.append({"tur": "logic", "soru": soru, "cozum": cozum})
+        made += 1
+
+
+def gen_matching(count: int = 12) -> None:
+    groups = [(["Ayla", "Barış", "Cem", "Dilek"], ["elma", "armut", "kiraz", "üzüm"], "meyveyi en çok sevmektedir"),
+              (["Kaan", "Leyla", "Mert", "Nil"], ["Ankara", "İzmir", "Bursa", "Adana"], "şehirde yaşamaktadır"),
+              (["Orhan", "Pınar", "Rana", "Sinan"], ["piyano", "keman", "gitar", "flüt"], "çalgıyı çalmaktadır")]
+    made = tries = 0
+    while made < count and tries < 5000:
+        tries += 1
+        people, things, verb = random.choice(groups)
+        sol = dict(zip(people, random.sample(things, 4)))
+        cons = []
+        pool = []
+        for p in people:
+            pool.append(("eq", p, sol[p]))
+            pool.append(("ne", p, random.choice([t for t in things if t != sol[p]])))
+            other = random.choice([t for t in things if t != sol[p]])
+            pool.append(("or", p, (sol[p], other) if random.random() < 0.5 else (other, sol[p])))
+        random.shuffle(pool)
+        sols = None
+        for c in pool:
+            if c[0] == "eq" and random.random() < 0.7:
+                continue
+            cons.append(c)
+            sols = [dict(zip(people, perm)) for perm in itertools.permutations(things)
+                    if all((perm[people.index(p)] == v) if k == "eq" else (perm[people.index(p)] != v) if k == "ne"
+                           else (perm[people.index(p)] in v) for k, p, v in cons)]
+            if len(sols) == 1:
+                break
+        if not sols or len(sols) != 1 or len(cons) < 3 or len(cons) > 5:
+            continue
+        asked = random.choice(people)
+        text = []
+        dsl = []
+        for k, p, v in cons:
+            if k == "eq":
+                text.append(f"- {p}, {v} ile ilgilidir.")
+                dsl.append(f"KOŞUL: {p} = {v}")
+            elif k == "ne":
+                text.append(f"- {p}, {v} ile ilgili değildir.")
+                dsl.append(f"KOŞUL: {p} != {v}")
+            else:
+                text.append(f"- {p}, {v[0]} ya da {v[1]} ile ilgilidir.")
+                dsl.append(f"KOŞUL: {p} = {v[0]} veya {p} = {v[1]}")
+        soru = (f"{', '.join(people[:-1])} ve {people[-1]} adlı dört kişiden her biri {', '.join(things)} seçeneklerinden "
+                f"farklı birine göre eşleşmiştir ({verb}).\n" + "\n".join(text) + f"\nBuna göre {asked} hangisiyle eşleşmiştir?")
+        cozum = (f"KİŞİLER: {', '.join(people)}\nDEĞERLER: {', '.join(things)}\n" + "\n".join(dsl) + f"\nSORU: {asked}\n"
+                 f"(Program bütün eşleşmeleri dener; tek eşleşme: " + ", ".join(f"{p} {sol[p]}" for p in people) +
+                 f". Cevap: {sol[asked]}.)")
         items.append({"tur": "logic", "soru": soru, "cozum": cozum})
         made += 1
 
@@ -714,6 +777,7 @@ def main() -> None:
     gen_operation()
     gen_geometry()
     gen_logic()
+    gen_matching()
     english_and_turkish()
     tests = []
     for f in sorted((ROOT / "deneme").glob("sinav*/sorular.jsonl")):
