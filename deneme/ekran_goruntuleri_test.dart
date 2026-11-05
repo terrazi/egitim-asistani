@@ -7,10 +7,16 @@ import 'dart:typed_data';
 
 import 'package:egitim_asistani/app_services.dart';
 import 'package:egitim_asistani/rag/embedder.dart';
-import 'package:egitim_asistani/rag/llm_engine.dart';
-import 'package:egitim_asistani/ui/app_theme.dart';
+import 'package:egitim_asistani/rag/exam_domain.dart';
+import 'package:egitim_asistani/rag/exam_methods.dart';
 import 'package:egitim_asistani/rag/index_store.dart';
+import 'package:egitim_asistani/rag/llm_engine.dart';
+import 'package:egitim_asistani/rag/mistakes.dart';
+import 'package:egitim_asistani/rag/question_parser.dart';
+import 'package:egitim_asistani/rag/solver.dart';
+import 'package:egitim_asistani/ui/app_theme.dart';
 import 'package:egitim_asistani/ui/main_shell.dart';
+import 'package:egitim_asistani/ui/mistakes_screen.dart';
 import 'package:egitim_asistani/ui/reader_screen.dart';
 import 'package:egitim_asistani/ui/setup_screen.dart';
 import 'package:flutter/material.dart';
@@ -220,6 +226,34 @@ void main() {
         await t.scrollUntilVisible(find.text('Kütüphane paketi kur'), 400, scrollable: find.byType(Scrollable).first);
         await t.pump(const Duration(milliseconds: 300));
       }));
+  testWidgets('hata defteri', (t) async {
+    final notes = s.index.notesDocumentId();
+    if (s.index.chunksOfDocument(notes).where((c) => c.heading.startsWith('Düzeltme ·')).isEmpty) {
+      for (final (q, letter, why, wrong) in [
+        (
+          'The road was blocked by heavy snow; ----, the drivers had to take a longer route.\nA) nevertheless\nB) for example\n'
+              'C) consequently\nD) similarly\nE) in contrast',
+          'C',
+          'Yol kapandığı için sürücüler uzun yoldan gitmek zorunda kaldı: ikinci cümle birincinin sonucudur, zıtlık yoktur.',
+          'A',
+        ),
+        (
+          'Ardışık üç çift sayının toplamı 78\'dir. Bu sayıların en büyüğü kaçtır?\nA) 24\nB) 28\nC) 26\nD) 30\nE) 32',
+          'B',
+          'x = en küçük sayı. Denklem: x + (x + 2) + (x + 4) = 78. İstenen: x + 4 = 28.',
+          'A',
+        ),
+      ]) {
+        final p = parseQuestion(q);
+        final text = QuestionSolver.noteFor(p, letter, explanation: why);
+        s.index.addChunks(notes, [
+          (page: 1, heading: mistakeHeading(examType(p, detectDomain(p)), wrong), text: text,
+              vector: await HashingEmbedder().embedDocument(title: 'Düzeltme', text: text)),
+        ]);
+      }
+    }
+    await shot(t, '12_hata_defteri', home: MistakesScreen(services: s));
+  });
   testWidgets('kurulum', (t) => shot(t, '0_kurulum', home: SetupScreen(services: s, forceReinstall: true)));
   testWidgets('okuyucu', (t) {
     final doc = s.index.listDocuments().firstWhere((d) => d.path != IndexStore.notesPath);
