@@ -174,8 +174,9 @@ jobs:
             echo "Ayrıntılı rehber: KURULUM.md"
           } > notlar.md
           gh release create "$TAG" cikti/* --title "Eğitim Asistanı $TAG" --notes-file notlar.md --latest
-          # Yer kaplamasın: son 3 sürüm kalsın.
-          gh release list --limit 100 --json tagName --jq '.[3:][].tagName' | while read -r old; do
+          # Yer kaplamasın: son 3 uygulama sürümü kalsın (veri deposu "veri-kaynaklari" silinmez).
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("surum-"))] | sort_by(.createdAt) | reverse | .[3:][].tagName' | while read -r old; do
             gh release delete "$old" --yes --cleanup-tag || true
           done
 
