@@ -43,8 +43,9 @@ class DeviceProfile {
   /// Seslendirme hafif olduğu için 2 iş parçacığı yeterli.
   int get ttsThreads => 2;
 
-  /// Dil modeli: büyük çekirdek sayısı kadar (çoğu telefonda 4).
-  int get llmThreads => cores >= 8 ? 4 : math.max(2, cores - 2);
+  /// Dil modeli: büyük çekirdek sayısı kadar. 10 çekirdekli işlemcilerde
+  /// (ör. Galaxy S25 FE, Exynos 2400: 1+5 büyük çekirdek) 6, çoğu telefonda 4.
+  int get llmThreads => cores >= 10 ? 6 : (cores >= 8 ? 4 : math.max(2, cores - 2));
 
   String get summary {
     if (totalRamMb == 0) return 'Cihaz bilgisi alınamadı';

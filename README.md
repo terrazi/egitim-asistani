@@ -129,6 +129,27 @@ python3 tools/model_paketi_hazirla.py --yapay-zeka dengeli --whisper base --ses 
 # cikti/egitim-asistani-modeller.tar → telefona kopyala, uygulamada seç
 ```
 
+## Gerçek modelle deneme
+
+GitHub'da **Actions → Model denemesi → Run workflow**: gerçek dil modeli ve
+anlam modeli indirilir, `deneme/<veri>/kitaplar` altındaki kitaplar (PDF veya
+TXT) uygulamadaki kodla öğrenilir, `deneme/<veri>/sorular.jsonl` sorular
+çözülür; doğruluk, süreler ve yanlış çözülenlerin ham model çıktısı işin
+özet sayfasına yazılır. Kendi kitapların ve cevap anahtarlı soruların için
+`deneme/kullanici/` klasörünü kullan (depo gizli kalmalı).
+
+Örnek veriyle (10 soru: tanım, olumsuz, öncüllü, doğru/yanlış) ilk sonuçlar:
+
+| Model | Ayar | Doğru | Soru başına (GitHub makinesi) |
+| --- | --- | --- | --- |
+| Qwen3.5 2B (iPhone paketi) | bağlam 2048 | 10/10 | ~49 sn |
+| Qwen3.5 4B (Samsung paketi) | bağlam 4096 | 10/10 | ~108 sn |
+
+İlk denemede 2B model 10'da 6 yapmıştı: doğru bulduğu şıkkın gerekçesini
+"A)" satırına yazıp harfleri kaydırıyordu. Artık her satırın başı
+("C) Fotosentez: …") GBNF biçim kuralıyla zorlanıyor. Örnek veri küçük ve
+kolaydır; gerçek ders kitabı ve sınav sorularıyla oran düşecektir.
+
 ## Bilinen sınırlar
 
 - **Bu ortamda derlenmedi:** kod; paket kaynak kodlarıyla, Android API 34
