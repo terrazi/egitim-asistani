@@ -103,7 +103,11 @@ const _logicTable = Topic('logic', 'Sözel mantık', '''
 KONU NOTU (sözel mantık teknikleri):
 - "Hemen sağında / hemen üstünde" bitişik demektir: iki kişi blok olarak taşınır. "Sağında / üstünde" ise herhangi bir uzaklık olabilir.
 - Eşleştirme sorularında satırlar kişiler, sütunlar seçenekler olan bir tablo düşün; her "değil" bilgisi bir hücreyi kapatır, tek açık hücre kalan satır kesinleşir.
-- "Kesinlikle doğru" = her olası yerleşimde doğru; "olabilir" = en az bir yerleşimde doğru; "kesinlikle yanlış" = hiçbir yerleşimde doğru değil.''');
+- "Kesinlikle doğru" = her olası yerleşimde doğru; "olabilir" = en az bir yerleşimde doğru; "kesinlikle yanlış" = hiçbir yerleşimde doğru değil; "kesin değildir / yanlış olabilir" = en az bir yerleşimde yanlış.
+- Sıra formülleri (p = sıra numarası): hemen önünde p(B) = p(A) + 1; yan yana |p(A) − p(B)| = 1; yan yana değil |p(A) − p(B)| ≥ 2; aralarında tam k kişi |p(A) − p(B)| = k + 1; en az k kişi ≥ k + 1.
+- "A ise B" (A ⇒ B): A olursa B kesin olur; B olmazsa A da olmaz (karşıt-ters). Ama B oldu diye A olmuş sayılmaz. "A ancak B ise olur" da A ⇒ B demektir; "ancak ve ancak" iki yönlüdür.
+- Değilleme: "ikisi birlikte değil" = en az biri değil; "ikisi de değil" = her biri değil. "Her A B'dir"in değili "en az bir A B değildir"; "ya A ya B" tam biri demektir (soruda belirtilmişse).
+- Hiçbir yerleşim bütün koşulları sağlamıyorsa koşullar çelişkilidir; tek bir olası yerleşimi kesin sonuç sanma.''');
 
 // ------------------------------------------------------------ ALES sayısal formülleri
 
@@ -114,14 +118,25 @@ FORMÜLLER (sayılar):
 - Bölünebilme: 2 (son basamak çift), 3 (rakamlar toplamı 3'ün katı), 4 (son iki basamak 4'ün katı), 5 (son basamak 0 ya da 5), 6 (2 ve 3), 8 (son üç basamak), 9 (rakamlar toplamı 9'un katı), 10 (son basamak 0), 11 (sağdan + − + − toplamı 11'in katı).
 - a*b = ebob(a,b)*ekok(a,b). Asal çarpanlar n = 2^a*3^b*5^c ise pozitif bölen sayısı (a+1)(b+1)(c+1).
 - Basamak: ab = 10a + b, abc = 100a + 10b + c; ab + ba = 11(a + b), ab − ba = 9(a − b).
-- Bölünen = bölen*bölüm + kalan (kalan < bölen). Kalanlar toplanır ve çarpılır: (a + b) mod n = (a mod n + b mod n) mod n.''');
+- Bölünen = bölen*bölüm + kalan (kalan < bölen). Kalanlar toplanır ve çarpılır: (a + b) mod n = (a mod n + b mod n) mod n; bölmede bu kural geçmez.
+- Kareler toplamı 1^2 + ... + n^2 = n(n+1)(2n+1)/6; küpler toplamı 1^3 + ... + n^3 = (n(n+1)/2)^2.
+- Aritmetik dizi: a_n = a_1 + (n − 1)d, toplam n(a_1 + a_n)/2. Geometrik dizi: a_n = a_1*r^(n−1), toplam a_1(1 − r^n)/(1 − r) (r ≠ 1).''');
 
 const _fPowers = Topic('f-uslu', 'Üslü, köklü sayılar ve mutlak değer', '''
 FORMÜLLER (üslü, köklü, mutlak değer):
 - a^m*a^n = a^(m+n); a^m/a^n = a^(m−n); (a^m)^n = a^(m*n); a^0 = 1 (a ≠ 0); a^(−n) = 1/a^n; (a*b)^n = a^n*b^n.
 - sqrt(a*b) = sqrt(a)*sqrt(b); sqrt(a^2) = |a|; a*sqrt(b) + c*sqrt(b) = (a + c)*sqrt(b); 1/sqrt(a) = sqrt(a)/a.
 - |x| = x (x ≥ 0), −x (x < 0); |x − a| = b ise x = a + b ya da x = a − b.
-- Eşitsizlikte iki taraf negatif sayıyla çarpılırsa ya da bölünürse yön değişir.''');
+- |x| < a ise −a < x < a; |x| > a ise x < −a ya da x > a; |x| = a (a < 0) çözümsüz.
+- Eşitsizlikte iki taraf negatif sayıyla çarpılırsa ya da bölünürse yön değişir.
+- Sık hata: sqrt(a + b) ≠ sqrt(a) + sqrt(b); (a + b)^2 ≠ a^2 + b^2.''');
+
+const _fAlgebra = Topic('f-cebir', 'Özdeşlikler ve denklemler', '''
+FORMÜLLER (özdeşlik, ikinci derece denklem):
+- a^2 − b^2 = (a − b)(a + b); (a ± b)^2 = a^2 ± 2ab + b^2; a^3 ± b^3 = (a ± b)(a^2 ∓ ab + b^2); (a + b)^3 = a^3 + 3a^2*b + 3a*b^2 + b^3.
+- a*x^2 + b*x + c = 0: Δ = b^2 − 4ac; kökler (−b ± sqrt(Δ))/(2a). Δ > 0 iki kök, Δ = 0 tek (çift) kök, Δ < 0 reel kök yok.
+- Kökler toplamı −b/a, kökler çarpımı c/a (kökleri bulmadan sorulursa doğrudan kullan).
+- İki bilinmeyenli sistemde bir denklemden bir bilinmeyeni çekip ötekine koy; payda ve kök içi için tanım koşullarını denetle.''');
 
 const _fGeneral = Topic('f-genel', 'Oran, ortalama, kümeler', '''
 FORMÜLLER (oran, ortalama, kümeler):
@@ -130,7 +145,9 @@ FORMÜLLER (oran, ortalama, kümeler):
 - Aritmetik ortalama = toplam / adet; toplam = ortalama*adet. Geometrik ortalama sqrt(a*b).
 - Kümeler: s(A∪B) = s(A) + s(B) − s(A∩B); s(A∪B∪C) = s(A) + s(B) + s(C) − s(A∩B) − s(A∩C) − s(B∩C) + s(A∩B∩C). n elemanlı kümenin alt küme sayısı 2^n.
 - Yaş: iki kişinin yaş farkı hiç değişmez; t yıl sonra herkes t yaş büyür, n kişinin yaş toplamı n*t artar.
-- Kesir problemi: bir şeyin a/b'si; "kalanın" kesri, kalan miktar üzerinden alınır.''');
+- Kesir problemi: bir şeyin a/b'si; "kalanın" kesri, kalan miktar üzerinden alınır.
+- Paylaştırma: T, a:b oranında bölünürse paylar T*a/(a + b) ve T*b/(a + b). a/b = m/n ve b/c = p/q ise a/c = (m/n)*(p/q).
+- Medyan: sıralı listenin ortası (çift sayıda ise ortadaki ikisinin ortalaması); açıklık = en büyük − en küçük; ağırlıklı ortalama = Σ(ağırlık*değer)/Σağırlık. Geçmişteki yaş negatif olamaz.''');
 
 const _fRates = Topic('f-hiz', 'Hız, işçi, havuz', '''
 FORMÜLLER (hız, işçi, havuz):
@@ -138,6 +155,8 @@ FORMÜLLER (hız, işçi, havuz):
 - Ortalama hız = toplam yol / toplam zaman (gidiş-dönüşte eşit yol için 2*v1*v2/(v1 + v2); hızların ortalaması değil).
 - Akıntı: akıntı yönünde v + a, akıntıya karşı v − a. Tren köprüyü geçerken yol = köprü + tren boyu.
 - İş: a günde biten işte günlük iş 1/a; birlikte 1/a + 1/b = 1/t; boşaltan musluk −1/c. n işçi t günde bitiriyorsa toplam iş n*t işçi-gün.
+- İki işçinin birlikte süresi a*b/(a + b). Verim %r artarsa süre = eski süre/(1 + r/100).
+- Birim: km/sa → m/sn için ×1000/3600 (72 km/sa = 20 m/sn). Dakikayı saate çevirmek için /60.
 - Saat: akrep ile yelkovan arasındaki açı |30*saat − 5,5*dakika|.''');
 
 const _fPercent = Topic('f-yuzde', 'Yüzde, kâr-zarar, faiz, karışım', '''
@@ -146,7 +165,10 @@ FORMÜLLER (yüzde, kâr-zarar, faiz, karışım):
 - %p artış ×(1 + p/100), %p indirim ×(1 − p/100); art arda değişimler çarpılır.
 - Satış = maliyet*(1 + kâr%/100); zarar: maliyet*(1 − zarar%/100). Kâr ve zarar yüzdesi maliyet üzerinden.
 - Basit faiz = anapara*oran*süre/100 (süre yıl; ay ise /1200). Bileşik: anapara*(1 + oran/100)^yıl.
-- Karışım: madde miktarı = toplam*yüzde/100; yeni yüzde = toplam madde / toplam karışım*100. Su eklemek madde miktarını değiştirmez, buharlaştırmak da.''');
+- Eski değer: %p artış sonrası yeni ise eski = yeni/(1 + p/100); %p indirim sonrası eski = yeni/(1 − p/100). %20 artış sonra %20 indirim = %4 kayıp (1,2*0,8 = 0,96).
+- Kâr oranı maliyete göre (kâr/maliyet*100), kâr marjı satışa göre (kâr/satış*100); soruda hangisi istendiğine bak.
+- Karışım: madde miktarı = toplam*yüzde/100; yeni yüzde = toplam madde / toplam karışım*100. Su eklemek madde miktarını değiştirmez, buharlaştırmak da.
+- İki karışım (düşük L, yüksek H, hedef T): düşük/yüksek miktar oranı = (H − T)/(T − L).''');
 
 const _fCounting = Topic('f-sayma', 'Sayma ve olasılık', '''
 FORMÜLLER (sayma ve olasılık):
@@ -154,7 +176,9 @@ FORMÜLLER (sayma ve olasılık):
 - Tekrarlı harfler: n!/(a!*b!*...). Yuvarlak masa (dairesel): (n − 1)!. Belirli iki kişi yan yana: 2*(n − 1)!.
 - Çarpma kuralı: art arda yapılan seçimler çarpılır; ayrık durumlar toplanır. "En az bir" = tümü − hiç olmayan.
 - Olasılık = istenen/tüm. P(A veya B) = P(A) + P(B) − P(A ve B). Bağımsız olaylarda P(A ve B) = P(A)*P(B). P(olmaması) = 1 − P(olması).
-- İki zar: 36 durum; toplamın 7 olması 6 durum. Madeni para n atış: 2^n durum.''');
+- İki zar: 36 durum; toplamın 7 olması 6 durum. Madeni para n atış: 2^n durum.
+- Koşullu olasılık P(A|B) = P(A ve B)/P(B). k kişi yan yana (blok): (n − k + 1)!*k!. A'nın B'den önce olduğu sıralar n!/2.
+- Kafeste yalnız sağa (r adım) ve aşağı (d adım) giden yol sayısı C(r + d, r). Güvercin yuvası: n nesne m kutuya, n > k*m ise bir kutuda en az k + 1 nesne.''');
 
 const _fFunction = Topic('f-fonksiyon', 'Fonksiyon ve işlem', '''
 FORMÜLLER (fonksiyon ve tanımlı işlem):
@@ -169,7 +193,10 @@ FORMÜLLER (üçgen):
 - Alan = taban*yükseklik/2. Dik üçgen: a^2 + b^2 = c^2 (3-4-5, 5-12-13, 6-8-10, 8-15-17, 7-24-25); alan = dik kenarların çarpımı/2; hipotenüse ait yükseklik = a*b/c.
 - 30-60-90 üçgeni kenarları 1 : sqrt(3) : 2; 45-45-90 üçgeni 1 : 1 : sqrt(2).
 - Eşkenar üçgen: yükseklik a*sqrt(3)/2, alan a^2*sqrt(3)/4. İkizkenarda tepe açıortayı tabanı ortalar.
-- Benzer üçgenlerde kenar oranı k ise alan oranı k^2. Üçgen eşitsizliği: |b − c| < a < b + c.''');
+- Benzer üçgenlerde kenar oranı k ise alan oranı k^2. Üçgen eşitsizliği: |b − c| < a < b + c.
+- Açıortay: A açısının iç açıortayı BC'yi D'de kesiyorsa BD/DC = AB/AC. Heron: alan = sqrt(s(s − a)(s − b)(s − c)), s = (a + b + c)/2.
+- Alan = a*b*sin(C)/2; kosinüs teoremi c^2 = a^2 + b^2 − 2ab*cos(C) (açılar derece: sin(30) = 0,5).
+- Şekil ölçekli değildir: dik açı, paralellik, eşitlik yalnızca soruda verilmişse ya da kesin çıkıyorsa kullanılır.''');
 
 const _fPolygon = Topic('f-dortgen', 'Dörtgenler ve çokgenler', '''
 FORMÜLLER (dörtgen ve çokgen):
@@ -180,10 +207,10 @@ FORMÜLLER (dörtgen ve çokgen):
 const _fCircle = Topic('f-cember', 'Çember, daire ve katı cisimler', '''
 FORMÜLLER (çember, daire, katı cisimler):
 - Çember çevresi 2*pi*r; daire alanı pi*r^2. Yay uzunluğu 2*pi*r*α/360; daire dilimi alanı pi*r^2*α/360.
-- Çevre açı, gördüğü yayın merkez açısının yarısıdır; çapı gören çevre açı 90.
+- Çevre açı, gördüğü yayın merkez açısının yarısıdır; çapı gören çevre açı 90. Teğet, değme noktasındaki yarıçapa diktir. Merkezden d uzaklıktaki kirişin yarısı sqrt(r^2 − d^2).
 - Küp: hacim a^3, yüzey 6a^2. Dikdörtgenler prizması: hacim a*b*c, yüzey 2(ab + bc + ac).
 - Silindir: hacim pi*r^2*h. Koni: pi*r^2*h/3. Küre: hacim 4*pi*r^3/3, yüzey 4*pi*r^2.
-- Koordinat: iki nokta arası uzaklık sqrt((x2 − x1)^2 + (y2 − y1)^2); orta nokta ((x1 + x2)/2, (y1 + y2)/2); eğim (y2 − y1)/(x2 − x1).''');
+- Koordinat: iki nokta arası uzaklık sqrt((x2 − x1)^2 + (y2 − y1)^2); orta nokta ((x1 + x2)/2, (y1 + y2)/2); eğim (y2 − y1)/(x2 − x1); paralel doğrularda eğimler eşit, dik doğrularda m1*m2 = −1.''');
 
 Topic? _mathTopic(ParsedQuestion q, ExamType type) {
   final f = trFold(q.raw);
@@ -204,8 +231,12 @@ Topic? _mathTopic(ParsedQuestion q, ExamType type) {
     case ExamType.mathOperation:
       return _fFunction;
     case ExamType.math:
+      if (RegExp(r'ozdeslik|carpanlar|ikinci derece|diskriminant|kokler (toplami|carpimi)|denkleminin kok').hasMatch(f) ||
+          RegExp(r'x\^2|x²|x2 ').hasMatch(q.raw)) {
+        return _fAlgebra;
+      }
       if (RegExp(r'uslu|koklu|karekok|mutlak|esitsizlik').hasMatch(f) || RegExp(r'√|\^').hasMatch(q.raw)) return _fPowers;
-      if (RegExp(r'ardisik|toplami|basamak|rakam').hasMatch(f)) return _fNumbers;
+      if (RegExp(r'ardisik|toplami|basamak|rakam|dizi|terim').hasMatch(f)) return _fNumbers;
       return _fGeneral;
     default:
       return null;

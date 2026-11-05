@@ -326,7 +326,8 @@ YÖNTEM (sayı ve denklem problemleri):
 1. En kolay bilinmeyene x de; öteki bilinmeyenleri x cinsinden yaz. Sorulan değer x değilse İSTENEN satırına x cinsinden yaz.
    İki denklem verilmişse (a + b = 12, a − b = 2) birinden b'yi x cinsinden çek (b = 12 − x), ötekine koy.
 2. Yaş farkı hiç değişmez; t yıl sonra herkes t yaş büyür. Ortalama = toplam / adet. Kümelerde s(A∪B) = s(A) + s(B) − s(A∩B).
-3. Pozitiflik, tam sayı olma ve sıfırdan farklılık koşullarına dikkat et; bulduğun değeri soruya yerleştirip kontrol et.''',
+3. Pozitiflik, tam sayı olma ve sıfırdan farklılık koşullarına dikkat et; bulduğun değeri soruya yerleştirip kontrol et.
+4. Sık hatalar: başka soru tipinin formülü, verilmeyen bir varsayım (eşit hız, bağımsızlık), negatifle bölünce eşitsizlik yönü, sıfır payda, birim (dakika-saat, yüzde-ondalık).''',
       ExamType.book => '''
 YÖNTEM: Her seçenekteki iddiayı BİLGİLER'deki ilgili cümleyle karşılaştır. Ad, tarih, sayı, eser adı gibi ayrıntılar birebir aynı olmalı; tek bir ayrıntı farklıysa seçenek yanlıştır. "Yalnızca, ilk, en" gibi sözcüklerin bilgilerde de geçtiğini kontrol et.''',
     };

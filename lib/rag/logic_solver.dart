@@ -98,8 +98,21 @@ class LogicPuzzle {
 
   String _fold(String s) => trFold(s).replaceAll(RegExp(r"['’]\w*"), '').trim();
 
-  /// "A = B - 1", "A != 3", "|A - B| = 1", "Ayşe = kiraz veya Ayşe = üzüm", "A > B ve B > C"
+  /// "A = B - 1", "A != 3", "|A - B| = 1", "Ayşe = kiraz veya Ayşe = üzüm", "A > B ve B > C",
+  /// "A = 1 ise B = 3" (A ⇒ B: ¬A ∨ B), "A = 1 ancak ve ancak B = 3" (iki yönlü).
   bool Function(Map<String, int>)? _compile(String statement) {
+    final iff = RegExp(r'\s*(?:<=>|⇔)\s*|\s+ancak ve ancak\s+', caseSensitive: false).firstMatch(statement);
+    if (iff != null) {
+      final l = _compile(statement.substring(0, iff.start)), r = _compile(statement.substring(iff.end));
+      if (l == null || r == null) return null;
+      return (m) => l(m) == r(m);
+    }
+    final imp = RegExp(r'\s*(?:=>|⇒)\s*|\s+ise\s+', caseSensitive: false).firstMatch(statement);
+    if (imp != null) {
+      final l = _compile(statement.substring(0, imp.start)), r = _compile(statement.substring(imp.end));
+      if (l == null || r == null) return null;
+      return (m) => !l(m) || r(m);
+    }
     final ors = statement.split(RegExp(r'\s+(?:veya|ya da|or)\s+', caseSensitive: false));
     final compiledOr = <List<bool Function(Map<String, int>)>>[];
     for (final o in ors) {
@@ -207,15 +220,22 @@ class LogicPuzzle {
       final f = trFold(q.stem);
       final mode = RegExp(r'kesinlikle yanlis|olamaz').hasMatch(f)
           ? 'none'
-          : RegExp(r'olabilir').hasMatch(f)
-              ? 'some'
-              : 'all';
+          : RegExp(r'yanlis olabilir|dogru olmayabilir|kesin degildir|kesin olarak dogru degildir').hasMatch(f)
+              ? 'notall'
+              : RegExp(r'olabilir').hasMatch(f)
+                  ? 'some'
+                  : 'all';
       final ok = <String>[];
       for (final e in optionStatements.entries) {
         final c = _compile(e.value);
         if (c == null) return null;
         final n = sols.where(c).length;
-        final good = switch (mode) { 'none' => n == 0, 'some' => n > 0, _ => n == sols.length };
+        final good = switch (mode) {
+          'none' => n == 0,
+          'some' => n > 0,
+          'notall' => n < sols.length,
+          _ => n == sols.length,
+        };
         if (good) ok.add(e.key);
       }
       return ok.length == 1 ? ok.first : null;

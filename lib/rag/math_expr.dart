@@ -285,6 +285,10 @@ class _Parser {
       'p' || 'permutasyon' || 'permütasyon' => two((n, k) => _comb(n, k) * _factorial(k)),
       'sqrt' || 'kok' || 'kök' => one((v) => v < 0 ? double.nan : math.sqrt(v)),
       'abs' => one((v) => v.abs()),
+      // Açılar derece cinsinden (sınavlardaki gibi).
+      'sin' => one((v) => math.sin(v * math.pi / 180)),
+      'cos' => one((v) => math.cos(v * math.pi / 180)),
+      'tan' => one((v) => (v % 180 - 90).abs() < 1e-9 ? double.nan : math.tan(v * math.pi / 180)),
       'ebob' || 'gcd' => two(_gcd),
       'ekok' || 'lcm' => two((p, q) => p == 0 || q == 0 ? 0 : (p * q).abs() / _gcd(p, q)),
       'mod' => two((p, q) => q == 0 ? double.nan : p - q * (p / q).floorToDouble()),

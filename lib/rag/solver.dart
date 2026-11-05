@@ -644,7 +644,8 @@ Kurallar:
   Yaş problemlerinde iki kişinin yaş farkı hiç değişmez; t yıl sonra herkesin yaşı t artar.
 - Kısa yaz. Madde işareti ve kalın yazı kullanma.
 - Gerekirse şu işlevleri kullan: C(n,k) kombinasyon, P(n,k) permütasyon, n! faktöriyel, sqrt(a) karekök, pi,
-  ebob(a,b), ekok(a,b), mod(a,b) kalan, |a| mutlak değer.
+  ebob(a,b), ekok(a,b), mod(a,b) kalan, |a| mutlak değer, sin(a) cos(a) tan(a) (a derece).
+- Birimleri eşitle (dakika-saat, metre-km, yüzde-ondalık); sonucu soruya geri koyup denetle.
 Örnek 1: "Tanesi 4 TL olan kalemlerden ve tanesi 7 TL olan defterlerden toplam 10 tane alınıp 49 TL ödenmiştir. Kaç kalem alınmıştır?"
 BİLİNMEYEN: x = alınan kalem sayısı
 DENKLEM: 4*x + 7*(10 - x) = 49
@@ -1273,7 +1274,8 @@ DEĞERLER: (sıra numaraları 1-5 gibi ya da eşleştirilen şeyler: elma, armut
 KOŞUL: (her bilgi için bir satır)
 SORU: (sorulan kişinin adı; ya da sorulan sıra numarası; seçeneklerden hangisinin doğru olduğu soruluyorsa SEÇENEKLER)
 Koşul yazımı: A = 3 (A üçüncü), A != 1 (A birinci değil), A = B + 1 (A, B'nin hemen sağında/sonrasında/üstünde),
-A > B (A, B'nin sağında/sonrasında/üstünde, uzaklık önemsiz), |A - B| = 1 (yan yana), A = elma veya A = kiraz.
+A > B (A, B'nin sağında/sonrasında/üstünde, uzaklık önemsiz), |A - B| = 1 (yan yana), |A - B| >= 2 (yan yana değil),
+|A - B| = 3 (aralarında tam 2 kişi; k kişi için k + 1), A = elma veya A = kiraz, A = 1 ise B = 3 (A birinciyse B üçüncü).
 Numaralar hangi yönden başlıyorsa ona göre yaz: soldan numaralandırılmışsa "sağında" büyük numaradır; 1. kat en alttaysa
 "üstünde" büyük numaradır; 1. raf en üstteyse "altında" büyük numaradır.
 SORU: SEÇENEKLER yazdıysan her seçeneği de koşul olarak yaz (A: L = 5 gibi).''';
@@ -1534,7 +1536,7 @@ SORU: SEÇENEKLER yazdıysan her seçeneği de koşul olarak yaz (A: L = 5 gibi)
     r'want ::= "İSTENEN: " side "\n"',
     // Yalnızca sayılar, x, işlemler ve tanınan işlev adları (y gibi ikinci bilinmeyen yazılamaz).
     r'side ::= tok{1,70}',
-    r'tok ::= [-0-9xX+*/()., ^%!|;√π] | "C(" | "P(" | "sqrt(" | "ebob(" | "ekok(" | "mod(" | "pi"',
+    r'tok ::= [-0-9xX+*/()., ^%!|;√π] | "C(" | "P(" | "sqrt(" | "ebob(" | "ekok(" | "mod(" | "pi" | "sin(" | "cos(" | "tan("',
   ];
 
   static String buildMathGrammar(List<String> answerLetters) => [

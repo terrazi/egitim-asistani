@@ -64,6 +64,35 @@ void main() {
     expect(p2.answer(q2), 'C');
   });
 
+  test('rehberdeki örnek: kesin / olabilir / olamaz / kesin değil ayrımı', () {
+    // A, B, C 1-3 sıralarına; A, B'den önce; C son sırada değil → yalnız ACB ve CAB.
+    const dsl = 'KİŞİLER: A, B, C\nDEĞERLER: 1-3\nKOŞUL: A < B\nKOŞUL: C != 3\nSORU: SEÇENEKLER\n';
+    String? ask(String options, String stem) =>
+        LogicPuzzle.parse('$dsl$options')!.answer(parseQuestion('$stem\nA) a\nB) b\nC) c\nD) d'));
+    const set1 = 'A: B = 1\nB: C = 1\nC: A < B\nD: A = 2\n';
+    expect(LogicPuzzle.parse('$dsl$set1')!.solutions(), hasLength(2));
+    expect(ask(set1, 'Buna göre aşağıdakilerden hangisi kesinlikle doğrudur?'), 'C');
+    expect(ask(set1, 'Buna göre aşağıdakilerden hangisi olamaz?'), 'A');
+    expect(ask(set1, 'Buna göre aşağıdakilerden hangisi olabilir?'), isNull); // B, C, D: tek değil
+    const set2 = 'A: A < B\nB: B = 3\nC: C = 1\nD: C != 3\n';
+    expect(ask(set2, 'Buna göre aşağıdakilerden hangisi yanlış olabilir?'), 'C');
+  });
+
+  test('koşullu bilgi (ise), iki yönlü koşul ve "aralarında k kişi"', () {
+    final p = LogicPuzzle.parse('KİŞİLER: A, B, C, D\nDEĞERLER: 1-4\nKOŞUL: |A - C| = 3\n'
+        'KOŞUL: A = 1 ise B = 2\nKOŞUL: D = 2 ancak ve ancak B = 4\nSORU: B\n')!;
+    final sols = p.solutions()!;
+    // A ile C uçlarda (aralarında tam 2 kişi).
+    expect(sols.every((s) => (s['A']! - s['C']!).abs() == 3), isTrue);
+    for (final s in sols) {
+      if (s['A'] == 0) expect(s['B'], 1); // A birinciyse B ikinci
+      expect(s['D'] == 1, s['B'] == 3);
+    }
+    // A=1, C=4 → B=2, D=3. A=4, C=1 → D=2 olursa B=4 olmalı (olamaz) → D=3, B=2. İki yerleşimde de B ikinci.
+    expect(sols, hasLength(2));
+    expect(sols.every((s) => s['B'] == 1), isTrue);
+  });
+
   test('bozuk koşul ya da tanınmayan ad güvenilir sonuç vermez', () {
     expect(LogicPuzzle.parse('KİŞİLER: A, B\nSORU: A\n'), isNull);
     final p = LogicPuzzle.parse('KİŞİLER: A, B, C\nDEĞERLER: 1-3\nKOŞUL: A = Z + 1\nSORU: A\n')!;

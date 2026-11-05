@@ -279,6 +279,17 @@ void main() {
         'D) with / for\nE) from / by'), 'prepositions');
     expect(topic('The plan failed; ----, the team did not give up.\nA) nevertheless\nB) therefore\nC) for instance\n'
         'D) similarly\nE) moreover'), 'connectors');
+    // Sayısal formül sayfaları.
+    expect(topic('x^2 - 5x + 6 = 0 denkleminin kökleri toplamı kaçtır?\nA) 5\nB) 6\nC) -5\nD) 1\nE) -6'), 'f-cebir');
+    expect(topic('Bir aritmetik dizinin ilk terimi 3, ortak farkı 4\'tür. Bu dizinin 10. terimi kaçtır?\nA) 39\nB) 40\n'
+        'C) 43\nD) 35\nE) 41'), 'f-sayilar');
+  });
+
+  test('sin, cos, tan derece cinsinden hesaplanır (alan ve kosinüs teoremi)', () {
+    expect(Equation.expression('6*8*sin(30)/2')!(0), closeTo(12, 1e-9));
+    expect(Equation.parse('x^2 = 3^2 + 4^2 - 2*3*4*cos(90)')!.solve(), closeTo(5, 1e-6));
+    expect(Equation.expression('tan(45)')!(0), closeTo(1, 1e-9));
+    expect(Equation.expression('tan(90)')!(0).isFinite, isFalse);
   });
 
   group('çözümlü örnek bankası', () {

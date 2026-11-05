@@ -17,6 +17,7 @@ class _Llm implements LlmEngine {
   List<ChatTurn>? turns;
   int think = 0;
   String? grammar;
+  final grammars = <String?>[];
 
   @override
   String get name => 'Sahte';
@@ -32,6 +33,7 @@ class _Llm implements LlmEngine {
     this.turns = turns;
     think = thinkBudget;
     this.grammar = grammar;
+    grammars.add(grammar);
     for (final w in reply.split(' ')) {
       yield '$w ';
     }
@@ -152,7 +154,9 @@ void main() {
           'Son fiyatı kaç TL\'dir?\nA) 600\nB) 640\nC) 660\nD) 680\nE) 720'));
       expect(a.solution!.answer, 'C');
       expect(llm.think, greaterThan(0));
-      expect(llm.grammar, contains('res ::= "SONUÇ: "'));
+      expect(llm.grammars.first, contains('res ::= "SONUÇ: "'));
+      // Denklem yazılmadığı için (kodla doğrulanamadı) şıklardan gitme de denendi.
+      expect(llm.grammars.last, startsWith('root ::= unk eq'));
       expect(llm.turns!.last.text, isNot(contains('BİLGİLER')));
       expect(a.sources, isEmpty);
     });
