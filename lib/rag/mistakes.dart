@@ -113,6 +113,7 @@ String examTypeLabel(ExamType? t) => switch (t) {
       ExamType.enParagraphCompletion => 'YDS/YÖKDİL · paragraf tamamlama',
       ExamType.enIrrelevant => 'YDS/YÖKDİL · ilgisiz cümle',
       ExamType.enDialogue => 'YDS/YÖKDİL · diyalog',
+      ExamType.enSituation => 'YDS/YÖKDİL · duruma uygun ifade',
       ExamType.enReading => 'YDS/YÖKDİL · okuma',
       ExamType.enOther => 'İngilizce',
       ExamType.trMainIdea => 'ALES sözel · ana düşünce',

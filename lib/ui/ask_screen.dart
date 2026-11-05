@@ -779,6 +779,8 @@ class _AnswerCard extends StatelessWidget {
       AnswerMode.bulunamadi => 'Belgelerde yok',
       AnswerMode.cozum => switch (a.solution) {
           final x? when x.fromNotes => 'Soru çözümü · öğrettiğin cevap',
+          final x? when x.byAi && x.question.options.isNotEmpty =>
+            'Soru çözümü · ${examTypeLabel(examType(x.question, detectDomain(x.question)))}',
           final x? when x.byAi => 'Soru çözümü · yapay zeka',
           _ => 'Soru çözümü · kitaptan tahmin',
         },
