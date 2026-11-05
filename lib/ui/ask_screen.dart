@@ -7,6 +7,7 @@ import '../audio/stt_service.dart';
 import '../audio/barge_in.dart';
 import '../audio/interrupt.dart';
 import '../rag/answerer.dart';
+import '../rag/conversation.dart';
 import '../rag/index_store.dart';
 import '../rag/llm_engine.dart';
 import '../rag/question_parser.dart';
@@ -264,7 +265,8 @@ class _AskScreenState extends State<AskScreen> {
     final parsed = parseQuestion(q);
     final ai = s.aiReady && s.settings.aiAnswers;
     final canGeneral = ai && (s.settings.generalKnowledge || parsed.isSolvable);
-    if (s.index.isEmpty && !canGeneral) {
+    final chatty = clockAnswer(q, DateTime.now()) != null || isSmallTalk(q);
+    if (s.index.isEmpty && !canGeneral && !chatty) {
       _snack('Önce Kitaplarım sekmesinden bir kitap ekle.');
       return;
     }
@@ -730,7 +732,8 @@ class _AnswerCard extends StatelessWidget {
     final modeLabel = switch (a.mode) {
       AnswerMode.alinti => 'Belgeden alıntı',
       AnswerMode.uretken => 'Yapay zeka · belgeye dayalı',
-      AnswerMode.genel => 'Genel bilgi · belgede yok',
+      AnswerMode.genel => 'Genel bilgi · kitaplarında yok',
+      AnswerMode.sohbet => 'Sohbet',
       AnswerMode.bulunamadi => 'Belgelerde yok',
       AnswerMode.cozum => switch (a.solution) {
           final x? when x.fromNotes => 'Soru çözümü · öğrettiğin cevap',

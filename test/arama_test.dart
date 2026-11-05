@@ -98,6 +98,16 @@ void main() {
       expect(a.sources.single.chunk.page, 20);
     });
 
+    test('selam ve saat soruları kitaplarda aranmaz', () async {
+      final a = await answerer.answer('Merhaba, nasılsın?');
+      expect(a.mode, AnswerMode.sohbet);
+      expect(a.sources, isEmpty);
+      expect(a.displayText, contains('Merhaba'));
+      final t = await answerer.answer('Saat kaç?');
+      expect(a.mode, AnswerMode.sohbet);
+      expect(t.displayText, startsWith('Saat '));
+    });
+
     test('belgede olmayan konu için uydurmaz', () async {
       final a = await answerer.answer('Deprem nasıl oluşur?');
       expect(a.mode, AnswerMode.bulunamadi);
