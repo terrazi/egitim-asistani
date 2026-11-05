@@ -1102,7 +1102,8 @@ Kurallar:
     }
     if (resultLine) b.writeln(r'res ::= "SONUÇ: " [^\n]{1,60} "\n"');
     b.writeln('v ::= "DOĞRU" | "YANLIŞ"');
-    b.writeln(r'r ::= [^\n|]{3,140}');
+    // En az 16 karakter: model "kısa gerekçe" yer tutucusunu kopyalayıp düşünmeden geçemesin.
+    b.writeln(r'r ::= [^\n|]{16,140}');
     if (answerLetters != null) {
       b.writeln('ans ::= "CEVAP: " (${answerLetters.map((l) => '"$l"').join(' | ')})');
     }

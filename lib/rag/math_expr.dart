@@ -51,7 +51,7 @@ class Equation {
       }
     }
     // Doğrusal değil (ör. 1/12 + 1/6 = 1/x): işaret değişimini tara, ikiye bölerek daralt.
-    const points = [0.001, 0.01, 0.1, 0.5, 1, 2, 3, 5, 8, 10, 15, 20, 30, 50, 75, 100, 200, 500, 1000, 5000, 1e4, 1e5, 1e6];
+    const points = <double>[0.001, 0.01, 0.1, 0.5, 1, 2, 3, 5, 8, 10, 15, 20, 30, 50, 75, 100, 200, 500, 1000, 5000, 1e4, 1e5, 1e6];
     final xs = [...points.reversed.map((p) => -p), ...points];
     for (var i = 0; i + 1 < xs.length; i++) {
       var a = xs[i], b = xs[i + 1];
