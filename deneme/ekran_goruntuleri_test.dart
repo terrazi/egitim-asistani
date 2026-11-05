@@ -102,6 +102,21 @@ void main() {
       'lisans': 'İçerik: tr.wikipedia.org katkıcıları · CC BY-SA 4.0', 'tarih': '2026-11-01',
       'belge': 412530, 'bayt': 1610612736, 'dosya': 'kutuphane.sqlite',
     }));
+    // Örnek sözlük kütüphanesi (genel aramaya karışmaz, "X ne demek" sorularında kullanılır).
+    final dictDir = Directory('$root/kutuphaneler/sozluk')..createSync(recursive: true);
+    final dict = IndexStore.open('${dictDir.path}/kutuphane.sqlite');
+    const entry = 'meticulous: Türkçe: (sıfat) titiz; çok dikkatli, ayrıntılara özen gösteren. '
+        'İngilizce: (sıfat) marked by precise accordance with details. Eş anlamlılar: careful, scrupulous, punctilious.';
+    final did = dict.addDocument('meticulous', 'sozluk:1');
+    dict.addChunks(did, [(page: 0, heading: 'meticulous', text: entry, vector: Float32List(0))]);
+    dict.setDocumentStatus(did, 'ready', pages: 1);
+    dict.dispose();
+    File('${dictDir.path}/kutuphane.json').writeAsStringSync(jsonEncode({
+      'tur': 'kutuphane', 'id': 'sozluk', 'ad': 'İngilizce–Türkçe Sözlük', 'kisa': 'Sözlük', 'oncelik': 5,
+      'genel_arama': false, 'aciklama': 'Vikisözlük çevirileri ve WordNet tanımları',
+      'lisans': 'Vikisözlük CC BY-SA 4.0 · WordNet', 'tarih': '2026-11-05', 'belge': 235144, 'bayt': 71086080,
+      'dosya': 'kutuphane.sqlite',
+    }));
     s = await AppServices.createAt(root);
     await s.loadLibraries();
 
@@ -182,6 +197,17 @@ void main() {
   testWidgets('kütüphaneden cevap', (t) async {
     await shot(t, '9_kutuphane_cevap', act: () async {
       await t.enterText(find.byType(TextField).first, 'Yunus Emre kimdir?');
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      for (var i = 0; i < 15; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('sözlükten cevap', (t) async {
+    await shot(t, '11_sozluk_cevap', act: () async {
+      await t.enterText(find.byType(TextField).first, 'meticulous ne demek?');
       await t.testTextInput.receiveAction(TextInputAction.send);
       for (var i = 0; i < 15; i++) {
         await t.pump(const Duration(milliseconds: 100));
