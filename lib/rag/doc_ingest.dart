@@ -113,6 +113,14 @@ class DocumentIngestor {
     } catch (e) {
       store.setDocumentStatus(docId, 'error');
       yield IngestProgress('Hata', 1.0, error: 'Belge okunamadı: $e');
+    } finally {
+      // Kitabın kopyası saklanmaz: öğrenilen metin, anlam dizini ve kavramlar
+      // dizinde durur (sesli okuma ve arama oradan çalışır). 200 sayfalık bir
+      // PDF ~10–25 MB; dizindeki karşılığı birkaç MB.
+      try {
+        final f = File(dest);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
     }
   }
 

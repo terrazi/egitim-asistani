@@ -85,7 +85,7 @@ class IndexStore {
 
   /// Hazır kütüphane dizininde kısa ad ("Vikipedi", "MEB"); ana dizinde boş.
   final String label;
-  Map<int, Float32List>? _vectorCache;
+  _VectorTable? _vectorCache;
   Map<String, int>? _vocab;
 
   static IndexStore open(String path, {String label = ''}) {
@@ -207,7 +207,7 @@ class IndexStore {
         ]);
         final id = _db.lastInsertRowId;
         insFts.execute([id, trFold('${it.heading} ${it.text}')]);
-        if (v.isNotEmpty) _vectorCache?[id] = v;
+        if (v.isNotEmpty) _vectorCache = null;
       }
       _db.execute('COMMIT');
     } catch (_) {
@@ -356,31 +356,78 @@ class IndexStore {
 
   /// Kosinüs benzerliğiyle vektör araması (vektörler normalize kabul edilir).
   List<({int id, double score})> vectorSearch(Float32List query, {int limit = 20}) {
-    final cache = _loadVectors();
-    final scored = <({int id, double score})>[];
-    cache.forEach((id, v) {
-      final n = math.min(v.length, query.length);
+    final t = _loadVectors();
+    final n = t.ids.length, d = t.dims;
+    if (n == 0) return const [];
+    final m = math.min(d, query.length);
+    // En iyi [limit] sonucu tutan küçük liste (tümünü sıralamaya gerek yok).
+    final best = <({int id, double score})>[];
+    var floor = double.negativeInfinity;
+    for (var r = 0; r < n; r++) {
+      final base = r * d;
       var dot = 0.0;
-      for (var i = 0; i < n; i++) {
-        dot += v[i] * query[i];
+      for (var i = 0; i < m; i++) {
+        dot += t.q[base + i] * query[i];
       }
-      scored.add((id: id, score: dot));
-    });
-    scored.sort((a, b) => b.score.compareTo(a.score));
-    return scored.take(limit).toList();
+      final score = dot * t.scale[r];
+      if (best.length < limit || score > floor) {
+        best.add((id: t.ids[r], score: score));
+        if (best.length > limit) {
+          best.sort((a, b) => b.score.compareTo(a.score));
+          best.removeLast();
+        }
+        if (best.length == limit) floor = best.map((e) => e.score).reduce(math.min);
+      }
+    }
+    best.sort((a, b) => b.score.compareTo(a.score));
+    return best;
   }
 
-  Map<int, Float32List> _loadVectors() {
+  /// Anlam vektörleri bellekte 8 bitlik sayılarla tutulur (her parça için
+  /// 256 bayt + ölçek; 32 bitlik hâlinin dörtte biri). Kosinüs sıralaması
+  /// pratikte değişmez, telefonda yüzlerce kitap belleği zorlamaz.
+  _VectorTable _loadVectors() {
     final existing = _vectorCache;
     if (existing != null) return existing;
-    final map = <int, Float32List>{};
-    for (final r in _db.select('SELECT id, embedding FROM chunks WHERE embedding IS NOT NULL')) {
-      final blob = r['embedding'] as Uint8List;
-      // Hizalama için kopyala.
-      map[r['id'] as int] = Float32List.view(Uint8List.fromList(blob).buffer);
+    final rows = _db.select('SELECT id, embedding FROM chunks WHERE embedding IS NOT NULL ORDER BY id');
+    var dims = 0;
+    for (final r in rows) {
+      final b = r['embedding'] as Uint8List;
+      if (b.length >= 4) {
+        dims = b.length ~/ 4;
+        break;
+      }
     }
-    _vectorCache = map;
-    return map;
+    final ids = Int32List(rows.length);
+    final q = Int8List(rows.length * dims);
+    final scale = Float32List(rows.length);
+    var k = 0;
+    for (final r in rows) {
+      final blob = r['embedding'] as Uint8List;
+      if (blob.length != dims * 4) continue; // farklı boyutlu eski kayıt
+      final v = Float32List.view(Uint8List.fromList(blob).buffer); // hizalama için kopya
+      var maxAbs = 0.0;
+      for (var i = 0; i < dims; i++) {
+        final a = v[i].abs();
+        if (a > maxAbs) maxAbs = a;
+      }
+      final s = maxAbs == 0 ? 0.0 : maxAbs / 127;
+      final base = k * dims;
+      for (var i = 0; i < dims; i++) {
+        q[base + i] = s == 0 ? 0 : (v[i] / s).round().clamp(-127, 127).toInt();
+      }
+      ids[k] = r['id'] as int;
+      scale[k] = s;
+      k++;
+    }
+    final t = _VectorTable(
+      ids: k == rows.length ? ids : Int32List.fromList(ids.sublist(0, k)),
+      q: k == rows.length ? q : Int8List.fromList(q.sublist(0, k * dims)),
+      scale: k == rows.length ? scale : Float32List.fromList(scale.sublist(0, k)),
+      dims: dims,
+    );
+    _vectorCache = t;
+    return t;
   }
 
   /// Anlam vektörü henüz hesaplanmamış parçalar (arka plan dizinleme).
@@ -426,7 +473,7 @@ class IndexStore {
       for (final it in items) {
         final v = it.vector;
         st.execute([v.buffer.asUint8List(v.offsetInBytes, v.lengthInBytes), it.id]);
-        _vectorCache?[it.id] = v;
+        _vectorCache = null;
       }
       _db.execute('COMMIT');
     } catch (_) {
@@ -636,4 +683,13 @@ class IndexStore {
   void exportTo(String path) => _db.execute('VACUUM INTO ?', [path]);
 
   void dispose() => _db.close();
+}
+
+/// Bellekteki anlam vektörleri: satır satır 8 bitlik değerler ve ölçekleri.
+class _VectorTable {
+  const _VectorTable({required this.ids, required this.q, required this.scale, required this.dims});
+  final Int32List ids;
+  final Int8List q;
+  final Float32List scale;
+  final int dims;
 }

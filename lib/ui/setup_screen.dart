@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app_services.dart';
 import '../core/model_pack.dart';
 import '../core/system_channel.dart';
+import 'library_section.dart';
 import 'main_shell.dart';
 
 enum _Stage { checking, needPack, importing, error }
@@ -161,10 +162,17 @@ class _SetupScreenState extends State<SetupScreen> {
     });
   }
 
-  void _goHome() {
+  Future<void> _goHome() async {
+    // iPhone: kütüphane paketleri de kopyalandıysa kurulabilecekleri Ayarlar açılır.
+    var tab = 0;
+    if (Platform.isIOS && s.libraries.isEmpty) {
+      try {
+        if ((await findCopiedLibraryParts()).isNotEmpty) tab = 3;
+      } catch (_) {}
+    }
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => MainShell(services: s)),
+      MaterialPageRoute<void>(builder: (_) => MainShell(services: s, initialIndex: tab)),
     );
   }
 
