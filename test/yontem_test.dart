@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:egitim_asistani/rag/embedder.dart';
 import 'package:egitim_asistani/rag/exam_domain.dart';
 import 'package:egitim_asistani/rag/exam_methods.dart';
+import 'package:egitim_asistani/rag/exam_topics.dart';
 import 'package:egitim_asistani/rag/index_store.dart';
 import 'package:egitim_asistani/rag/llm_engine.dart';
 import 'package:egitim_asistani/rag/mistakes.dart';
@@ -256,5 +257,25 @@ void main() {
       solver.llm = _Seq(['BİLİNMEYEN: x = en küçük sayı\nDENKLEM: x + (x + 2) + (x + 4) = 78\nİSTENEN: x']);
       expect(await solver.explainAnswer(parseQuestion(soru), 'B'), isNull);
     });
+  });
+
+  test('konu anlatımı sorunun alt konusuna göre seçilir', () {
+    String? topic(String text) {
+      final q = parseQuestion(text);
+      return topicFor(q, examType(q, detectDomain(q)))?.id;
+    }
+
+    expect(topic('Had the engineers checked the design, the bridge ---- today.\nA) would still stand\nB) stands\n'
+        'C) has stood\nD) will stand\nE) had stood'), 'conditionals');
+    expect(topic('Hardly ---- the station when the train left.\nA) had we reached\nB) we had reached\nC) we reached\n'
+        'D) did we reach\nE) have we reached'), 'inversion');
+    expect(topic('The documents ---- before the meeting, as nobody could find them afterwards.\nA) must have been lost\n'
+        'B) should lose\nC) can lose\nD) had to lose\nE) would lose'), 'modals');
+    expect(topic('The scientist, ---- research changed the field, retired last year.\nA) whose\nB) which\nC) that\n'
+        'D) whom\nE) where'), 'relatives');
+    expect(topic('Success depends ---- effort and is not limited ---- talent.\nA) on / to\nB) at / in\nC) in / at\n'
+        'D) with / for\nE) from / by'), 'prepositions');
+    expect(topic('The plan failed; ----, the team did not give up.\nA) nevertheless\nB) therefore\nC) for instance\n'
+        'D) similarly\nE) moreover'), 'connectors');
   });
 }

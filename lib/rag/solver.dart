@@ -20,6 +20,7 @@ import 'answerer.dart';
 import 'dictionary.dart';
 import 'exam_domain.dart';
 import 'exam_methods.dart';
+import 'exam_topics.dart';
 import 'index_store.dart';
 import 'llm_engine.dart';
 import 'math_expr.dart';
@@ -760,6 +761,12 @@ Kurallar:
     if (m.isNotEmpty) {
       b
         ..writeln(m)
+        ..writeln();
+    }
+    final topic = topicFor(q, type);
+    if (topic != null) {
+      b
+        ..writeln(topic.text.trim())
         ..writeln();
     }
     if (domain == ExamDomain.kitap) return; // kitap sorularında düzeltmeler zaten kanıt olarak aranıyor
