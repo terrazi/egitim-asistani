@@ -22,8 +22,14 @@ final RegExp _nonWord = RegExp(r'[^a-z0-9]+');
 /// Arama için katlama: Türkçe küçük harf + çengel/nokta kaldırma +
 /// harf/rakam dışı her şeyi boşluğa çevirme. STT ve OCR'nin
 /// "ş/s", "ı/i" karışıklıkları aramayı bozmaz.
+/// PDF'lerden gelen görünmez karakterler (yumuşak tire, sıfır genişlikli
+/// boşluk): "Ah­met Mid­hat" → "Ahmet Midhat". Yoksa kelimeler bölünür,
+/// arama ve öğrenme bozulur.
+final RegExp _invisible = RegExp('[\u00AD\u200B\u200C\u200D\u2060\uFEFF]');
+String trCleanInvisible(String s) => s.replaceAll(_invisible, '');
+
 String trFold(String s) {
-  final lower = trLower(s);
+  final lower = trLower(trCleanInvisible(s));
   final buf = StringBuffer();
   for (final rune in lower.runes) {
     final ch = String.fromCharCode(rune);

@@ -8,6 +8,7 @@ import 'package:pdfrx/pdfrx.dart' show PdfDocument, PdfPage;
 
 import '../camera/ocr_service.dart';
 import '../core/thermal_guard.dart';
+import '../core/turkish_text.dart';
 import 'chunker.dart';
 import 'concepts.dart';
 import 'doc_reader.dart';
@@ -57,6 +58,11 @@ class DocumentIngestor {
         yield const IngestProgress('Belge okunuyor', 0.1);
         pages = ext == 'docx' ? await _readDocxInIsolate(dest) : await _readTextInIsolate(dest);
         yield const IngestProgress('Belge okundu', 0.3);
+      }
+
+      // PDF'teki görünmez karakterler (yumuşak tire vb.) temizlenir.
+      for (var i = 0; i < pages.length; i++) {
+        pages[i] = PageText(pages[i].page, trCleanInvisible(pages[i].text));
       }
 
       // 2) Parçalama ayrı isolate'te (arayüz donmaz)
