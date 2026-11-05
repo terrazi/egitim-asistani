@@ -10,6 +10,7 @@ import 'audio/stt_service.dart';
 import 'audio/tts_service.dart';
 import 'camera/ocr_service.dart';
 import 'core/device_profile.dart';
+import 'core/load_guard.dart';
 import 'core/model_pack.dart';
 import 'rag/answerer.dart';
 import 'rag/doc_ingest.dart';
@@ -32,6 +33,7 @@ class AppServices {
     required this.ocr,
     required this.ingestor,
     required this.audioDevices,
+    required this.loadGuard,
   });
 
   final SettingsStore settings;
@@ -46,6 +48,13 @@ class AppServices {
   final OcrService ocr;
   final DocumentIngestor ingestor;
   final AudioDeviceService audioDevices;
+
+  /// Model yüklerken bellek yetmeyip kapanmayı izler.
+  final LoadGuard loadGuard;
+  static const guardedModels = [LlamaLlmEngine.guardName, LlamaEmbedder.guardName];
+
+  /// Dil modeli yüklenirken uygulama art arda kapandığı için kapatıldı.
+  bool llmSuspended = false;
 
   /// Model paketi kuruluysa dolu.
   ModelPack? models;
@@ -100,6 +109,7 @@ class AppServices {
     if (!await store.exists()) await store.create(recursive: true);
 
     final retriever = Retriever(index, embedder);
+    final guard = LoadGuard(docsDir.path)..collect(guardedModels);
     return AppServices._(
       settings: settings,
       profile: profile,
@@ -111,6 +121,7 @@ class AppServices {
       ocr: ocr,
       ingestor: DocumentIngestor(store: index, embedder: embedder, ocr: ocr, docsDir: store.path),
       audioDevices: AudioDeviceService(),
+      loadGuard: guard,
     );
   }
 
@@ -118,6 +129,9 @@ class AppServices {
 
   bool get speechReady => tts != null && stt != null;
   bool get aiReady => llm != null;
+
+  /// Anlam modeli yüklenirken uygulama art arda kapandığı için kapatıldı.
+  bool get embedSuspended => models?.hasEmbed == true && semanticEmbedder == null;
 
   /// Arama dizini farklı bir vektörleyiciyle oluşturulmuşsa (ör. model
   /// paketi sonradan kuruldu) yeniden dizinleme önerilir.
@@ -141,7 +155,17 @@ class AppServices {
     );
     stt = SttService(m, threads: profile.asrThreads, releaseAfterUse: profile.lowMemory);
 
-    if (m.hasLlm) {
+    final llmCrashes = loadGuard.crashes(LlamaLlmEngine.guardName);
+    llmSuspended = m.hasLlm && llmCrashes >= 2;
+    if (llmSuspended) {
+      modelWarning = 'Dil modeli yüklenirken uygulama $llmCrashes kez kapandı; telefonun belleği yetmiyor olabilir. '
+          'Sorular şimdilik yapay zeka olmadan, kitaplardan arayarak cevaplanıyor. '
+          'Ayarlar > Yapay zeka > "Dil modelini yeniden dene".';
+    } else if (llmCrashes == 1) {
+      modelWarning = 'Dil modeli geçen sefer yüklenirken uygulama kapandı. Yeniden denenecek; '
+          'tekrar olursa yapay zeka kapatılır, kitap araması çalışmaya devam eder.';
+    }
+    if (m.hasLlm && !llmSuspended) {
       // 4B "güçlü" model 8 GB altı telefonda belleği zorlar: uyar (yine de dene).
       try {
         final gb = File(m.llmModel).lengthSync() / (1024 * 1024 * 1024);
@@ -155,16 +179,22 @@ class AppServices {
         displayName: m.llmName,
         contextSize: profile.lowMemory ? 2048 : m.llmContext,
         threads: profile.llmThreads,
+        guard: loadGuard,
       );
     }
     answerer.llm = llm;
     solver.llm = llm;
 
-    if (m.hasEmbed) {
+    final embedCrashes = loadGuard.crashes(LlamaEmbedder.guardName);
+    if (m.hasEmbed && embedCrashes >= 2) {
+      modelWarning ??= 'Anlam modeli yüklenirken uygulama $embedCrashes kez kapandı; arama kelime eşleşmesiyle yapılıyor.';
+    }
+    if (m.hasEmbed && embedCrashes < 2) {
       final e = LlamaEmbedder(
         modelPath: m.embedModel,
         dims: m.embedDims,
         threads: math.max(2, profile.llmThreads - 2),
+        guard: loadGuard,
       );
       semanticEmbedder = e;
       embedder.inner = e;
@@ -174,6 +204,16 @@ class AppServices {
       ingestor.deferEmbeddings = false;
     }
     modelProblem = modelWarning;
+  }
+
+  /// Kullanıcı "yeniden dene" dedi: kapanma sayaçları sıfırlanır, modeller
+  /// yeniden bağlanır.
+  Future<void> retrySuspendedModels() async {
+    for (final n in guardedModels) {
+      loadGuard.reset(n);
+    }
+    final m = models;
+    if (m != null) await attachModels(m);
   }
 
   /// Ayarlarda seçili mikrofon bugün takılı mı? Değilse null (telefonun

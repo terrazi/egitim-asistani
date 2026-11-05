@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:llamadart/llamadart.dart' as llama;
 
+import '../core/load_guard.dart';
 import '../rag/embedder.dart';
 import '../rag/llm_engine.dart';
 
@@ -16,12 +17,19 @@ class LlamaLlmEngine implements LlmEngine {
     required this.displayName,
     this.contextSize = 4096,
     this.threads = 4,
+    this.guard,
   });
 
   final String modelPath;
   final String displayName;
   final int contextSize;
   final int threads;
+
+  /// Bellek yetmezliğinden kapanmayı izler (bkz. [LoadGuard]).
+  final LoadGuard? guard;
+
+  /// [LoadGuard] içindeki adı.
+  static const guardName = 'dil';
 
   llama.LlamaEngine? _engine;
   Future<llama.LlamaEngine>? _loading;
@@ -36,6 +44,15 @@ class LlamaLlmEngine implements LlmEngine {
   }
 
   Future<llama.LlamaEngine> _load() async {
+    try {
+      final g = guard;
+      return g == null ? await _open() : await g.run(guardName, _open);
+    } finally {
+      _loading = null;
+    }
+  }
+
+  Future<llama.LlamaEngine> _open() async {
     final engine = llama.LlamaEngine(llama.LlamaBackend());
     try {
       await engine.setModel(
@@ -52,8 +69,6 @@ class LlamaLlmEngine implements LlmEngine {
     } catch (_) {
       await engine.dispose();
       rethrow;
-    } finally {
-      _loading = null;
     }
   }
 
@@ -208,11 +223,17 @@ class LlamaLlmEngine implements LlmEngine {
 /// sorusu "fotosentez" geçen paragrafı da bulur. Vektörler 256 boyuta
 /// kısaltılır (Matryoshka), indeks küçük ve hızlı kalır.
 class LlamaEmbedder implements Embedder {
-  LlamaEmbedder({required this.modelPath, this.dims = 256, this.threads = 2});
+  LlamaEmbedder({required this.modelPath, this.dims = 256, this.threads = 2, this.guard});
 
   final String modelPath;
   final int dims;
   final int threads;
+
+  /// Bellek yetmezliğinden kapanmayı izler (bkz. [LoadGuard]).
+  final LoadGuard? guard;
+
+  /// [LoadGuard] içindeki adı.
+  static const guardName = 'anlam';
 
   /// Belge metni bu uzunlukta kesilir (modelin bağlam penceresine sığsın).
   /// Türkçede (özellikle eski metinlerdeki ġ, ŋ, ė gibi harflerle) 1 karakter
@@ -238,6 +259,15 @@ class LlamaEmbedder implements Embedder {
   }
 
   Future<llama.LlamaEngine> _load() async {
+    try {
+      final g = guard;
+      return g == null ? await _open() : await g.run(guardName, _open);
+    } finally {
+      _loading = null;
+    }
+  }
+
+  Future<llama.LlamaEngine> _open() async {
     final engine = llama.LlamaEngine(llama.LlamaBackend());
     try {
       await engine.setModel(
@@ -256,8 +286,6 @@ class LlamaEmbedder implements Embedder {
     } catch (_) {
       await engine.dispose();
       rethrow;
-    } finally {
-      _loading = null;
     }
   }
 

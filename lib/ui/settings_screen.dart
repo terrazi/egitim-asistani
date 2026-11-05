@@ -362,8 +362,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 8),
             Text('Telefon ısınırsa yapay zeka kendiliğinden alıntı moduna geçer ve soğuyunca geri döner.',
                 style: Theme.of(context).textTheme.bodySmall),
-          ] else
+          ] else if (!s.llmSuspended)
             const Text('Yapay zeka dil modeli kurulu değil. Aşağıdan model paketini kur.'),
+          if (s.llmSuspended || s.embedSuspended) ...[
+            const SizedBox(height: 8),
+            Text(s.modelProblem ?? 'Bir model bellek yetmediği için kapatıldı.'),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.refresh),
+              label: const Text('Dil modelini yeniden dene'),
+              onPressed: () async {
+                await s.retrySuspendedModels();
+                if (mounted) setState(() {});
+                _snack('Modeller bir sonraki soruda yeniden yüklenecek.');
+              },
+            ),
+          ],
 
           // ------------------------------------------------ Model paketi
           const _Header('Model paketi', icon: Icons.inventory_2_outlined, subtitle: 'Telefona kurulu yapay zeka modelleri'),

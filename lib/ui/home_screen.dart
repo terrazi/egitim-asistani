@@ -65,6 +65,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // 45 sn'den uzun arka planda kalırsa bırakılsın (telefon rahatlasın).
       _releaseTimer?.cancel();
       _releaseTimer = Timer(const Duration(seconds: 45), s.releaseModels);
+      // Arka plandayken kapatılırsak bu, bellek yetmezliği sayılmasın.
+      s.loadGuard.clearMarkers(AppServices.guardedModels);
     } else if (state == AppLifecycleState.resumed) {
       _releaseTimer?.cancel();
     }
