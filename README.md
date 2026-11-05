@@ -41,6 +41,18 @@ Telefonda, internetsiz çalışan Türkçe yapay zeka ders asistanı:
   şık arasında kalırsa ya da gerekçesi kararıyla çelişirse adaylar **ikinci
   turda** düşünerek yeniden karşılaştırılır. İngilizce kelime sorularında
   şıkların sözlük tanımları da verilir.
+- **Konu anlatımları ve çözümlü örnekler:** sorunun alt konusu bulunur (ör.
+  koşul cümleleri, devrik yapı, edatlar, bağlaç tablosu, anlam ilişkileri,
+  sözel mantık teknikleri) ve kısa konu özeti modele verilir
+  (`lib/rag/exam_topics.dart`). Uygulamayla gelen **çözümlü örnek bankasından**
+  (`assets/ornekler/ornekler.jsonl`, `tools/ornek_bankasi.py`: sayısal ve
+  mantık örnekleri kodla doğrulanmış) aynı türden en benzer çözüm de gösterilir.
+- **Hata defteri ve alıştırma:** "Yanlış, düzelt" ile seçilen doğru cevabın
+  nedenini asistan kendisi çıkarır (sayısalda denklemle, kodla doğrulayarak) ve
+  türüyle birlikte Hata defterine yazar; aynı türden sorularda en benzer hata
+  ders olarak verilir. **Alıştırma** ekranı cevap anahtarlı test dosyalarını
+  (TXT/Word/PDF) kendi kendine çözer, yanlışlarından ders çıkarır ve tür bazında
+  doğruluk raporu verir.
 - **Kütüphaneler:** hazır öğrenilmiş AÖF kitapları, MEB Açık Öğretim kitapları,
   Türkçe Vikipedi ve İngilizce–Türkçe sözlük ayrı paketler hâlinde kurulur;
   sorgu başına 1–70 ms'de aranır, kaynak her cevabın altında yazar.
