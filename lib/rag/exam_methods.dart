@@ -187,15 +187,15 @@ Thinking: no exhaust gases is the reason, being called environmentally friendly 
       ExamType.enSentenceCompletion => '''
 METHOD (how an expert solves sentence-completion questions):
 1. Look at the given part: is it a main clause or a subordinate clause (starting with although, when, if, because, which...)? The option must complete the structure: a subordinate clause needs a main clause and a main clause needs a subordinate clause or phrase.
-2. Check tense harmony between the two parts (would ↔ past, will ↔ present, had + V3 ↔ would have + V3).
-3. Check the logical relation (contrast, cause, result, condition) and that subjects and pronouns refer to the right things.
+2. Check tense harmony between the two parts (would ↔ past, will ↔ present, had + V3 ↔ would have + V3). With before / after / by the time / until / when the two tenses must fit the same time line (past ↔ past or past perfect; present or future ↔ present).
+3. Check the logical relation with the plus/minus test: with although, even though, despite, while, whereas one half is positive (+) and the other negative (−); with because, since, as, therefore, thus both halves have the same direction (+/+ or −/−). Then check that subjects and pronouns refer to the right things.
 Example: "If the bridge had been inspected regularly, ----."
 Thinking: "If + had been inspected" is a past (third) conditional, so the main clause needs "would / could / might have + V3". the accident might have been prevented: right tense and logical: fits. it will be much safer: wrong tense. it had collapsed: not a conditional result. Answer: the "might have been prevented" option.''',
       ExamType.enTranslation => '''
 METHOD (how an expert solves translation / closest-meaning questions):
-1. Split the original sentence into parts: the main subject and verb (tense and modality: can, must, may, should, used to), the connector (although, because, if, so that, unless...) and the key qualifiers (only, even, not, almost, mostly, also, hardly, more than).
-2. Check every option part by part. An option is wrong if it changes the subject, the tense or modality, the logical relation, the negation, or adds or drops a qualifier.
-3. The correct option keeps every part, even if the word order and the wording are different.
+1. First the main verb: find the main verb of the original (its tense, modality — can, must, may, should, used to — and negation) and keep only the options whose main verb (in Turkish at the end of the sentence) says exactly the same.
+2. Then the subject: among those, keep the options whose subject has the same meaning with all its adjectives and modifiers.
+3. Last, decide between the remaining options with the connector (although, because, if, so that, unless...) and the key qualifiers (only, even, not, almost, mostly, also, hardly, more than). The correct option keeps every part, even if the word order and the wording are different.
 Example: "Only a small number of the participants were able to complete the task within the given time."
 Thinking: qualifier = "only a small number" ("yalnızca az bir kısmı"); modality = "were able to" ("-ebildi"); time limit = "within the given time" ("verilen süre içinde"). "Katılımcıların çoğu görevi tamamladı" changes the quantity: wrong. "...tamamlamak istedi" changes the modality: wrong. "Katılımcıların yalnızca az bir kısmı görevi verilen süre içinde tamamlayabildi" keeps every part: correct.''',
       ExamType.enParagraphCompletion => '''
@@ -216,13 +216,13 @@ METHOD (how an expert completes a dialogue):
       ExamType.enReading => '''
 METHOD (how an expert answers reading questions):
 1. Find the sentence or sentences of the passage that the question is about.
-2. Choose the option that says the same thing as the passage. Reject options with information that is not in the passage, the opposite meaning, or extreme words (always, never, only, all) that the passage does not use.
+2. Choose the option that says the same thing as the passage in other words (a paraphrase with synonyms); do not add your own interpretation. Reject options with information that is not in the passage, the opposite meaning, or extreme words (always, never, only, all) that the passage does not use.
 3. For "inferred" questions the answer must follow directly from the passage, not from general knowledge.''',
       ExamType.enOther => '',
       ExamType.trMainIdea => '''
 YÖNTEM (deneyimli bir öğretmen ana düşünce sorusunu böyle çözer):
 1. Parçanın konusunu bul: ne hakkında?
-2. Yazarın bu konuda vardığı yargıyı bul. Yargı çoğunlukla ilk ya da son cümlededir ya da "ama, ancak, oysa, bu nedenle, kısacası" sözcüklerinden sonra gelir.
+2. Yazarın bu konuda vardığı yargıyı bul. Yargı çoğunlukla ilk iki ya da son iki cümlededir; ortadaki cümleler genellikle örnek ve ayrıntıdır. Yazar bir görüşü anlattıktan sonra "ama, ancak, fakat, oysa, ne var ki, aslında, bu nedenle, kısacası" diyorsa asıl söylemek istediği bu sözcüklerden sonra gelir.
 3. Bu yargıyı en iyi karşılayan seçeneği seç. Parçada geçen ama yalnızca bir ayrıntı olan ya da parçanın ötesine giden seçenekleri ele.''',
       ExamType.trInference => '''
 YÖNTEM (deneyimli bir öğretmen "çıkarılabilir / çıkarılamaz" sorusunu böyle çözer):
@@ -233,7 +233,8 @@ YÖNTEM (deneyimli bir öğretmen "çıkarılabilir / çıkarılamaz" sorusunu b
 YÖNTEM (deneyimli bir öğretmen akışı bozan cümleyi böyle bulur):
 1. Parçanın konusunu ve odağını ilk cümlelerden belirle.
 2. Her cümle için sor: aynı konuyu aynı açıdan mı anlatıyor, önceki ve sonraki cümleye bağlanıyor mu?
-3. Konunun sözcüklerini içerse bile odağı değiştiren (başka bir yön, başka bir kişi ya da dönem, genel bir bilgi) cümle akışı bozar.
+3. Konunun sözcüklerini içerse bile odağı değiştiren (başka bir yön, başka bir kişi ya da dönem, genel bir bilgi) ya da konuyu daraltan cümle akışı bozar (cümlelerin hepsi genel olarak bir konuyu anlatırken biri yalnızca tek bir ülkedeki durumu anlatıyorsa).
+4. Gönderme sözcüklerini denetle: "Bu durum, böylece, bunun için, onların" ile başlayan cümlenin karşılığı hemen önceki cümlede bulunmalıdır; bulunmuyorsa önceki cümle akışı bozan olabilir.
 Örnek: Parça kitap okumanın çocukların dil gelişimine katkısını anlatıyor; "Türkiye'de en çok satan kitaplar genellikle romanlardır." cümlesi kitapla ilgili olsa da çocukların gelişiminden söz etmez: akışı bozan cümle odur.''',
       ExamType.trCompletion => '''
 YÖNTEM (deneyimli bir öğretmen boşluk tamamlama sorusunu böyle çözer):
@@ -261,8 +262,8 @@ YÖNTEM: Her seçeneği yalnızca verilen metne dayanarak değerlendir; metinde 
       ExamType.logic => '''
 YÖNTEM (deneyimli bir öğretmen sözel mantık sorusunu böyle çözer):
 1. Önce kesin bilgileri yerleştir (en solda, en sağda, ilk sırada, en alt rafta). Sonra "hemen sağında, hemen üstünde" gibi bitişik koşulları iki kişilik blok olarak yerleştir.
-2. Sıraları numaralı bir tablo gibi düşün (1, 2, 3, ...) ve her koşulu tabloda tek tek kontrol et.
-3. Birden çok yerleşim mümkünse hepsini dene. "Kesinlikle doğrudur" denen seçenek bütün yerleşimlerde doğru olmalıdır.
+2. Tablo kur: sabit olanlar (sıralar, katlar, günler, aylar, saatler) tablonun başlığıdır; kişiler ve nesneler değişkendir, tablonun içine yerleşir. "Ya A ya B" gibi ihtimalli bilgileri ayrı not et; boş yerleri varsayımla doldurma.
+3. Birden çok yerleşim mümkünse hepsini dene. "Kesinlikle doğrudur" bütün yerleşimlerde doğru olmalı; "olabilir" en az bir yerleşimde doğru olmalı; "olamaz / kesinlikle yanlıştır" hiçbir yerleşimde doğru olmamalı.
 Örnek: Dört yarışmacı (K, L, M, N) 1'den 4'e sıralanmıştır. N sonuncudur; K, L'nin hemen önündedir; M birinci değildir. Tablo: 4 N. K-L bloğu 1-2 ya da 2-3 olabilir. 2-3 olursa birinci M olur, bu koşula aykırı. O hâlde 1 K, 2 L, 3 M, 4 N.''',
       ExamType.mathCounting => '''
 YÖNTEM (sayma ve olasılık):
