@@ -36,6 +36,11 @@ class DocumentIngestor {
 
   final IndexStore store;
   final Embedder embedder;
+
+  /// Anlam modeli kuruluysa vektörler kitap eklenirken değil, arka planda
+  /// hesaplanır (200 sayfalık kitapta telefonda dakikalar sürer); kitap
+  /// hemen kullanılabilir, kelime araması ve öğrenilen kavramlar hazırdır.
+  bool deferEmbeddings = false;
   final OcrService ocr;
   final String docsDir;
 
@@ -76,18 +81,20 @@ class DocumentIngestor {
 
       // 3) Vektörleme ve yazma, küçük gruplar hâlinde
       const batch = 8;
+      final defer = deferEmbeddings;
       for (var i = 0; i < drafts.length; i += batch) {
         final slice = drafts.sublist(i, math.min(i + batch, drafts.length));
         final items = <({int page, String heading, String text, Float32List vector})>[];
         for (final d in slice) {
-          final v = await _embedSafe(d.heading.isEmpty ? title : d.heading, d.text);
+          final v = defer ? Float32List(0) : await _embedSafe(d.heading.isEmpty ? title : d.heading, d.text);
           items.add((page: d.page, heading: d.heading, text: d.text, vector: v));
         }
         store.addChunks(docId, items);
         final done = math.min(i + batch, drafts.length);
-        yield IngestProgress('Anlamına göre dizinleniyor ($done/${drafts.length} parça)',
+        yield IngestProgress(
+            defer ? 'Dizinleniyor ($done/${drafts.length} parça)' : 'Anlamına göre dizinleniyor ($done/${drafts.length} parça)',
             0.5 + 0.5 * done / drafts.length);
-        await ThermalGuard.waitUntilCool();
+        if (!defer) await ThermalGuard.waitUntilCool();
       }
 
       // 4) Öğrenme: kitaptaki tanım ve kavramları bilgi bankasına çıkar.
@@ -167,6 +174,26 @@ class DocumentIngestor {
       store.addConcept(docId, term: term.trim(), definition: definition.trim());
     }
     if (store.getMeta('embedder') == null) store.setMeta('embedder', embedder.id);
+  }
+
+  /// Anlam vektörü bekleyen parçaları hesaplar (arka planda, telefon
+  /// ısınırsa bekleyerek). [onProgress]: (biten, toplam). Dönüş: işlenen parça.
+  Future<int> embedPending({void Function(int done, int total)? onProgress, bool Function()? shouldStop}) async {
+    final total = store.pendingEmbeddings;
+    var done = 0;
+    while (shouldStop == null || !shouldStop()) {
+      final batch = store.chunksWithoutEmbedding(limit: 8);
+      if (batch.isEmpty) break;
+      final items = <({int id, Float32List vector})>[];
+      for (final c in batch) {
+        items.add((id: c.id, vector: await _embedSafe(c.heading, c.text)));
+      }
+      store.updateEmbeddings(items);
+      done += items.length;
+      onProgress?.call(done, total);
+      await ThermalGuard.waitUntilCool();
+    }
+    return done;
   }
 
   /// Bir parça vektörlenemezse belge yine eklenir: o parça kelime aramasıyla

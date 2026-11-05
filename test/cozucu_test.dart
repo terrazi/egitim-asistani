@@ -1,8 +1,11 @@
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:egitim_asistani/camera/ocr_service.dart';
 import 'package:egitim_asistani/rag/answerer.dart';
 import 'package:egitim_asistani/rag/chunker.dart';
 import 'package:egitim_asistani/rag/concepts.dart';
+import 'package:egitim_asistani/rag/doc_ingest.dart';
 import 'package:egitim_asistani/rag/embedder.dart';
 import 'package:egitim_asistani/rag/index_store.dart';
 import 'package:egitim_asistani/rag/llm_engine.dart';
@@ -226,6 +229,21 @@ void main() {
       expect(a.solution!.fromNotes, isTrue);
       expect(a.solution!.answer, 'A');
       expect(a.solution!.explanation, contains('organel'));
+    });
+
+    test('kitap hemen eklenir, anlam vektörleri arka planda hesaplanır', () async {
+      final dir = Directory.systemTemp.createTempSync('ekle');
+      final f = File('${dir.path}/kitap.txt')..writeAsStringSync('$_page12\n\f$_page14');
+      final ing = DocumentIngestor(store: store, embedder: HashingEmbedder(), ocr: OcrService(), docsDir: dir.path)
+        ..deferEmbeddings = true;
+      String? error;
+      await for (final p in ing.ingest(f.path, 'Biyoloji 10', ext: 'txt')) {
+        error ??= p.error;
+      }
+      expect(error, isNull);
+      expect(store.pendingEmbeddings, greaterThan(0));
+      expect(await ing.embedPending(), greaterThan(0));
+      expect(store.pendingEmbeddings, 0);
     });
 
     test('tanım sorusu ("nedir") bilgi bankasındaki tanımla cevaplanır', () async {

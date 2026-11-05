@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 
 import 'ai/llama_engines.dart';
@@ -51,6 +53,28 @@ class AppServices {
   SttService? stt;
   LlamaLlmEngine? llm;
   LlamaEmbedder? semanticEmbedder;
+
+  /// Arka plan anlam dizinlemesi: null = iş yok; 0..1 = ilerleme.
+  final ValueNotifier<double?> backgroundIndexing = ValueNotifier<double?>(null);
+  bool _indexingRunning = false;
+
+  /// Yeni eklenen kitapların anlam vektörlerini arka planda hesaplar.
+  Future<void> indexInBackground() async {
+    if (_indexingRunning || semanticEmbedder == null) return;
+    if (index.pendingEmbeddings == 0) return;
+    _indexingRunning = true;
+    backgroundIndexing.value = 0;
+    try {
+      await ingestor.embedPending(
+        onProgress: (d, t) => backgroundIndexing.value = t == 0 ? 1 : d / t,
+        shouldStop: () => semanticEmbedder == null,
+      );
+    } catch (_) {
+    } finally {
+      _indexingRunning = false;
+      backgroundIndexing.value = null;
+    }
+  }
 
   /// Model paketi yoksa kullanıcıya gösterilecek açıklama.
   String? modelProblem;
@@ -137,11 +161,17 @@ class AppServices {
     solver.llm = llm;
 
     if (m.hasEmbed) {
-      final e = LlamaEmbedder(modelPath: m.embedModel, dims: m.embedDims);
+      final e = LlamaEmbedder(
+        modelPath: m.embedModel,
+        dims: m.embedDims,
+        threads: math.max(2, profile.llmThreads - 2),
+      );
       semanticEmbedder = e;
       embedder.inner = e;
+      ingestor.deferEmbeddings = true;
     } else {
       embedder.inner = HashingEmbedder();
+      ingestor.deferEmbeddings = false;
     }
     modelProblem = modelWarning;
   }

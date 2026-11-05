@@ -185,11 +185,12 @@ class IndexStore {
           it.page,
           it.heading,
           it.text,
-          v.buffer.asUint8List(v.offsetInBytes, v.lengthInBytes),
+          // Boş vektör: anlam vektörü sonra (arka planda) hesaplanacak.
+          if (v.isEmpty) null else v.buffer.asUint8List(v.offsetInBytes, v.lengthInBytes),
         ]);
         final id = _db.lastInsertRowId;
         insFts.execute([id, trFold('${it.heading} ${it.text}')]);
-        _vectorCache?[id] = v;
+        if (v.isNotEmpty) _vectorCache?[id] = v;
       }
       _db.execute('COMMIT');
     } catch (_) {
@@ -273,6 +274,15 @@ class IndexStore {
     _vectorCache = map;
     return map;
   }
+
+  /// Anlam vektörü henüz hesaplanmamış parçalar (arka plan dizinleme).
+  List<({int id, String heading, String text})> chunksWithoutEmbedding({int limit = 16}) => [
+        for (final r in _db.select(
+            'SELECT id, heading, text FROM chunks WHERE embedding IS NULL ORDER BY id LIMIT ?', [limit]))
+          (id: r['id'] as int, heading: r['heading'] as String, text: r['text'] as String),
+      ];
+
+  int get pendingEmbeddings => _db.select('SELECT COUNT(*) AS n FROM chunks WHERE embedding IS NULL').first['n'] as int;
 
   /// Yeniden dizinleme için tüm parçalar (kimlik, başlık, metin).
   List<({int id, String heading, String text})> allChunks() => [

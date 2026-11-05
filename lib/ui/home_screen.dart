@@ -43,6 +43,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Önceki sürümde eklenmiş belgelerden kavram ve tanımları öğrenir.
   Future<void> _learnOld() async {
+    unawaited(s.indexInBackground());
     try {
       final n = await s.ingestor.learnMissing();
       if (n > 0) _snack('Eski belgelerinden $n kavram ve tanım öğrenildi (Öğrendiklerim).');
@@ -92,6 +93,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final source = picked.path;
     final before = s.index.conceptCount();
     await _runWithDialog('Belge işleniyor', s.ingestor.ingest(source, title, ext: picked.ext));
+    unawaited(s.indexInBackground());
     final learned = s.index.conceptCount() - before;
     if (learned > 0) _snack('Bu belgeden $learned kavram ve tanım öğrenildi. Sorular çözülürken kullanılacak.');
     try {
@@ -162,6 +164,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               text: s.modelProblem!,
               onClose: () => setState(() => s.modelProblem = null),
             ),
+          ValueListenableBuilder<double?>(
+            valueListenable: s.backgroundIndexing,
+            builder: (context, p, _) => p == null
+                ? const SizedBox.shrink()
+                : InfoStrip(
+                    icon: Icons.auto_awesome,
+                    text: 'Kitapların anlamına göre dizinleniyor (%${(p * 100).round()}). '
+                        'Bu sırada soru sorabilirsin; bitince cevaplar daha isabetli olur.',
+                    action: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: LinearProgressIndicator(value: p),
+                    ),
+                  ),
+          ),
           if (s.needsReindex)
             InfoStrip(
               icon: Icons.auto_awesome,
