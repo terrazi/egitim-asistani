@@ -292,6 +292,7 @@ def sinav_indir() -> None:
     d = OUT / "sinav"
     d.mkdir(exist_ok=True)
     found = []
+    paths_html: list[Path] = []
     for page in SINAV_SAYFALARI:
         try:
             body = fetch(page).decode("utf-8", "replace")
@@ -299,9 +300,12 @@ def sinav_indir() -> None:
             summary(f"- HATA {page}: {e}")
             continue
         exam = page.rsplit("/", 1)[-1].split("-")[0]
+        hp = d / f"sinav-sayfa-{exam}.html"
+        hp.write_text(body, encoding="utf-8")
+        paths_html.append(hp)
         for href, label in ANCHOR.findall(body):
             url = urllib.parse.urljoin(page, html.unescape(href.strip()))
-            if not url.lower().split("?")[0].endswith(".pdf"):
+            if not url.lower().split("?")[0].endswith(".pdf") or "yasakli" in url.lower():
                 continue
             text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", label))).strip()
             found.append((exam, text, url))
@@ -319,7 +323,7 @@ def sinav_indir() -> None:
     (d / "sinav-liste.json").write_text(
         json.dumps([{"sinav": e, "baslik": t, "url": u} for e, t, u in found], ensure_ascii=False, indent=1), encoding="utf-8"
     )
-    upload(paths + [d / "sinav-liste.json"])
+    upload(paths + paths_html + [d / "sinav-liste.json"])
 
 
 # ---------------------------------------------------------------- Vikipedi
