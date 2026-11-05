@@ -53,7 +53,7 @@ final RegExp _paragraphCue = RegExp(
   r'asagidaki cumlelerin hangisinde|cumlesindeki|sozuyle anlatilmak istenen|anlamca en uygun|asil anlatilmak istenen|'
   r'bu cumle asagidakilerden hangisiyle tamamlanirsa)',
 );
-final RegExp _logicCue = RegExp(r'(bilinenler sunlardir|asagidaki bilgiler|kosullar|kesinlikle dogrudur|kesin olarak)');
+final RegExp _logicCue = RegExp(r'(bilinenler sunlardir|asagidaki bilgilere gore|kesinlikle dogrudur|kesinlikle yanlistir)');
 
 ExamDomain detectDomain(ParsedQuestion q) {
   final stem = q.kind == QuestionKind.oncullu ? '${q.context} ${q.statements.join(' ')} ${q.question}' : q.stem;
