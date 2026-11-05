@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -12,10 +13,12 @@ import 'camera/ocr_service.dart';
 import 'core/device_profile.dart';
 import 'core/load_guard.dart';
 import 'core/model_pack.dart';
+import 'core/system_channel.dart';
 import 'rag/answerer.dart';
 import 'rag/doc_ingest.dart';
 import 'rag/embedder.dart';
 import 'rag/index_store.dart';
+import 'rag/library.dart';
 import 'rag/retriever.dart';
 import 'rag/solver.dart';
 import 'settings/settings_store.dart';
@@ -34,6 +37,7 @@ class AppServices {
     required this.ingestor,
     required this.audioDevices,
     required this.loadGuard,
+    required this.libraryRoot,
   });
 
   final SettingsStore settings;
@@ -55,6 +59,66 @@ class AppServices {
 
   /// Dil modeli yüklenirken uygulama art arda kapandığı için kapatıldı.
   bool llmSuspended = false;
+
+  // ------------------------------------------------------------- kütüphaneler
+
+  /// Hazır kütüphanelerin klasörü.
+  final String libraryRoot;
+
+  /// Kurulu hazır kütüphaneler (Vikipedi, MEB…), öncelik sırasıyla.
+  List<Library> libraries = const [];
+
+  /// Kurulu kütüphaneleri açar; aramada yalnızca ayarlarda açık olanlar kullanılır.
+  Future<void> loadLibraries() async {
+    for (final l in libraries) {
+      l.dispose();
+    }
+    libraries = await Library.loadAll(libraryRoot);
+    // Yarım kalmış hazır kitap eklemesi varsa tamamla.
+    final seed = File('$libraryRoot/hazir-kitaplar.sqlite');
+    if (await seed.exists()) await _mergeSeed(seed.path);
+  }
+
+  bool libraryEnabled(Library l) => !settings.disabledLibraries.contains(l.id);
+
+  /// Kütüphane paketini kurar. Dönüş: kullanıcıya gösterilecek özet.
+  Future<String> importLibraryPack(List<PickedFile> parts) async {
+    for (final l in libraries) {
+      l.dispose();
+    }
+    libraries = const [];
+    try {
+      final r = await LibraryPack.importParts(parts, libraryRoot);
+      final added = r.seedIndex == null ? 0 : await _mergeSeed(r.seedIndex!);
+      final parts0 = [
+        if (r.libraries.isNotEmpty) r.libraries.join(', '),
+        if (added > 0) '$added hazır öğrenilmiş kitap',
+      ];
+      return parts0.isEmpty ? 'Pakette yeni bir şey yoktu.' : '${parts0.join(' ve ')} kuruldu.';
+    } finally {
+      libraries = await Library.loadAll(libraryRoot);
+    }
+  }
+
+  Future<void> removeLibrary(Library l) async {
+    await Library.remove(l);
+    libraries = [for (final x in libraries) if (x.id != l.id) x];
+  }
+
+  /// Hazır öğrenilmiş kitapları ana dizine ekler ve geçici dosyayı siler.
+  Future<int> _mergeSeed(String path) async {
+    var n = 0;
+    try {
+      n = index.mergeFrom(path);
+    } finally {
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final f = File('$path$suffix');
+        if (await f.exists()) await f.delete();
+      }
+    }
+    if (n > 0) unawaited(indexInBackground());
+    return n;
+  }
 
   /// Model paketi kuruluysa dolu.
   ModelPack? models;
@@ -93,11 +157,13 @@ class AppServices {
 
   static Future<AppServices> create() async {
     final docsDir = await getApplicationDocumentsDirectory();
-    return createAt(docsDir.path);
+    final s = await createAt(docsDir.path, libraryRoot: await Library.defaultRoot());
+    await s.loadLibraries();
+    return s;
   }
 
   /// [dir] klasöründe kurulur (uygulama belgeler klasörü; testlerde geçici klasör).
-  static Future<AppServices> createAt(String dir) async {
+  static Future<AppServices> createAt(String dir, {String? libraryRoot}) async {
     final settings = await SettingsStore.load();
     final profile = await DeviceProfile.detect();
     final docsDir = Directory(dir);
@@ -110,7 +176,12 @@ class AppServices {
 
     final retriever = Retriever(index, embedder);
     final guard = LoadGuard(docsDir.path)..collect(guardedModels);
-    return AppServices._(
+    late final AppServices services;
+    retriever.libraries = () => [
+          for (final l in services.libraries)
+            if (services.libraryEnabled(l)) l.store,
+        ];
+    return services = AppServices._(
       settings: settings,
       profile: profile,
       index: index,
@@ -122,6 +193,7 @@ class AppServices {
       ingestor: DocumentIngestor(store: index, embedder: embedder, ocr: ocr, docsDir: store.path),
       audioDevices: AudioDeviceService(),
       loadGuard: guard,
+      libraryRoot: libraryRoot ?? '${docsDir.path}/kutuphaneler',
     );
   }
 

@@ -33,7 +33,11 @@ jobs:
   dene:
     if: inputs.veri != 'ekran' && inputs.veri != 'pdf' && !startsWith(inputs.veri, 'meb-') && inputs.veri != 'vikipedi-indir'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Kodu al
         uses: actions/checkout@v4
@@ -70,6 +74,21 @@ jobs:
         continue-on-error: true
         run: flutter test
 
+      - name: Hazır dizin (aynı kitaplar ve öğrenme koduyla daha önce hazırlandıysa)
+        id: indeks
+        run: |
+          D="deneme/${{ inputs.veri }}/kitaplar"
+          KEY=$( (cat lib/rag/doc_ingest.dart lib/rag/chunker.dart lib/rag/concepts.dart lib/core/turkish_text.dart \
+                     lib/rag/index_store.dart lib/ai/llama_engines.dart tools/modelleri_indir.py; \
+                  ls -l "$D"/*.pdf "$D"/*.json 2>/dev/null | awk '{print $5, $9}') | sha256sum | cut -c1-12)
+          NAME="indeks-${{ inputs.veri }}-$KEY.sqlite"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          if gh release download veri-kaynaklari -p "$NAME" -D .indeks 2>/dev/null; then
+            echo "INDEKS_HAZIR=$PWD/.indeks/$NAME" >> "$GITHUB_ENV"; echo "hazır dizin bulundu: $NAME"
+          else
+            mkdir -p .indeks; echo "INDEKS_CIKTI=$PWD/.indeks/$NAME" >> "$GITHUB_ENV"; echo "dizin yeniden hazırlanacak: $NAME"
+          fi
+
       - name: Denemeyi çalıştır
         env:
           MODEL_DIR: ${{ github.workspace }}/.modeller
@@ -79,6 +98,15 @@ jobs:
           IS_PARCACIGI: "4"
           RAPOR: ${{ github.workspace }}/deneme-raporu.md
         run: flutter test deneme/gercek_model_test.dart --reporter expanded
+
+      - name: Hazırlanan dizini sakla
+        if: always()
+        run: |
+          F=".indeks/${{ steps.indeks.outputs.name }}"
+          if [ -n "$INDEKS_CIKTI" ] && [ -f "$F" ]; then
+            gh release view veri-kaynaklari >/dev/null 2>&1 || gh release create veri-kaynaklari --prerelease --title "Kütüphane kaynak verileri" --notes "Kişisel kullanım."
+            gh release upload veri-kaynaklari "$F" --clobber
+          fi
 
       - name: Raporu göster
         if: always()

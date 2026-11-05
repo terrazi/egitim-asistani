@@ -284,12 +284,47 @@ const Set<String> _mazExceptions = {'namaz', 'pekmez', 'beyaz', 'temmuz', 'kirma
 /// Soru cümlesi olumsuz mu? ("… değildir?", "… yanlıştır?", "… söylenemez?",
 /// "… hangisinde görülmez?", "… olmayan …")
 bool isNegativeQuestion(String sentence) {
-  for (final w in trFold(sentence).split(' ')) {
-    if (w.length < 3) continue;
-    if (_negativeWords.contains(w)) return true;
-    if (_mazExceptions.contains(w)) continue;
-    if (w.length >= 5 && RegExp(r'(maz|mez)(dir|lar|ler|lardir|lerdir)?$').hasMatch(w)) return true;
-    if (w.length >= 6 && RegExp(r'(mayan|meyen)(lar|ler)?(dan|den)?$').hasMatch(w)) return true;
+  // Tırnak içindeki örnek cümle soruyu olumsuz yapmaz:
+  // "“… hazz-etmezler.” cümlesi yapısına göre hangisidir?"
+  final noQuotes = sentence.replaceAll(RegExp(r'"[^"]*"|“[^”]*”|«[^»]*»'), ' ');
+  final words = trFold(noQuotes).split(' ').where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return false;
+  // 1) Soru olumsuz bir yüklemle biter: "… değildir?", "… görülmez?", "… söylenemez?"
+  final tail = words.length <= 3 ? words : words.sublist(words.length - 3);
+  if (tail.any(_negativeWord)) return true;
+  // 2) Sorulan şey olumsuz bir sıfat-fiille nitelenir: "kullanılmayan nazım biçimi
+  // aşağıdakilerden hangisidir?". Uzun tanımlardaki olumsuzluk ("İstanbul'a hiç
+  // gelemeyen … tanınan şair") daha yakındaki olumlu nitelemeyle sona erer.
+  final anchor = words.lastIndexWhere((w) => w == 'asagidakilerden' || w == 'asagidakilerin' || w.startsWith('hangi'));
+  if (anchor > 0) {
+    for (var i = anchor - 1; i >= 0 && i >= anchor - 4; i--) {
+      if (_negativeWord(words[i])) return true;
+      if (_positiveParticiple(words[i])) break;
+    }
   }
   return false;
 }
+
+bool _negativeWord(String w) {
+  if (w.length < 3) return false;
+  if (_negativeWords.contains(w)) return true;
+  if (_mazExceptions.contains(w)) return false;
+  if (w.length >= 5 && RegExp(r'(maz|mez)(dir|lar|ler|lardir|lerdir)?$').hasMatch(w)) return true;
+  if (w.length >= 6 && RegExp(r'(mayan|meyen)(lar|ler)?(dan|den)?$').hasMatch(w)) return true;
+  // "kullanılmamıştır", "bulunmamaktadır"
+  if (w.length >= 8 && RegExp(r'(mamis|memis|mamus|memus)(tir|tur)?$|(mamakta|memekte)(dir)?$').hasMatch(w)) return true;
+  return false;
+}
+
+/// "tanınan", "yazan", "eleştiren" gibi olumlu sıfat-fiiller (ayrılma hâli
+/// "-dan/-den" ve sık isimler hariç).
+bool _positiveParticiple(String w) =>
+    w.length >= 5 &&
+    RegExp(r'(an|en)$').hasMatch(w) &&
+    !RegExp(r'(dan|den|tan|ten)$').hasMatch(w) &&
+    !_negativeWord(w) &&
+    !const {
+      'zaman', 'insan', 'vatan', 'beden', 'neden', 'meydan', 'divan', 'roman', 'destan', 'ozan', 'kervan', 'sultan',
+      'turan', 'sinan', 'hasan', 'osman', 'kenan', 'orhan', 'ercan', 'erkan', 'tufan', 'mekan', 'lisan', 'ferman',
+      'kuran', 'harman', 'hayvan', 'kalkan', 'yaban', 'erken', 'iken', 'giden', 'heyecan', 'ramazan', 'rehberden',
+    }.contains(w);

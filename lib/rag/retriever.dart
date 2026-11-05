@@ -33,6 +33,10 @@ class Retriever {
   final IndexStore store;
   final Embedder embedder;
 
+  /// Açık hazır kütüphaneler, öncelik sırasıyla (MEB, Vikipedi…). Kullanıcının
+  /// kitaplarında güçlü sonuç yoksa sırayla bunlarda aranır.
+  List<IndexStore> Function() libraries = () => const [];
+
   static const int _rrfK = 60;
 
   Map<String, int>? _vocabRef;
@@ -99,7 +103,45 @@ class Retriever {
         (needTerms > 0 && h.keywordTerms >= needTerms) ||
         h.cosine >= embedder.strongMatchThreshold);
 
+    if (!strong) {
+      final fromLibrary = _searchLibraries(question, previousQuestion, followUp, topK);
+      if (fromLibrary != null) return fromLibrary;
+    }
     return RetrievalResult(hits, strong: strong, query: query, corrected: changed);
+  }
+
+  /// Kitaplarda bulunamayanı hazır kütüphanelerde arar (kelime araması).
+  /// Sorgu kitap sözlüğüyle düzeltilmez: kitapta olmayan bir ad, kitaptaki
+  /// benzer bir kelimeye çevrilmesin.
+  RetrievalResult? _searchLibraries(String question, String? previous, bool followUp, int topK) {
+    final libs = libraries();
+    if (libs.isEmpty) return null;
+    final prev = followUp && previous != null ? trTokens(previous) : const <String>[];
+    final query = [...prev, ...trTokens(question)].join(' ');
+    final gate = followUp ? prev.join(' ') : query;
+    final qTerms = trContentTokens(gate).where((t) => !IndexStore.askWords.contains(t)).map(trStem).toSet().length;
+    final needTerms = qTerms <= 2 ? qTerms : (qTerms / 2).ceil().clamp(2, qTerms).toInt();
+    if (needTerms == 0) return null;
+    for (final lib in libs) {
+      final List<({int id, int matchedTerms})> kw;
+      try {
+        kw = lib.libraryKeywordSearch(query, limit: topK * 2);
+      } catch (_) {
+        continue; // bozuk/eksik kütüphane dosyası aramayı düşürmesin
+      }
+      if (kw.isEmpty) continue;
+      final byId = {for (final k in kw) k.id: k.matchedTerms};
+      final ids = kw.map((k) => k.id).take(topK).toList();
+      final chunks = lib.getChunks(ids);
+      final hits = [
+        for (var i = 0; i < chunks.length; i++)
+          Hit(chunk: chunks[i], fused: 1 / (_rrfK + i + 1), cosine: 0, keywordTerms: byId[chunks[i].id] ?? 0),
+      ];
+      if (hits.any((h) => h.keywordTerms >= needTerms)) {
+        return RetrievalResult(hits, strong: true, query: query, corrected: false);
+      }
+    }
+    return null;
   }
 
   /// Anlam araması için doğal cümle (katlanmamış); devam sorusunda önceki

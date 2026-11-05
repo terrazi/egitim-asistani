@@ -266,7 +266,7 @@ class _AskScreenState extends State<AskScreen> {
     final ai = s.aiReady && s.settings.aiAnswers;
     final canGeneral = ai && (s.settings.generalKnowledge || parsed.isSolvable);
     final chatty = clockAnswer(q, DateTime.now()) != null || isSmallTalk(q);
-    if (s.index.isEmpty && !canGeneral && !chatty) {
+    if (s.index.isEmpty && s.libraries.isEmpty && !canGeneral && !chatty) {
       _snack('Önce Kitaplarım sekmesinden bir kitap ekle.');
       return;
     }
@@ -729,9 +729,10 @@ class _AnswerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final a = answer;
+    final lib = a.sources.isEmpty ? '' : a.sources.first.chunk.library;
     final modeLabel = switch (a.mode) {
-      AnswerMode.alinti => 'Belgeden alıntı',
-      AnswerMode.uretken => 'Yapay zeka · belgeye dayalı',
+      AnswerMode.alinti => lib.isEmpty ? 'Belgeden alıntı' : 'Alıntı · $lib',
+      AnswerMode.uretken => lib.isEmpty ? 'Yapay zeka · belgeye dayalı' : 'Yapay zeka · $lib kaynaklı',
       AnswerMode.genel => 'Genel bilgi · kitaplarında yok',
       AnswerMode.sohbet => 'Sohbet',
       AnswerMode.bulunamadi => 'Belgelerde yok',
@@ -814,7 +815,7 @@ class _AnswerCard extends StatelessWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: CircleAvatar(child: Text('K${src.n}')),
-                  title: Text('${src.chunk.docTitle} · sayfa ${src.chunk.page}'),
+                  title: Text(src.chunk.sourceLabel),
                   subtitle: Text(
                     src.chunk.heading.isEmpty ? src.quote : '${src.chunk.heading}\n${src.quote}',
                     maxLines: 4,

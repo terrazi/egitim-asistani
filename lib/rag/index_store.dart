@@ -47,6 +47,7 @@ class ChunkRow {
     required this.page,
     required this.heading,
     required this.text,
+    this.library = '',
   });
   final int id;
   final int docId;
@@ -54,6 +55,19 @@ class ChunkRow {
   final int page;
   final String heading;
   final String text;
+
+  /// Hazır kütüphaneden geldiyse kısa adı ("Vikipedi", "MEB"); kullanıcının
+  /// kendi kitaplarından geldiyse boş.
+  final String library;
+
+  bool get fromLibrary => library.isNotEmpty;
+
+  /// Ekranda kaynak satırı: "Kitap · sayfa 12", "Vikipedi · Yunus Emre".
+  String get sourceLabel {
+    if (library == 'Vikipedi') return 'Vikipedi · $docTitle';
+    final base = page > 0 ? '$docTitle · sayfa $page' : docTitle;
+    return library.isEmpty ? base : '$library · $base';
+  }
 }
 
 /// Telefonda tek dosyalık arama indeksi:
@@ -65,13 +79,16 @@ class ChunkRow {
 /// boyutta kaba kuvvet arama milisaniyeler sürer. On binlerce sayfada
 /// sqlite-vec veya Qdrant Edge'e geçilmeli.
 class IndexStore {
-  IndexStore._(this._db);
+  IndexStore._(this._db, this.label);
 
   final Database _db;
+
+  /// Hazır kütüphane dizininde kısa ad ("Vikipedi", "MEB"); ana dizinde boş.
+  final String label;
   Map<int, Float32List>? _vectorCache;
   Map<String, int>? _vocab;
 
-  static IndexStore open(String path) {
+  static IndexStore open(String path, {String label = ''}) {
     final db = sqlite3.open(path);
     const schema = [
       'PRAGMA journal_mode=WAL',
@@ -110,7 +127,7 @@ class IndexStore {
     for (final sql in schema) {
       db.execute(sql);
     }
-    return IndexStore._(db);
+    return IndexStore._(db, label);
   }
 
   // ---------------------------------------------------------------- belgeler
@@ -221,6 +238,7 @@ class IndexStore {
           page: r['page'] as int,
           heading: r['heading'] as String,
           text: r['text'] as String,
+          library: label,
         ),
     };
     return [for (final id in list) if (byId[id] != null) byId[id]!];
@@ -244,6 +262,96 @@ class IndexStore {
       final matched = stems.where((s) => folded.contains(' $s')).length;
       return (id: r['id'] as int, matchedTerms: matched);
     }).toList();
+  }
+
+  /// Büyük hazır kütüphanelerde arama: önce sorudaki köklerin hepsini
+  /// içeren parçalar (hızlı ve isabetli), yoksa kökler tek tek (VEYA).
+  /// Soru kelimeleri ("kimdir", "nerededir") aramadan çıkarılır.
+  List<({int id, int matchedTerms})> libraryKeywordSearch(String query, {int limit = 12}) {
+    final stems = trContentTokens(query).where((t) => !askWords.contains(t)).map(trStem).toSet().toList();
+    if (stems.isEmpty) return const [];
+    for (final op in const [' AND ', ' OR ']) {
+      if (op == ' OR ' && stems.length == 1) break;
+      final match = stems.map((s) => '"$s"*').join(op);
+      // Kütüphanelerde FTS tablosu metin saklamaz (yer kazanmak için);
+      // eşleşen kök sayısı parça metninden hesaplanır.
+      final rows = _db.select(
+        'SELECT c.id AS id, c.heading AS heading, c.text AS text FROM chunks_fts f JOIN chunks c ON c.id = f.rowid '
+        'WHERE chunks_fts MATCH ? ORDER BY bm25(chunks_fts) LIMIT ?',
+        [match, limit],
+      );
+      if (rows.isEmpty) continue;
+      return rows.map((r) {
+        final folded = ' ${trFold('${r['heading']} ${r['text']}')}';
+        final matched = stems.where((s) => folded.contains(' $s')).length;
+        return (id: r['id'] as int, matchedTerms: matched);
+      }).toList();
+    }
+    return const [];
+  }
+
+  /// Kütüphane aramasında atılan soru kelimeleri.
+  static const Set<String> askWords = {
+    'kimdir', 'kim', 'kimin', 'kime', 'kimi', 'nerede', 'nerededir', 'nereye', 'nereden', 'neresi', 'neresidir',
+    'zaman', 'hangisi', 'hangisidir', 'kactir', 'kacinci', 'nelerdir', 'neydi', 'kimdi', 'nedir', 'ne', 'mi',
+    'midir', 'mudur', 'misin', 'soyler', 'misiniz', 'bilgi', 'ver', 'hakkinda', 'anlatir', 'anlatin',
+  };
+
+  /// Hazır öğrenilmiş kitapları (başka bir dizin dosyası) bu dizine ekler.
+  /// Aynı adlı kitap zaten varsa atlanır. Dönüş: eklenen kitap sayısı.
+  int mergeFrom(String otherPath) {
+    _db.execute('ATTACH DATABASE ? AS s', [otherPath]);
+    try {
+      int maxOf(String table) => (_db.select('SELECT IFNULL(MAX(id), 0) AS m FROM main.$table').first['m'] as int);
+      final docOff = maxOf('documents'), chunkOff = maxOf('chunks'), conOff = maxOf('concepts');
+      const newDocs = 'SELECT id FROM s.documents WHERE title NOT IN (SELECT title FROM main.documents)';
+      final count = _db.select('SELECT COUNT(*) AS n FROM ($newDocs)').first['n'] as int;
+      if (count == 0) return 0;
+      _db.execute('BEGIN');
+      try {
+        _db.execute(
+          'INSERT INTO main.documents(id, title, path, pages, status, created_at) '
+          'SELECT id + ?, title, path, pages, status, created_at FROM s.documents WHERE id IN ($newDocs)',
+          [docOff],
+        );
+        _db.execute(
+          'INSERT INTO main.chunks(id, doc_id, page, heading, text, embedding) '
+          'SELECT id + ?, doc_id + ?, page, heading, text, embedding FROM s.chunks WHERE doc_id IN ($newDocs)',
+          [chunkOff, docOff],
+        );
+        _db.execute(
+          'INSERT INTO main.chunks_fts(rowid, folded) SELECT f.rowid + ?, f.folded FROM s.chunks_fts f '
+          'JOIN s.chunks c ON c.id = f.rowid WHERE c.doc_id IN ($newDocs)',
+          [chunkOff],
+        );
+        _db.execute(
+          'INSERT INTO main.concepts(id, doc_id, term, term_folded, definition, page, kind) '
+          'SELECT id + ?, doc_id + ?, term, term_folded, definition, page, kind FROM s.concepts WHERE doc_id IN ($newDocs)',
+          [conOff, docOff],
+        );
+        _db.execute(
+          'INSERT INTO main.concepts_fts(rowid, term_folded, def_folded) SELECT f.rowid + ?, f.term_folded, f.def_folded '
+          'FROM s.concepts_fts f JOIN s.concepts c ON c.id = f.rowid WHERE c.doc_id IN ($newDocs)',
+          [conOff],
+        );
+        for (final r in _db.select('SELECT id FROM s.documents WHERE id IN ($newDocs)')) {
+          final id = r['id'] as int;
+          final k = _db.select("SELECT value FROM s.meta WHERE key = 'kavram_$id'");
+          if (k.isNotEmpty) setMeta('kavram_${id + docOff}', k.first['value'] as String);
+        }
+        final emb = _db.select("SELECT value FROM s.meta WHERE key = 'embedder'");
+        if (emb.isNotEmpty && getMeta('embedder') == null) setMeta('embedder', emb.first['value'] as String);
+        _db.execute('COMMIT');
+      } catch (_) {
+        _db.execute('ROLLBACK');
+        rethrow;
+      }
+      _vectorCache = null;
+      _vocab = null;
+      return count;
+    } finally {
+      _db.execute('DETACH DATABASE s');
+    }
   }
 
   /// Kosinüs benzerliğiyle vektör araması (vektörler normalize kabul edilir).
@@ -306,6 +414,7 @@ class IndexStore {
             page: r['page'] as int,
             heading: r['heading'] as String,
             text: r['text'] as String,
+            library: label,
           ),
       ];
 
@@ -522,6 +631,9 @@ class IndexStore {
         'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
         [key, value],
       );
+
+  /// Dizinin tutarlı bir kopyasını yazar (hazır öğrenilmiş kitap paketi için).
+  void exportTo(String path) => _db.execute('VACUUM INTO ?', [path]);
 
   void dispose() => _db.close();
 }

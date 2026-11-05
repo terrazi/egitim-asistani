@@ -21,6 +21,7 @@ import 'package:egitim_asistani/rag/retriever.dart';
 import 'package:egitim_asistani/rag/solver.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart' show pdfrxInitialize;
+import 'package:sqlite3/sqlite3.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -39,7 +40,7 @@ void main() {
     final modelName = File('$modelDir/ad.txt').existsSync() ? File('$modelDir/ad.txt').readAsStringSync().trim() : 'model';
 
     final tmp = Directory.systemTemp.createTempSync('deneme');
-    final store = IndexStore.open('${tmp.path}/dizin.db');
+    var store = IndexStore.open('${tmp.path}/dizin.db');
     final embedder = LlamaEmbedder(modelPath: '$modelDir/embed.gguf', threads: threads);
     final llm = LlamaLlmEngine(
       modelPath: '$modelDir/llm.gguf',
@@ -61,13 +62,35 @@ void main() {
     final pdfs = env['KITAP_BICIMI'] == 'txt' ? <File>[] : listBooks('pdf');
     final ext = pdfs.isNotEmpty ? 'pdf' : 'txt';
     final books = pdfs.isNotEmpty ? pdfs : listBooks('txt');
-    if (ext == 'pdf') await pdfrxInitialize(tmpPath: Directory.systemTemp.createTempSync('pdfrx').path);
-    for (final f in books) {
-      final title = f.uri.pathSegments.last.replaceAll('.$ext', '');
-      await for (final p in ingestor.ingest(f.path, title, ext: ext)) {
-        if (p.error != null) fail('${f.path}: ${p.error}');
+    // Kitap adları (dosya adı → kitabın gerçek adı)
+    final titlesFile = File('$dataDir/kitaplar/basliklar.json');
+    final titles = titlesFile.existsSync()
+        ? (jsonDecode(titlesFile.readAsStringSync()) as Map<String, dynamic>).cast<String, String>()
+        : const <String, String>{};
+    final ready = env['INDEKS_HAZIR'];
+    var reused = false;
+    if (ready != null && File(ready).existsSync()) {
+      // Aynı kitaplar ve aynı öğrenme koduyla daha önce hazırlanmış dizin.
+      store.dispose();
+      File(ready).copySync('${tmp.path}/dizin.db');
+      reused = true;
+    } else {
+      if (ext == 'pdf') await pdfrxInitialize(tmpPath: Directory.systemTemp.createTempSync('pdfrx').path);
+      for (final f in books) {
+        final stem = f.uri.pathSegments.last.replaceAll('.$ext', '');
+        await for (final p in ingestor.ingest(f.path, titles[stem] ?? stem, ext: ext)) {
+          if (p.error != null) fail('${f.path}: ${p.error}');
+        }
+      }
+      final outIndex = env['INDEKS_CIKTI'];
+      if (outIndex != null) {
+        store.exportTo(outIndex);
+        final db = sqlite3.open(outIndex);
+        db.execute("UPDATE documents SET path = 'hazir/' || title || '.pdf'");
+        db.dispose();
       }
     }
+    if (reused) store = IndexStore.open('${tmp.path}/dizin.db');
     final ingestSec = sw.elapsedMilliseconds / 1000;
     final concepts = store.conceptCount();
 
@@ -76,7 +99,7 @@ void main() {
       ..writeln()
       ..writeln('- Dil modeli: **$modelName**, bağlam $context, $threads iş parçacığı, derin düşünme: ${deep ? 'açık' : 'kapalı'}')
       ..writeln('- Kitaplar: ${books.length} ${ext.toUpperCase()} (${store.chunkCount} parça), öğrenilen kavram/tanım: **$concepts**, '
-          'süre ${ingestSec.toStringAsFixed(0)} sn')
+          '${reused ? 'hazır dizin kullanıldı' : 'öğrenme süresi ${ingestSec.toStringAsFixed(0)} sn'}')
       ..writeln();
     report.writeln('## Öğrenilen kavramlardan örnekler');
     for (final c in store.listConcepts(limit: 15)) {

@@ -11,6 +11,7 @@ import '../camera/phone_camera_source.dart';
 import '../camera/uvc_camera_source.dart';
 import '../rag/answerer.dart';
 import 'camera_screen.dart';
+import 'library_section.dart';
 import 'setup_screen.dart';
 import 'widgets.dart';
 
@@ -378,6 +379,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ],
+
+          // ------------------------------------------------ Kütüphaneler
+          const _Header('Kütüphaneler', icon: Icons.local_library_outlined,
+              subtitle: 'Vikipedi, MEB kitapları gibi hazır bilgi kaynakları'),
+          LibrarySection(services: s),
 
           // ------------------------------------------------ Model paketi
           const _Header('Model paketi', icon: Icons.inventory_2_outlined, subtitle: 'Telefona kurulu yapay zeka modelleri'),

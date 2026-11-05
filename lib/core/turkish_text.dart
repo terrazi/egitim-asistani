@@ -19,9 +19,6 @@ const Map<String, String> _fold = {
 
 final RegExp _nonWord = RegExp(r'[^a-z0-9]+');
 
-/// Arama için katlama: Türkçe küçük harf + çengel/nokta kaldırma +
-/// harf/rakam dışı her şeyi boşluğa çevirme. STT ve OCR'nin
-/// "ş/s", "ı/i" karışıklıkları aramayı bozmaz.
 /// PDF'lerden gelen görünmez karakterler (yumuşak tire, sıfır genişlikli
 /// boşluk): "Ah­met Mid­hat" → "Ahmet Midhat". Yoksa kelimeler bölünür,
 /// arama ve öğrenme bozulur. PDFium (telefondaki PDF okuyucu) satır sonunda
@@ -32,6 +29,11 @@ final RegExp _invisible = RegExp(r'[\x00-\x08\x0E-\x1F\u00AD\u200B-\u200D\u2060\
 final RegExp _privateUse = RegExp(r'[\uE000-\uF8FF]');
 String trCleanInvisible(String s) => s.replaceAll(_invisible, '').replaceAll(_privateUse, ' ');
 
+/// Arama için katlama: Türkçe küçük harf + çengel/nokta kaldırma +
+/// harf/rakam dışı her şeyi boşluğa çevirme. STT ve OCR'nin
+/// "ş/s", "ı/i" karışıklıkları aramayı bozmaz. (Hazır kütüphaneleri
+/// hazırlayan tools/kutuphane_hazirla.py'deki tr_fold ile birebir aynı
+/// olmalı; test/katlama_test.dart denetler.)
 String trFold(String s) {
   final lower = trLower(trCleanInvisible(s));
   final buf = StringBuffer();

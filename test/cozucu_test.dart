@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -116,6 +117,26 @@ void main() {
       expect(isNegativeQuestion('Hangisi ile ulaşılamaz?'), isTrue);
       expect(isNegativeQuestion('Hangisinde görülmez?'), isTrue);
       expect(isNegativeQuestion('Hangisi doğrudur?'), isFalse);
+      expect(isNegativeQuestion('Divan şiirinde kullanılmayan nazım biçimi aşağıdakilerden hangisidir?'), isTrue);
+      expect(isNegativeQuestion('Bu eserde hangi özellik kullanılmamıştır?'), isTrue);
+      // Tırnak içindeki örnek cümle ve uzun tanımdaki olumsuzluk soruyu olumsuz yapmaz.
+      expect(isNegativeQuestion('"Müşk-bâr âdem yanlarına varsa hazz-etmezler." cümlesi yapısına göre aşağıdakilerden hangisidir?'),
+          isFalse);
+      expect(
+          isNegativeQuestion("Hayatı boyunca Bağdat'ta yaşayan, İstanbul'a hiç gelemeyen, Leyla vü Mecnun mesnevisiyle "
+              'tanınan şair aşağıdakilerden hangisidir?'),
+          isFalse);
+    });
+
+    test('gerçek sınav sorularında olumsuz kökler doğru sezilir', () {
+      final lines = File('deneme/kullanici/sorular.jsonl').readAsLinesSync().where((l) => l.trim().isNotEmpty).toList();
+      const negatives = {2, 6, 10, 14, 15, 18, 23, 24, 27, 31, 32};
+      final wrong = <int>[];
+      for (var i = 0; i < lines.length; i++) {
+        final q = parseQuestion((jsonDecode(lines[i]) as Map<String, dynamic>)['soru'] as String);
+        if (q.negative != negatives.contains(i + 1)) wrong.add(i + 1);
+      }
+      expect(wrong, isEmpty, reason: 'yanlış sezilen sorular: $wrong');
     });
   });
 
@@ -304,13 +325,21 @@ void main() {
 
     test('biçim kuralı (GBNF) satır başlarını ve cevabı zorlar', () {
       final g = QuestionSolver.buildGrammar(['A', 'B'], ['Solunum', 'Fotosentez'], answerLetters: ['A', 'B']);
-      expect(g, contains('l0 ::= "A) Solunum: " v " - " r "\\n"'));
+      expect(g, contains('l0 ::= "A) Solunum: " r " | " v "\\n"'));
       expect(g, contains('ans ::= "CEVAP: " ("A" | "B")'));
       expect(QuestionSolver.lineHead('Bir: iki üç dört beş altı yedi sekiz'), 'Bir iki üç dört beş altı…');
       final v = QuestionSolver.parseVerdicts('A) Solunum: YANLIŞ - besin parçalar\nB) Fotosentez: DOĞRU - tanım\nCEVAP: B',
           ['A', 'B'], heads: {'A': 'Solunum', 'B': 'Fotosentez'});
       expect(v['A']!.fits, isFalse);
       expect(v['B']!.reason, 'tanım');
+      // Gerekçe önce, karar sonra: gerekçedeki "doğru" kelimesi kararı etkilemez.
+      final r = QuestionSolver.parseVerdicts(
+          'A) Solunum: besini parçalar, doğru tanım değil | YANLIŞ\nB) Fotosentez: tanım bunu anlatır | DOĞRU\nCEVAP: B',
+          ['A', 'B'],
+          heads: {'A': 'Solunum', 'B': 'Fotosentez'});
+      expect(r['A']!.fits, isFalse);
+      expect(r['A']!.reason, 'besini parçalar, doğru tanım değil');
+      expect(r['B']!.fits, isTrue);
     });
 
     test('son cevap harfi', () {

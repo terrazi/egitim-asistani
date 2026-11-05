@@ -72,6 +72,15 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Aramada kullanılmayan (kapatılmış) hazır kütüphanelerin kimlikleri.
+  List<String> get disabledLibraries => _p.getStringList('disabledLibraries') ?? const [];
+  Future<void> setLibraryEnabled(String id, bool enabled) async {
+    final list = [...disabledLibraries]..remove(id);
+    if (!enabled) list.add(id);
+    await _p.setStringList('disabledLibraries', list);
+    notifyListeners();
+  }
+
   /// Dokümanda yoksa genel bilgiyle (etiketli) cevaplasın.
   bool get generalKnowledge => _p.getBool('generalKnowledge') ?? true;
   Future<void> setGeneralKnowledge(bool v) async {

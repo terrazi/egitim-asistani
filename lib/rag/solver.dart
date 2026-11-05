@@ -397,7 +397,7 @@ class QuestionSolver {
       if (!usedChunks.add(h.chunk.id)) continue;
       final c = h.chunk;
       final picked = _relevantSentences(c.text, query, 70);
-      final where = c.docTitle == IndexStore.notesTitle ? 'Öğrettiklerin' : '${c.docTitle}, s. ${c.page}';
+      final where = c.docTitle == IndexStore.notesTitle ? 'Öğrettiklerin' : c.sourceLabel.replaceAll(' · ', ', ');
       lines.add('$picked ($where)');
       sources.add(SourceRef(n: sources.length + 1, chunk: c, quote: _limitWords(picked, 40)));
     }
@@ -601,9 +601,10 @@ Kurallar:
         b.writeln();
         b.writeln('Önce her öncülü bilgilere göre değerlendir: öncül doğruysa (soruda sorulana uyuyorsa) DOĞRU, değilse YANLIŞ yaz.');
         if (q.negative) b.writeln('Dikkat: soru olumsuz soruluyor; yine de her öncülü aynı ölçüyle DOĞRU/YANLIŞ diye değerlendir.');
-        b.writeln('Her öncül için bir satır yaz, sonra son satıra CEVAP: harf yaz:');
+        b.writeln('Her öncül için bir satır yaz: önce bilgilere dayanan kısa gerekçe, sonra | işareti ve kararın '
+            '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı. Son satıra CEVAP: harf yaz:');
         for (var i = 0; i < q.statements.length; i++) {
-          b.writeln('${_stLabel(q, i)}) ${lineHead(q.statements[i])}: DOĞRU ya da YANLIŞ - kısa gerekçe');
+          b.writeln('${_stLabel(q, i)}) ${lineHead(q.statements[i])}: kısa gerekçe | DOĞRU ya da YANLIŞ');
         }
         b.writeln('CEVAP: harf');
       case QuestionKind.coktanSecmeli || QuestionKind.acik:
@@ -621,9 +622,10 @@ Kurallar:
           b.writeln('Her seçeneği bilgilere göre tek tek değerlendir: seçenek soru kökündeki tanıma/bilgiye uyuyorsa '
               'ya da soruya doğru cevap oluyorsa DOĞRU, olmuyorsa YANLIŞ yaz. Cevap, DOĞRU olan seçenektir.');
         }
-        b.writeln('Her seçenek için bir satır yaz, sonra son satıra CEVAP: harf yaz:');
+        b.writeln('Her seçenek için bir satır yaz: önce bilgilere dayanan kısa gerekçe, sonra | işareti ve kararın '
+            '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı. Son satıra CEVAP: harf yaz:');
         for (final o in q.options) {
-          b.writeln('${o.letter}) ${lineHead(o.text)}: DOĞRU ya da YANLIŞ - kısa gerekçe');
+          b.writeln('${o.letter}) ${lineHead(o.text)}: kısa gerekçe | DOĞRU ya da YANLIŞ');
         }
         b.writeln('CEVAP: harf');
     }
@@ -665,7 +667,7 @@ Kurallar:
       answerLetters: q.kind == QuestionKind.dogruYanlis ? null : [for (final o in q.options) o.letter],
     );
     final headTokens = heads.fold<int>(0, (n, h) => n + h.length ~/ 2 + 3);
-    final maxTokens = math.min(800, 40 + headTokens + 42 * labels.length);
+    final maxTokens = math.min(900, 40 + headTokens + 58 * labels.length);
 
     var current = _pending(q);
     var out = '';
@@ -808,9 +810,10 @@ Kurallar:
 
   static String _gbnf(String s) => '"${s.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
 
-  /// Çıktı biçimi kuralı (GBNF): her satır "A) seçenek: DOĞRU - gerekçe",
+  /// Çıktı biçimi kuralı (GBNF): her satır "A) seçenek: gerekçe | DOĞRU",
   /// sonda "CEVAP: harf". Etiket ve seçenek metni zorunludur; böylece
-  /// değerlendirme hep doğru şıkka yazılır.
+  /// değerlendirme hep doğru şıkka yazılır. Gerekçe karardan önce gelir:
+  /// küçük modeller önce karar verince gerekçeyle çelişen karar yazıyordu.
   static String buildGrammar(List<String> labels, List<String> heads, {List<String>? answerLetters}) {
     final b = StringBuffer('root ::=');
     for (var i = 0; i < labels.length; i++) {
@@ -819,10 +822,10 @@ Kurallar:
     if (answerLetters != null) b.write(' ans');
     b.writeln();
     for (var i = 0; i < labels.length; i++) {
-      b.writeln('l$i ::= ${_gbnf('${labels[i]}) ${heads[i]}: ')} v " - " r "\\n"');
+      b.writeln('l$i ::= ${_gbnf('${labels[i]}) ${heads[i]}: ')} r " | " v "\\n"');
     }
     b.writeln('v ::= "DOĞRU" | "YANLIŞ"');
-    b.writeln(r'r ::= [^\n]{3,110}');
+    b.writeln(r'r ::= [^\n|]{3,140}');
     if (answerLetters != null) {
       b.writeln('ans ::= "CEVAP: " (${answerLetters.map((l) => '"$l"').join(' | ')})');
     }
@@ -851,12 +854,19 @@ Kurallar:
       var seg = body.substring(marks[i].end, end).trim();
       final head = heads[label];
       if (head != null && seg.startsWith('$head:')) seg = seg.substring(head.length + 1).trim();
-      final v = verdictOf(seg);
+      // "gerekçe | DOĞRU" (gerekçe önce)
+      final bar = seg.lastIndexOf('|');
+      final v = bar > 0 ? _reasonFirst(seg.substring(0, bar), seg.substring(bar + 1)) : verdictOf(seg);
       // Model seçenekleri önce aynen yazıp sonra değerlendirebilir: kararı
       // olan son bölüm geçerlidir.
       if (v.fits != null || !out.containsKey(label)) out[label] = v;
     }
     return out;
+  }
+
+  static ({bool? fits, String reason}) _reasonFirst(String reason, String verdict) {
+    final v = verdictOf(verdict);
+    return (fits: v.fits, reason: _cleanReason(reason));
   }
 
   static final RegExp _verdictWord = RegExp(

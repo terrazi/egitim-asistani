@@ -118,7 +118,9 @@ class Answer {
   String _quoteSpeech() {
     if (sources.isEmpty) return forSpeech(quote ?? '');
     final c = sources.first.chunk;
-    return forSpeech('${c.docTitle} dokümanının ${c.page}. sayfasında şöyle yazıyor: ${quote ?? ''}');
+    if (c.library == 'Vikipedi') return forSpeech('Vikipedi\'nin ${c.docTitle} maddesinde şöyle yazıyor: ${quote ?? ''}');
+    final where = c.fromLibrary ? '${c.library} kitabı ${c.docTitle}' : '${c.docTitle} dokümanı';
+    return forSpeech('$where, ${c.page}. sayfada şöyle yazıyor: ${quote ?? ''}');
   }
 
   Answer copyWith({
@@ -552,7 +554,8 @@ class Answerer {
       if (picked.isEmpty) continue;
       used.add(h);
       final c = h.chunk;
-      final where = c.heading.isEmpty ? '${c.docTitle}, sayfa ${c.page}' : '${c.docTitle}, sayfa ${c.page}, ${c.heading}';
+      final base = c.sourceLabel.replaceAll(' · ', ', ');
+      final where = c.heading.isEmpty ? base : '$base, ${c.heading}';
       buf.writeln('[K${used.length}] ($where)');
       buf.writeln(picked.join(' '));
       buf.writeln();

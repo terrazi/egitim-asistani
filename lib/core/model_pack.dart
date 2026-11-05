@@ -94,11 +94,11 @@ class ModelPack {
   /// iPhone: bilgisayardan (Windows'ta Apple Aygıtları / iTunes dosya
   /// paylaşımı) ya da Dosyalar uygulamasıyla uygulamanın kendi klasörüne
   /// kopyalanmış paket. Birden çok paket varsa [prefer] adını içeren seçilir.
-  static Future<List<PickedFile>> findCopiedParts({String prefer = ''}) async {
+  static Future<List<PickedFile>> findCopiedParts({String prefer = '', String kind = 'modeller'}) async {
     final groups = <String, List<PickedFile>>{};
     try {
       final docs = await getApplicationDocumentsDirectory();
-      final re = RegExp(r'^(.*modeller.*\.tar)(\.\d{3})?$', caseSensitive: false);
+      final re = RegExp('^(.*$kind.*\\.tar)(\\.\\d{3})?\$', caseSensitive: false);
       await for (final e in docs.list()) {
         if (e is! File) continue;
         final name = e.uri.pathSegments.last;
