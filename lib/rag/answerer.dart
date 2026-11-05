@@ -119,8 +119,8 @@ class Answer {
     if (sources.isEmpty) return forSpeech(quote ?? '');
     final c = sources.first.chunk;
     if (c.library == 'Vikipedi') return forSpeech('Vikipedi\'nin ${c.docTitle} maddesinde şöyle yazıyor: ${quote ?? ''}');
-    final where = c.fromLibrary ? '${c.library} kitabı ${c.docTitle}' : '${c.docTitle} dokümanı';
-    return forSpeech('$where, ${c.page}. sayfada şöyle yazıyor: ${quote ?? ''}');
+    final where = c.fromLibrary ? '${c.library} kütüphanesindeki ${c.docTitle} kitabının' : '${c.docTitle} dokümanının';
+    return forSpeech('$where ${c.page}. sayfasında şöyle yazıyor: ${quote ?? ''}');
   }
 
   Answer copyWith({

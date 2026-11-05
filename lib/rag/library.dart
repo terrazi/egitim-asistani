@@ -91,7 +91,7 @@ class LibraryImportResult {
 /// Kütüphane paketini (tar, birden çok parça olabilir) açar:
 ///
 ///   manifest.json                 {"tur": "kutuphane", ...}
-///   <id>/kutuphane.json + .sqlite  her kütüphane
+///   `<id>`/kutuphane.json + .sqlite  her kütüphane
 ///   hazir-kitaplar/indeks.sqlite   hazır öğrenilmiş kitaplar (isteğe bağlı)
 class LibraryPack {
   static Future<LibraryImportResult> importParts(List<PickedFile> parts, String root) async {

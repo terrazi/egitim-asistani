@@ -87,7 +87,7 @@ void main() {
         store.exportTo(outIndex);
         final db = sqlite3.open(outIndex);
         db.execute("UPDATE documents SET path = 'hazir/' || title || '.pdf'");
-        db.dispose();
+        db.close();
       }
     }
     if (reused) store = IndexStore.open('${tmp.path}/dizin.db');
