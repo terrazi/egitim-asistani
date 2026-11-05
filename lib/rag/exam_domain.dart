@@ -43,6 +43,24 @@ double englishRatio(String text) {
   return words.where(_englishWords.contains).length / words.length;
 }
 
+final RegExp _turkishLetter = RegExp('[çğıöşüÇĞİÖŞÜ]');
+final RegExp _englishShape = RegExp(r'th|w|sh|ck|ee|oo|ea|ou|ph|qu|x', caseSensitive: false);
+
+/// Seslendirmede İngilizce sesle okunacak cümle mi? Türkçe harf neredeyse
+/// hiç yoksa ve kelimeler İngilizce görünüyorsa (işlev kelimeleri ya da
+/// "th", "w", "ea" gibi Türkçede olmayan harf grupları).
+bool isEnglishSentence(String text) {
+  final words = [
+    for (final w in text.split(RegExp(r'\s+')))
+      if (w.replaceAll(RegExp(r"[^\p{L}']", unicode: true), '') case final c when c.isNotEmpty) c,
+  ];
+  if (words.length < 3) return false;
+  final turkish = words.where(_turkishLetter.hasMatch).length;
+  if (turkish > words.length * 0.1) return false;
+  if (englishRatio(text) >= 0.12) return true;
+  return words.where(_englishShape.hasMatch).length >= words.length * 0.3;
+}
+
 final RegExp _mathCue = RegExp(
   r'\b(kac|kactir|kacinci|toplam|toplami|carpim|carpimi|fark|farki|oran|orani|yuzde|olasilik|olasiligi|sayi|sayisi|'
   r'sayinin|bolen|bolenleri|kati|katidir|hiz|hizi|km|tl|yas|yasi|alan|alani|cevre|cevresi|deger|degeri|ortalama|'

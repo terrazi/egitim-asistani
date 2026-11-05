@@ -22,6 +22,8 @@ class ModelPack {
   String get ttsModel => '$dir/tts.onnx';
   String get ttsTokens => '$dir/tts-tokens.txt';
   String get espeakDir => '$dir/espeak-ng-data';
+  String get ttsEnModel => '$dir/${_section('ttsEn')['model'] ?? 'tts-en.onnx'}';
+  String get ttsEnTokens => '$dir/${_section('ttsEn')['tokens'] ?? 'tts-en-tokens.txt'}';
   String get asrEncoder => '$dir/asr-encoder.onnx';
   String get asrDecoder => '$dir/asr-decoder.onnx';
   String get asrTokens => '$dir/asr-tokens.txt';
@@ -33,6 +35,11 @@ class ModelPack {
 
   bool get hasLlm => manifest['llm'] is Map;
   bool get hasEmbed => manifest['embed'] is Map;
+
+  /// İngilizce cümleler için ayrı ses var mı?
+  bool get hasEnglishVoice => manifest['ttsEn'] is Map;
+  String get englishVoiceName => '${_section('ttsEn')['voice'] ?? '?'} · ${_section('ttsEn')['license'] ?? ''}';
+  String get espeakVoiceEn => (_section('ttsEn')['espeakVoice'] as String?) ?? 'en-us';
 
   String get voiceName => (_section('tts')['voice'] as String?) ?? '?';
   String get voiceLicense => (_section('tts')['license'] as String?) ?? '';

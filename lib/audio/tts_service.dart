@@ -8,6 +8,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import '../core/background_worker.dart';
 import '../core/model_pack.dart';
 import '../core/system_channel.dart';
+import '../rag/exam_domain.dart' show isEnglishSentence;
 import 'speech_text.dart';
 
 /// Uygulamanın içindeki Türkçe ses modeliyle (Piper, sherpa-onnx)
@@ -34,6 +35,10 @@ class TtsService {
 
   BackgroundWorker? _worker;
   Future<BackgroundWorker>? _starting;
+
+  /// İngilizce ses ilk İngilizce cümlede yüklenir (bellek için).
+  Future<void>? _englishReady;
+  bool _englishFailed = false;
   static bool _phonemizerReady = false;
 
   final List<String> _queue = [];
@@ -56,6 +61,7 @@ class TtsService {
       final w = await BackgroundWorker.spawn(_ttsWorkerMain, name: 'Seslendirme');
       try {
         await w.call('init', {
+          'lang': 'tr',
           'model': models.ttsModel,
           'tokens': models.ttsTokens,
           'threads': threads,
@@ -209,13 +215,28 @@ class TtsService {
   }
 
   Future<_Pcm?> _synth(BackgroundWorker worker, String sentence) async {
-    final raw = piper.PiperPhonemize.phonemize(sentence, voice: models.espeakVoice);
+    var english = models.hasEnglishVoice && !_englishFailed && isEnglishSentence(sentence);
+    if (english) {
+      try {
+        await (_englishReady ??= worker.call('init', {
+          'lang': 'en',
+          'model': models.ttsEnModel,
+          'tokens': models.ttsEnTokens,
+          'threads': threads,
+        }));
+      } catch (e) {
+        debugPrint('İngilizce ses yüklenemedi: $e');
+        _englishFailed = true; // Türkçe sesle okunur
+        english = false;
+      }
+    }
+    final raw = piper.PiperPhonemize.phonemize(sentence, voice: english ? models.espeakVoiceEn : models.espeakVoice);
     final codepoints = <List<int>>[
       for (final s in raw)
         if (s.isNotEmpty) List<int>.from(s),
     ];
     if (codepoints.isEmpty) return null;
-    final r = await worker.call('synth', {'cps': codepoints, 'speed': speed()});
+    final r = await worker.call('synth', {'cps': codepoints, 'speed': speed(), 'lang': english ? 'en' : 'tr'});
     if (r is! List || r.length != 2) return null;
     final bytes = (r[0] as TransferableTypedData).materialize().asUint8List();
     return _Pcm(bytes, r[1] as int);
@@ -247,6 +268,7 @@ class TtsService {
     await stop();
     final w = _worker;
     _worker = null;
+    _englishReady = null;
     await w?.dispose();
   }
 }
@@ -263,13 +285,14 @@ class _Pcm {
 
 @pragma('vm:entry-point')
 void _ttsWorkerMain(SendPort main) {
-  sherpa.OfflineTts? tts;
+  final engines = <String, sherpa.OfflineTts>{}; // 'tr', 'en'
   serveWorker(main, (op, arg) {
     switch (op) {
       case 'init':
         final a = arg as Map;
+        final lang = (a['lang'] as String?) ?? 'tr';
         sherpa.initBindings(); // her isolate'te ayrıca gerekir
-        tts?.free();
+        engines.remove(lang)?.free();
         final engine = sherpa.OfflineTts(
           sherpa.OfflineTtsConfig(
             model: sherpa.OfflineTtsModelConfig(
@@ -283,13 +306,13 @@ void _ttsWorkerMain(SendPort main) {
             maxNumSentences: 1,
           ),
         );
-        tts = engine;
+        engines[lang] = engine;
         return engine.sampleRate;
 
       case 'synth':
-        final engine = tts;
-        if (engine == null) throw StateError('Seslendirme modeli hazır değil.');
         final a = arg as Map;
+        final engine = engines[(a['lang'] as String?) ?? 'tr'] ?? engines['tr'];
+        if (engine == null) throw StateError('Seslendirme modeli hazır değil.');
         final cps = <List<int>>[
           for (final s in a['cps'] as List) List<int>.from(s as List),
         ];
@@ -309,8 +332,10 @@ void _ttsWorkerMain(SendPort main) {
         ];
 
       case 'free':
-        tts?.free();
-        tts = null;
+        for (final e in engines.values) {
+          e.free();
+        }
+        engines.clear();
         return null;
     }
     throw ArgumentError('Bilinmeyen istek: $op');

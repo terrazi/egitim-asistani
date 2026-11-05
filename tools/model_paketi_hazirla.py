@@ -4,6 +4,7 @@
 Paket (egitim-asistani-modeller.tar) içinde:
   * Konuşma tanıma : OpenAI Whisper (sherpa-onnx int8)          — MIT
   * Seslendirme    : Piper Türkçe ses + Türkçe espeak-ng verisi  — CC0 / GPL-3 (espeak)
+                     Piper İngilizce ses (LJ Speech)            — kamu malı veri seti
   * Dil modeli     : Qwen3.5 (GGUF, llama.cpp)                   — Apache-2.0
   * Anlam araması  : EmbeddingGemma-300M (GGUF)                   — Gemma lisansı
 
@@ -35,6 +36,10 @@ VOICES = {
     "dfki": "CC BY-NC-SA 4.0 (ticari olmayan kullanım)",
 }
 WHISPER_SIZES = ("tiny", "base", "small")
+# İngilizce cümleleri okuyan ses: (sherpa-onnx adı, lisans)
+EN_VOICES = {
+    "ljspeech": ("vits-piper-en_US-ljspeech-medium", "en_US-ljspeech-medium", "LJ Speech (kamu malı)"),
+}
 
 # Dil modelleri: (Hugging Face deposu, dosya, görünen ad, lisans)
 LLMS = {
@@ -178,6 +183,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--whisper", default="base", choices=WHISPER_SIZES)
     ap.add_argument("--ses", default="fahrettin", choices=sorted(VOICES))
+    ap.add_argument("--ingilizce-ses", default="ljspeech", choices=sorted(EN_VOICES) + ["yok"])
     ap.add_argument("--yapay-zeka", default="dengeli", choices=["hafif", "dengeli", "guclu", "yok"])
     ap.add_argument("--anlam", default="evet", choices=["evet", "hayir"])
     ap.add_argument("--cikti", default="cikti")
@@ -223,11 +229,40 @@ def main() -> None:
                 if m.isdir():
                     espeak_entries.append((rel.rstrip("/"), None))
                 elif m.isfile():
-                    if base.endswith("_dict") and base != "tr_dict":
-                        continue  # yalnızca Türkçe sözlük
+                    if base.endswith("_dict") and base not in ("tr_dict", "en_dict"):
+                        continue  # yalnızca Türkçe ve İngilizce sesletim sözlükleri
                     espeak_entries.append((rel, t.extractfile(m).read()))
     if len([e for e in espeak_entries if e[1] is not None]) < 10:
         sys.exit("HATA: espeak-ng-data bulunamadı")
+
+    # İngilizce ses (YDS/YÖKDİL cümleleri, sözlük tanımları)
+    tts_en = None
+    if args.ingilizce_ses != "yok":
+        en_arc_name, en_base, en_lic = EN_VOICES[args.ingilizce_ses]
+        print(f"İngilizce seslendirme: {en_arc_name}")
+        en_arc = download(f"{GH}/tts-models/{en_arc_name}.tar.bz2", TMP / f"{en_arc_name}.tar.bz2")
+        en_rate, en_espeak = 22050, "en-us"
+        with tarfile.open(en_arc, "r:bz2") as t:
+            for m in t:
+                rel = m.name.split("/", 1)[1] if "/" in m.name else ""
+                if rel == f"{en_base}.onnx" and m.isfile():
+                    p = TMP / f"{en_base}.onnx"
+                    p.write_bytes(t.extractfile(m).read())
+                    entries.append(("tts-en.onnx", p))
+                elif rel == "tokens.txt" and m.isfile():
+                    p = TMP / f"{en_base}-tokens.txt"
+                    p.write_bytes(t.extractfile(m).read())
+                    entries.append(("tts-en-tokens.txt", p))
+                elif rel == f"{en_base}.onnx.json" and m.isfile():
+                    cfg = json.loads(t.extractfile(m).read().decode("utf-8"))
+                    en_rate = int(cfg.get("audio", {}).get("sample_rate", 22050))
+                    en_espeak = cfg.get("espeak", {}).get("voice", "en-us")
+        if not any(e[0] == "tts-en.onnx" for e in entries) or not any(e[0] == "tts-en-tokens.txt" for e in entries):
+            sys.exit("HATA: İngilizce ses dosyaları eksik")
+        if not any(rel.endswith("/en_dict") for rel, d in espeak_entries if d is not None):
+            sys.exit("HATA: İngilizce sesletim sözlüğü (en_dict) bulunamadı")
+        tts_en = {"engine": "piper-vits", "voice": args.ingilizce_ses, "license": en_lic, "espeakVoice": en_espeak,
+                  "sampleRate": en_rate, "model": "tts-en.onnx", "tokens": "tts-en-tokens.txt"}
 
     # ------------------------------------------------------------ konuşma tanıma
     size = args.whisper
@@ -275,6 +310,7 @@ def main() -> None:
 
     labels = {
         "tts.onnx": "Türkçe ses", "tts-tokens.txt": "Ses sözlüğü",
+        "tts-en.onnx": "İngilizce ses", "tts-en-tokens.txt": "İngilizce ses sözlüğü",
         "asr-encoder.onnx": "Konuşma tanıma 1/2", "asr-decoder.onnx": "Konuşma tanıma 2/2",
         "asr-tokens.txt": "Konuşma sözlüğü", "llm.gguf": "Yapay zeka dil modeli",
         "embed.gguf": "Anlam arama modeli",
@@ -282,13 +318,14 @@ def main() -> None:
     for name, path in entries:
         files.append({"name": name, "bytes": path.stat().st_size, "label": labels[name]})
     espeak_bytes = sum(len(d) for _, d in espeak_entries if d is not None)
-    files.append({"name": "espeak-ng-data/", "bytes": espeak_bytes, "label": "Türkçe sesletim verisi"})
+    files.append({"name": "espeak-ng-data/", "bytes": espeak_bytes, "label": "Sesletim verisi"})
 
     manifest = {
         "packVersion": PACK_VERSION,
         "created": time.strftime("%Y-%m-%d %H:%M"),
         "tts": {"engine": "piper-vits", "voice": voice, "license": VOICES[voice], "espeakVoice": espeak_voice,
                 "sampleRate": sample_rate},
+        "ttsEn": tts_en,
         "asr": {"engine": "whisper", "size": size, "language": "tr", "license": "MIT"},
         "llm": llm_info,
         "embed": embed_info,

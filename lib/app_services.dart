@@ -236,7 +236,7 @@ class AppServices {
       outputDeviceId: () => audioDevices.resolveOutputId(settings.outputKey),
       threads: profile.ttsThreads,
     );
-    stt = SttService(m, threads: profile.asrThreads, releaseAfterUse: profile.lowMemory);
+    stt = SttService(m, threads: profile.asrThreads, releaseAfterUse: profile.lowMemory, language: () => settings.speechLanguage);
 
     final llmCrashes = loadGuard.crashes(LlamaLlmEngine.guardName);
     llmSuspended = m.hasLlm && llmCrashes >= 2;

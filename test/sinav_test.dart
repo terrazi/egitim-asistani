@@ -91,6 +91,23 @@ void main() {
       expect(optionForValue(0.7, q.options), isNull);
     });
 
+    test('seslendirmede İngilizce cümle sezilir, Türkçe cümle Türkçe okunur', () {
+      expect(isEnglishSentence('The decision was precipitated by a series of unexpected events.'), isTrue);
+      expect(isEnglishSentence('destroy property or hinder normal operations; hollow out as if making a cave.'), isTrue);
+      expect(isEnglishSentence('Doğru cevap B seçeneğidir.'), isFalse);
+      expect(isEnglishSentence('Bu kitap da var mi'), isFalse);
+      expect(isEnglishSentence('precipitate kelimesinin Türkçe anlamı: çökelti.'), isFalse);
+      expect(isEnglishSentence('Fotosentez kloroplastlarda gerçekleşir.'), isFalse);
+      expect(isEnglishSentence('Yes.'), isFalse); // çok kısa: Türkçe sesle okunur
+      for (final item in _load('deneme/sinav/sorular.jsonl')) {
+        final soru = item['soru'] as String;
+        final first = soru.split('\n').first;
+        if ((item['tur'] as String).startsWith('ales')) {
+          expect(isEnglishSentence(first), isFalse, reason: first);
+        }
+      }
+    });
+
     test('İngilizce olumsuz soru sezilir', () {
       expect(isNegativeQuestion('Which of the following is NOT mentioned in the passage?'), isTrue);
       expect(isNegativeQuestion('All of the following are true EXCEPT ----.'), isTrue);

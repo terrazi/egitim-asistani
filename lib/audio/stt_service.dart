@@ -31,10 +31,15 @@ class SttResult {
 /// kaydedilir; konuşma bitince (kısa sessizlik) kayıt durur ve model ayrı
 /// bir isolate'te çalışır. Ham ses işlendikten sonra silinir.
 class SttService {
-  SttService(this.models, {this.threads = 2, this.releaseAfterUse = false});
+  SttService(this.models, {this.threads = 2, this.releaseAfterUse = false, String Function()? language})
+      : language = language ?? (() => 'tr');
 
   final ModelPack models;
   final int threads;
+
+  /// Konuşma dili: 'tr', 'en' ya da '' (Whisper dili kendisi sezer).
+  final String Function() language;
+  String? _lang;
 
   /// Az RAM'li telefonlarda model her çözümlemeden sonra bellekten çıkarılır
   /// (yapay zeka modeline yer kalsın).
@@ -52,26 +57,39 @@ class SttService {
 
   Future<void> warmUp() => _ensureReady();
 
-  Future<BackgroundWorker> _ensureReady() {
+  Future<BackgroundWorker> _ensureReady() async {
     final w = _worker;
-    if (w != null && !w.isClosed) return Future.value(w);
+    if (w != null && !w.isClosed) {
+      // Ayarlardan konuşma dili değiştiyse model yeni dille yeniden kurulur.
+      final lang = language();
+      if (lang != _lang) {
+        await w.call('init', _initArgs(lang));
+        _lang = lang;
+      }
+      return w;
+    }
     return _starting ??= _start();
   }
+
+  Map<String, Object> _initArgs(String lang) => {
+        'encoder': models.asrEncoder,
+        'decoder': models.asrDecoder,
+        'tokens': models.asrTokens,
+        'threads': threads,
+        'language': lang,
+      };
 
   Future<BackgroundWorker> _start() async {
     try {
       final w = await BackgroundWorker.spawn(_sttWorkerMain, name: 'Konuşma tanıma');
+      final lang = language();
       try {
-        await w.call('init', {
-          'encoder': models.asrEncoder,
-          'decoder': models.asrDecoder,
-          'tokens': models.asrTokens,
-          'threads': threads,
-        });
+        await w.call('init', _initArgs(lang));
       } catch (_) {
         await w.dispose();
         rethrow;
       }
+      _lang = lang;
       _worker = w;
       return w;
     } finally {
@@ -234,7 +252,7 @@ void _sttWorkerMain(SendPort main) {
               whisper: sherpa.OfflineWhisperModelConfig(
                 encoder: a['encoder'] as String,
                 decoder: a['decoder'] as String,
-                language: 'tr',
+                language: (a['language'] as String?) ?? 'tr',
                 task: 'transcribe',
               ),
               tokens: a['tokens'] as String,

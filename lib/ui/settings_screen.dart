@@ -167,6 +167,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 : const Icon(Icons.record_voice_over_outlined),
             label: Text(_testingMic ? 'Dinliyorum… bir şey söyle' : 'Mikrofonu dene'),
           ),
+          const SizedBox(height: 12),
+          const Text('Konuşma dili'),
+          const SizedBox(height: 6),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'tr', label: Text('Türkçe')),
+              ButtonSegment(value: 'en', label: Text('İngilizce')),
+              ButtonSegment(value: '', label: Text('Otomatik')),
+            ],
+            selected: {st.speechLanguage},
+            showSelectedIcon: false,
+            onSelectionChanged: (sel) async {
+              await st.setSpeechLanguage(sel.first);
+              if (mounted) setState(() {});
+            },
+          ),
+          const SizedBox(height: 4),
+          Text('İngilizce soruları sesle soracaksan "İngilizce" ya da "Otomatik" seç. Otomatikte dil her konuşmada '
+              'yeniden sezilir; kısa cümlelerde yanılabilir.', style: Theme.of(context).textTheme.bodySmall),
 
           // ------------------------------------------------ Ses çıkışı
           const _Header('Ses ve okuma', icon: Icons.headphones_outlined, subtitle: 'Cevapların okunacağı hoparlör veya kulaklık'),
@@ -390,6 +409,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (s.models != null) ...[
             _info('Konuşma tanıma', 'Whisper ${s.models!.whisperSize} (Türkçe)'),
             _info('Seslendirme', 'Piper · ${s.models!.voiceName} · ${s.models!.voiceLicense}'),
+            if (s.models!.hasEnglishVoice) _info('İngilizce ses', 'Piper · ${s.models!.englishVoiceName}'),
             _info('Dil modeli', s.models!.hasLlm ? s.models!.llmName : 'yok'),
             _info('Anlam araması', s.models!.hasEmbed ? s.models!.embedName : 'yok (yazım benzerliği kullanılır)'),
             _info('Disk kullanımı', 'yaklaşık ${s.models!.totalMb} MB'),

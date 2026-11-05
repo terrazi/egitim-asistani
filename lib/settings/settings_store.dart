@@ -56,6 +56,13 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Konuşma tanıma dili: 'tr' (Türkçe), 'en' (İngilizce) ya da '' (otomatik).
+  String get speechLanguage => _p.getString('speechLanguage') ?? 'tr';
+  Future<void> setSpeechLanguage(String v) async {
+    await _p.setString('speechLanguage', v);
+    notifyListeners();
+  }
+
   /// Cevap gelince otomatik sesli oku.
   bool get autoSpeak => _p.getBool('autoSpeak') ?? true;
   Future<void> setAutoSpeak(bool v) async {
