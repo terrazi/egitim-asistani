@@ -1,0 +1,163 @@
+// Gerçek modellerle uçtan uca deneme (telefondaki kodun aynısı):
+// kitaplar dizine eklenir ve öğrenilir, sonra sorular gerçek dil modeliyle
+// çözülür; doğruluk ve süreler rapora yazılır.
+//
+// GitHub'da "Model denemesi" iş akışı çalıştırır. Elle:
+//   MODEL_DIR=.modeller DENEME_DIR=deneme/ornek flutter test deneme/gercek_model_test.dart
+//
+// DENEME_DIR içinde:
+//   kitaplar/*.txt   (PDF'ten pdftotext ile çıkarılmış; sayfa sonu \f)
+//   sorular.jsonl    her satır {"soru": "...", "cevap": "C"}  (D/Y sorularında "D" veya "Y")
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:egitim_asistani/ai/llama_engines.dart';
+import 'package:egitim_asistani/camera/ocr_service.dart';
+import 'package:egitim_asistani/rag/doc_ingest.dart';
+import 'package:egitim_asistani/rag/index_store.dart';
+import 'package:egitim_asistani/rag/question_parser.dart';
+import 'package:egitim_asistani/rag/retriever.dart';
+import 'package:egitim_asistani/rag/solver.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final env = Platform.environment;
+
+  test('gerçek modelle kitaptan öğrenme ve soru çözme', () async {
+    final modelDir = env['MODEL_DIR'];
+    if (modelDir == null) {
+      markTestSkipped('MODEL_DIR verilmedi');
+      return;
+    }
+    final dataDir = env['DENEME_DIR'] ?? 'deneme/ornek';
+    final deep = env['DERIN'] == 'evet';
+    final context = int.tryParse(env['BAGLAM'] ?? '') ?? 4096;
+    final threads = int.tryParse(env['IS_PARCACIGI'] ?? '') ?? 4;
+    final modelName = File('$modelDir/ad.txt').existsSync() ? File('$modelDir/ad.txt').readAsStringSync().trim() : 'model';
+
+    final tmp = Directory.systemTemp.createTempSync('deneme');
+    final store = IndexStore.open('${tmp.path}/dizin.db');
+    final embedder = LlamaEmbedder(modelPath: '$modelDir/embed.gguf', threads: threads);
+    final llm = LlamaLlmEngine(
+      modelPath: '$modelDir/llm.gguf',
+      displayName: modelName,
+      contextSize: context,
+      threads: threads,
+    );
+    final ingestor = DocumentIngestor(store: store, embedder: embedder, ocr: OcrService(), docsDir: tmp.path);
+    final report = StringBuffer();
+    final sw = Stopwatch()..start();
+
+    // 1) Kitaplar
+    final books = Directory('$dataDir/kitaplar')
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.txt'))
+        .toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    for (final f in books) {
+      final title = f.uri.pathSegments.last.replaceAll('.txt', '');
+      await for (final p in ingestor.ingest(f.path, title, ext: 'txt')) {
+        if (p.error != null) fail('${f.path}: ${p.error}');
+      }
+    }
+    final ingestSec = sw.elapsedMilliseconds / 1000;
+    final concepts = store.conceptCount();
+
+    report
+      ..writeln('# Gerçek model denemesi')
+      ..writeln()
+      ..writeln('- Dil modeli: **$modelName**, bağlam $context, $threads iş parçacığı, derin düşünme: ${deep ? 'açık' : 'kapalı'}')
+      ..writeln('- Kitaplar: ${books.length} (${store.chunkCount} parça), öğrenilen kavram/tanım: **$concepts**, '
+          'süre ${ingestSec.toStringAsFixed(0)} sn')
+      ..writeln();
+    report.writeln('## Öğrenilen kavramlardan örnekler');
+    for (final c in store.listConcepts(limit: 15)) {
+      report.writeln('- **${c.term}** (s. ${c.page}, ${c.kind}): ${_short(c.definition, 140)}');
+    }
+    report.writeln();
+
+    // 2) Sorular
+    final solver = QuestionSolver(store: store, retriever: Retriever(store, embedder), llm: llm);
+    final lines = File('$dataDir/sorular.jsonl').readAsLinesSync().where((l) => l.trim().isNotEmpty).toList();
+    var correct = 0, solved = 0;
+    var totalMs = 0;
+    final rows = StringBuffer();
+    final wrong = StringBuffer();
+    for (var i = 0; i < lines.length; i++) {
+      final item = jsonDecode(lines[i]) as Map<String, dynamic>;
+      final text = item['soru'] as String;
+      final key = (item['cevap'] as String).trim().toUpperCase();
+      final q = parseQuestion(text);
+      final t = Stopwatch()..start();
+      final a = await solver.solve(q, deepThinking: deep);
+      t.stop();
+      totalMs += t.elapsedMilliseconds;
+      final s = a.solution;
+      String given;
+      bool ok;
+      if (q.kind == QuestionKind.dogruYanlis) {
+        final f = s?.statements.isNotEmpty == true ? s!.statements.first.fits : null;
+        given = f == null ? '?' : (f ? 'D' : 'Y');
+      } else {
+        given = s?.answer ?? '?';
+      }
+      ok = given == key;
+      if (given != '?') solved++;
+      if (ok) correct++;
+      rows.writeln('| ${i + 1} | ${q.kind.name} | $key | $given | ${ok ? '✓' : '✗'} | '
+          '${(t.elapsedMilliseconds / 1000).toStringAsFixed(1)} | ${a.lowConfidence ? 'düşük' : ''} |');
+      if (!ok) {
+        wrong
+          ..writeln('### Soru ${i + 1} (doğru: $key, verilen: $given)')
+          ..writeln()
+          ..writeln('```')
+          ..writeln(text)
+          ..writeln('```')
+          ..writeln();
+        for (final v in [...?s?.statements, ...?s?.options]) {
+          wrong.writeln('- ${v.label}) ${v.fits == null ? '?' : (v.fits! ? 'DOĞRU' : 'YANLIŞ')} — ${_short(v.reason, 160)}');
+        }
+        if (a.note != null) wrong.writeln('- Not: ${a.note}');
+        wrong.writeln();
+      }
+      // ignore: avoid_print
+      print('Soru ${i + 1}/${lines.length}: beklenen $key, verilen $given ${ok ? '✓' : '✗'} '
+          '(${(t.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn)');
+    }
+
+    final n = lines.length;
+    report
+      ..writeln('## Sonuç')
+      ..writeln()
+      ..writeln('**$n sorudan $correct doğru** (%${n == 0 ? 0 : (100 * correct / n).round()}); '
+          'cevap verilemeyen: ${n - solved}; soru başına ortalama '
+          '${n == 0 ? 0 : (totalMs / n / 1000).toStringAsFixed(1)} sn (GitHub makinesi; telefonda farklıdır).')
+      ..writeln()
+      ..writeln('| # | Tür | Doğru | Verilen | | Süre (sn) | Güven |')
+      ..writeln('| - | - | - | - | - | - | - |')
+      ..write(rows)
+      ..writeln();
+    if (wrong.isNotEmpty) {
+      report
+        ..writeln('## Yanlış çözülenler')
+        ..writeln()
+        ..write(wrong);
+    }
+
+    final out = env['RAPOR'] ?? '${tmp.path}/rapor.md';
+    File(out).writeAsStringSync(report.toString());
+    // ignore: avoid_print
+    print('\n${report.toString()}');
+
+    await llm.release();
+    await embedder.release();
+    store.dispose();
+  }, timeout: const Timeout(Duration(hours: 3)));
+}
+
+String _short(String s, int n) {
+  final t = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return t.length <= n ? t : '${t.substring(0, n)}…';
+}

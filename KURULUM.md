@@ -53,7 +53,8 @@ içeriğini yapıştır, **Commit changes**.
 
    | Seçenek | Önerilen | Açıklama |
    | --- | --- | --- |
-   | Dil modeli | `dengeli` | Qwen3.5 2B. 6 GB+ RAM'li telefonlar için. **8 GB ve üstü RAM'li telefonda `guclu`** (Qwen3.5 4B): test sorularını çözmede belirgin şekilde daha isabetli, paket ~3,2 GB olur. 4 GB ve altı için `hafif`. |
+   | Dil modeli | `iki_telefon` | Her telefona ayrı paket: **Samsung Galaxy S25 FE** (8 GB RAM) için güçlü Qwen3.5 4B (~3,2 GB, test sorularında daha isabetli), **iPhone 12 mini** (4 GB RAM) için dengeli Qwen3.5 2B (~1,8 GB). Tek paket istersen `dengeli`, `guclu` veya `hafif`. |
+   | iPhone uygulaması | `evet` | iPhone için `.ipa` dosyası da hazırlanır. Apple makinesi kullandığı için GitHub'ın aylık ücretsiz süresinden 10 kat hızlı düşer; yalnızca iPhone sürümü gerektiğinde `evet` seç. |
    | Konuşma tanıma | `base` | `tiny` daha küçük ama daha çok yanılır; `small` en doğru ama ağır. |
    | Türkçe ses | `fahrettin` | `fettah` başka bir erkek ses. |
    | Anlam araması | `evet` | Soruyu farklı kelimelerle sorsan da doğru bölümü bulur. |
@@ -73,9 +74,14 @@ Telefonun tarayıcısında GitHub'a giriş yap ve deponu aç:
 
 1. Sağ taraftaki **Releases** (veya `.../egitim-asistani/releases`) →
    en üstteki **Eğitim Asistanı surum-N**.
-2. **Assets** altındaki **egitim-asistani.apk**'ya dokun → iner.
-3. **egitim-asistani-modeller.tar**'a dokun → iner (~1,8 GB, `guclu` ile ~3,2 GB; Wi-Fi'de indir).
-   Paket `.tar.001`, `.tar.002` diye parçalıysa **hepsini** indir.
+2. **Assets** altından telefonuna uygun dosyaları indir (Wi-Fi'de):
+
+   | Telefon | Uygulama | Model paketi |
+   | --- | --- | --- |
+   | Samsung Galaxy S25 FE | `egitim-asistani.apk` | `egitim-asistani-modeller-samsung.tar.001` **ve** `.tar.002` (~3,2 GB) |
+   | iPhone 12 mini | `egitim-asistani-iphone.ipa` (kurulumu aşağıda, 6b) | `egitim-asistani-modeller-iphone.tar` (~1,8 GB) |
+
+   Paket parçalıysa (`.001`, `.002`) **hepsini** indir.
 
 > Bilgisayardan da indirip telefona USB kablo ile kopyalayabilirsin.
 
@@ -86,15 +92,38 @@ Telefonun tarayıcısında GitHub'a giriş yap ve deponu aç:
 3. **Yükle**. *Play Protect* uyarısı çıkarsa **Ayrıntılar → Yine de yükle**
    (uygulamayı kendin derlediğin için Google tanımıyor; normal).
 
+## 6b. iPhone'a kur
+
+Apple, App Store dışındaki uygulamaların bir Apple hesabıyla imzalanmasını
+ister. GitHub'ın hazırladığı `egitim-asistani-iphone.ipa` imzasızdır; iki yol var:
+
+**Yol A — ücretsiz (Windows veya Mac bilgisayar + Apple kimliği):**
+
+1. Bilgisayara Apple'ın sitesinden **iTunes** ve **iCloud**'u, ardından
+   **Sideloadly**'yi (sideloadly.io) kur.
+2. iPhone'u kabloyla bağla, telefonda *"Bu bilgisayara güven"* de.
+3. `egitim-asistani-iphone.ipa`'yı Sideloadly'ye sürükle, Apple kimliğini gir, **Start**.
+4. iPhone'da **Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu**'nu aç
+   (telefon yeniden başlar). Sonra **Ayarlar → Genel → VPN ve Cihaz Yönetimi**'nde
+   Apple kimliğine **güven**.
+5. Ücretsiz hesapla imza **7 gün** geçerlidir: haftada bir Sideloadly ile
+   yenile (bilgisayar açıkken Wi-Fi üzerinden kendiliğinden de yenileyebilir).
+   Yenilemek belgeleri ve modelleri silmez.
+
+**Yol B — Apple Developer hesabı (yıllık ücretli):** uygulama TestFlight
+uygulamasıyla kurulur, 90 gün geçerlidir, bilgisayar gerekmez. Bu yolu
+seçersen imzalamayı GitHub'daki derlemeye birlikte ekleriz.
+
 ## 7. İlk açılış: model paketini aktar
 
-> Aktarım sırasında telefonda yaklaşık **4 GB boş alan** gerekir (`guclu` ile
-> ~7 GB): indirilen paket + açılan modeller. Aktarımdan sonra paketi silince bu
-> alanın yarısı geri gelir.
+> Aktarım sırasında telefonda indirilen paketin iki katı kadar boş alan gerekir
+> (Samsung paketi ~7 GB, iPhone paketi ~4 GB). Paket kopyalanmadan yerinde
+> açılır; aktarımdan sonra indirilen dosyayı silince bu alanın yarısı geri gelir.
 
 1. Uygulamayı aç → **Model paketini seç**.
-2. İndirilenler'deki `egitim-asistani-modeller.tar` dosyasını seç
-   (parçalıysa hepsini birden işaretle).
+2. İndirdiğin model paketini seç: Samsung'da **Dosyalarım → İndirilenler**,
+   iPhone'da **Dosyalar → İndirilenler** (parçalıysa hepsini birden işaretle).
+   Uygulama hangi paketin o telefona uygun olduğunu ekranda yazar.
 3. Aktarım birkaç dakika sürer, **internet kullanmaz**. Bitince
    *"Paketi sil"* de: modeller uygulamanın içine alındı, indirdiğin dosya
    silinir ve 1,8 GB yer açılır.

@@ -1,0 +1,240 @@
+// iPhone uygulamasının AppDelegate'i. GitHub'daki iPhone derlemesinde
+// tools/ios_yamala.py bunu ios/Runner/AppDelegate.swift olarak kopyalar.
+// Flutter 3.41+ UIScene yaşam döngüsü: eklentiler ve kanal
+// didInitializeImplicitFlutterEngine içinde kaydedilir.
+import AVFoundation
+import Flutter
+import UIKit
+import UniformTypeIdentifiers
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UIDocumentPickerDelegate,
+  AVAudioPlayerDelegate
+{
+  private var pendingPick: FlutterResult?
+  private var pickingPack = false
+  private var player: AVAudioPlayer?
+  private var pendingPlay: FlutterResult?
+  /// Model paketi yerinde (kopyalanmadan) okunur; erişim izni aktarım bitene kadar açık kalır.
+  private var packURLs: [URL] = []
+
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let channel = FlutterMethodChannel(
+      name: "egitim/system", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result: result) }
+  }
+
+  /// Ekrandaki en üst görünüm denetleyicisi (UIScene'de AppDelegate.window boştur).
+  private func topViewController() -> UIViewController? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    var vc = scene?.keyWindow?.rootViewController ?? scene?.windows.first?.rootViewController
+    while let presented = vc?.presentedViewController { vc = presented }
+    return vc
+  }
+
+  private func releasePackAccess() {
+    for u in packURLs { u.stopAccessingSecurityScopedResource() }
+    packURLs = []
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any] ?? [:]
+    do {
+      switch call.method {
+      case "totalRamMb":
+        result(Int(ProcessInfo.processInfo.physicalMemory / 1024 / 1024))
+
+      case "freeStorageMb":
+        let url = URL(fileURLWithPath: NSHomeDirectory())
+        let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        result(Int((values.volumeAvailableCapacityForImportantUsage ?? 0) / 1024 / 1024))
+
+      // Android ölçeğine çevrilmiş ısı yükü: 0 serin, 1.0 ağır kısıtlama
+      case "thermalLoad":
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: result(0.2)
+        case .fair: result(0.6)
+        case .serious: result(0.9)
+        case .critical: result(1.1)
+        @unknown default: result(-1.0)
+        }
+
+      // iOS'ta çıkış Denetim Merkezi'nden seçilir; uygulama sistem rotasını izler.
+      case "listOutputs":
+        result([])
+
+      case "playPcm":
+        guard let data = args["pcm"] as? FlutterStandardTypedData else {
+          result(true)
+          return
+        }
+        let rate = args["sampleRate"] as? Int ?? 22050
+        try playPcm(data.data, sampleRate: rate, result: result)
+
+      case "stopPlayback":
+        stopPlayback()
+        result(nil)
+
+      case "cpuCores":
+        result(ProcessInfo.processInfo.activeProcessorCount)
+
+      case "pickDocument":
+        pickFiles(pack: false, result: result)
+
+      case "pickModelPack":
+        pickFiles(pack: true, result: result)
+
+      // iOS'ta paket Dart tarafında açılır (dosya yollarıyla, yerinde).
+      case "importModelPack":
+        result(FlutterMethodNotImplemented)
+
+      case "cancelImport":
+        result(nil)
+
+      // Aktarım bitti: paket dosyasına erişim izni kapatılır.
+      case "releasePack":
+        releasePackAccess()
+        result(nil)
+
+      case "deleteDocuments":
+        let uris = args["uris"] as? [String] ?? []
+        var n = 0
+        for u in uris {
+          let url = URL(string: u) ?? URL(fileURLWithPath: u)
+          if (try? FileManager.default.removeItem(at: url)) != nil { n += 1 }
+        }
+        releasePackAccess()
+        result(n)
+
+      case "bindToWifi":
+        result(true)
+
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    } catch {
+      result(FlutterError(code: "SYSTEM", message: error.localizedDescription, details: nil))
+    }
+  }
+
+  // MARK: - Ses çalma (16 bit mono PCM)
+
+  private func playPcm(_ pcm: Data, sampleRate: Int, result: @escaping FlutterResult) throws {
+    stopPlayback()
+    let session = AVAudioSession.sharedInstance()
+    try session.setCategory(.playAndRecord, mode: .default,
+                            options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowBluetooth])
+    try session.setActive(true)
+    let p = try AVAudioPlayer(data: wav(pcm, sampleRate: sampleRate))
+    p.delegate = self
+    player = p
+    pendingPlay = result
+    if !p.play() {
+      finishPlay(false)
+    }
+  }
+
+  private func stopPlayback() {
+    player?.stop()
+    player = nil
+    finishPlay(false)
+  }
+
+  private func finishPlay(_ completed: Bool) {
+    let r = pendingPlay
+    pendingPlay = nil
+    r?(completed)
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    if player === self.player {
+      self.player = nil
+      finishPlay(flag)
+    }
+  }
+
+  private func wav(_ pcm: Data, sampleRate: Int) -> Data {
+    var d = Data()
+    func u32(_ v: UInt32) { var x = v.littleEndian; d.append(Data(bytes: &x, count: 4)) }
+    func u16(_ v: UInt16) { var x = v.littleEndian; d.append(Data(bytes: &x, count: 2)) }
+    d.append("RIFF".data(using: .ascii)!)
+    u32(UInt32(36 + pcm.count))
+    d.append("WAVEfmt ".data(using: .ascii)!)
+    u32(16); u16(1); u16(1)
+    u32(UInt32(sampleRate)); u32(UInt32(sampleRate * 2))
+    u16(2); u16(16)
+    d.append("data".data(using: .ascii)!)
+    u32(UInt32(pcm.count))
+    d.append(pcm)
+    return d
+  }
+
+  // MARK: - Dosya seçiciler
+
+  private func pickFiles(pack: Bool, result: @escaping FlutterResult) {
+    if pendingPick != nil {
+      result(FlutterError(code: "BUSY", message: "Dosya seçici zaten açık", details: nil))
+      return
+    }
+    var types: [UTType] = [UTType.data]
+    if !pack {
+      types = [UTType.pdf, UTType.plainText]
+      if let docx = UTType(filenameExtension: "docx") { types.append(docx) }
+    }
+    // Model paketi (~2 GB) kopyalanmaz, yerinde okunur: telefonda ikinci kopya için yer gerekmez.
+    let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: !pack)
+    picker.delegate = self
+    picker.allowsMultipleSelection = pack
+    guard let top = topViewController() else {
+      result(FlutterError(code: "PICK", message: "Ekran hazır değil", details: nil))
+      return
+    }
+    pendingPick = result
+    pickingPack = pack
+    top.present(picker, animated: true)
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    let r = pendingPick
+    pendingPick = nil
+    guard !urls.isEmpty else { r?(nil); return }
+    if pickingPack {
+      releasePackAccess()
+      for u in urls { _ = u.startAccessingSecurityScopedResource() }
+      packURLs = urls
+      let list: [[String: Any]] = urls.map { u in
+        let attrs = try? FileManager.default.attributesOfItem(atPath: u.path)
+        let size = (attrs?[.size] as? NSNumber)?.int64Value ?? -1
+        return ["uri": u.absoluteString, "name": u.lastPathComponent, "size": size]
+      }
+      r?(list)
+      return
+    }
+    let url = urls[0]
+    do {
+      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("secilen", isDirectory: true)
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let ext = url.pathExtension.lowercased()
+      let dest = dir.appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000)).\(ext)")
+      try FileManager.default.copyItem(at: url, to: dest)
+      r?(["path": dest.path, "name": url.lastPathComponent, "ext": ext])
+    } catch {
+      r?(FlutterError(code: "PICK", message: error.localizedDescription, details: nil))
+    }
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    let r = pendingPick
+    pendingPick = nil
+    r?(nil)
+  }
+}

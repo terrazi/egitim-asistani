@@ -7,10 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       yapay_zeka:
-        description: "Dil modeli: dengeli (Qwen3.5 2B, ~1,2 GB, 6 GB RAM) · guclu (4B, ~2,6 GB, 8 GB+ RAM, soru çözmede en isabetli) · hafif (0.8B, eski telefonlar) · yok"
+        description: "Dil modeli: iki_telefon (Samsung S25 FE için güçlü 4B + iPhone 12 mini için dengeli 2B, iki ayrı paket) · dengeli (2B) · guclu (4B, 8 GB+ RAM) · hafif (0.8B) · yok"
         type: choice
-        options: [dengeli, guclu, hafif, yok]
-        default: dengeli
+        options: [iki_telefon, dengeli, guclu, hafif, yok]
+        default: iki_telefon
+      iphone:
+        description: "iPhone uygulamasını da derle (.ipa, imzasız). macOS makinesi kullanır: gizli depoda dakika kotasından 10 kat düşer."
+        type: choice
+        options: [evet, hayir]
+        default: evet
       whisper:
         description: "Konuşma tanıma: base (önerilen) · tiny (küçük) · small (en doğru, büyük)"
         type: choice
@@ -48,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      YAPAY_ZEKA: ${{ inputs.yapay_zeka || 'dengeli' }}
+      YAPAY_ZEKA: ${{ inputs.yapay_zeka || 'iki_telefon' }}
       WHISPER: ${{ inputs.whisper || 'base' }}
       SES: ${{ inputs.ses || 'fahrettin' }}
       ANLAM: ${{ inputs.anlam || 'evet' }}
@@ -56,6 +61,16 @@ jobs:
     steps:
       - name: Kodu al
         uses: actions/checkout@v4
+
+      - name: Disk yeri aç (derleme ve büyük model paketleri için)
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules \
+            /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft /opt/google \
+            /usr/local/julia* /opt/az /usr/share/miniconda || true
+          sudo docker system prune -af >/dev/null 2>&1 || true
+          df -h /
 
       - name: Java 17
         uses: actions/setup-java@v4
@@ -112,9 +127,20 @@ jobs:
       - name: Yapay zeka model paketini hazırla
         if: env.MODEL_PAKETI == 'evet'
         run: |
-          python3 tools/model_paketi_hazirla.py --yapay-zeka "$YAPAY_ZEKA" --whisper "$WHISPER" \
-            --ses "$SES" --anlam "$ANLAM" --cikti cikti
+          # APK cikti/ klasörüne alındı; derleme artıkları silinip yer açılır.
+          rm -rf build android/.gradle ~/.gradle/caches || true
+          df -h /
+          ORTAK="--whisper $WHISPER --ses $SES --anlam $ANLAM --cikti cikti"
+          if [ "$YAPAY_ZEKA" = "iki_telefon" ]; then
+            # Samsung Galaxy S25 FE (8 GB RAM): güçlü 4B model
+            python3 tools/model_paketi_hazirla.py --yapay-zeka guclu --ad samsung $ORTAK
+            # iPhone 12 mini (4 GB RAM): dengeli 2B model
+            python3 tools/model_paketi_hazirla.py --yapay-zeka dengeli --ad iphone $ORTAK
+          else
+            python3 tools/model_paketi_hazirla.py --yapay-zeka "$YAPAY_ZEKA" $ORTAK
+          fi
           ls -lh cikti
+          df -h /
 
       - name: Releases sayfasına koy
         env:
@@ -125,14 +151,24 @@ jobs:
           {
             echo "## Telefona kurulum"
             echo
-            echo "1. **egitim-asistani.apk** dosyasını telefona indirip kur."
+            echo "**Samsung (Android):** **egitim-asistani.apk** dosyasını indirip kur."
+            echo
+            echo "**iPhone:** **egitim-asistani-iphone.ipa** (iPhone derlemesi seçildiyse birkaç dakika sonra eklenir). Kurulum: KURULUM.md, iPhone bölümü."
+            echo
             if [ "$MODEL_PAKETI" = "evet" ]; then
-              echo "2. **egitim-asistani-modeller.tar** dosyasını (birden çok parça varsa hepsini) indir."
-              echo "3. Uygulamayı aç, \"Model paketini seç\" ile indirdiğin dosyayı seç."
+              if [ "$YAPAY_ZEKA" = "iki_telefon" ]; then
+                echo "**Model paketi** (her telefona kendi paketi):"
+                echo "- Samsung Galaxy S25 FE → **egitim-asistani-modeller-samsung.tar** (güçlü 4B model; \`.001\`, \`.002\` parçalarının hepsini indir)"
+                echo "- iPhone 12 mini → **egitim-asistani-modeller-iphone.tar** (dengeli 2B model)"
+              else
+                echo "**Model paketi:** **egitim-asistani-modeller.tar** (birden çok parça varsa hepsini indir)."
+              fi
+              echo
+              echo "Uygulamayı aç, \"Model paketini seç\" ile indirdiğin paketi seç."
               echo
               echo "Seçimler: yapay zeka \`$YAPAY_ZEKA\`, konuşma tanıma \`$WHISPER\`, ses \`$SES\`, anlam araması \`$ANLAM\`."
             else
-              echo "2. Bu sürümde model paketi yok; daha önce kurduğun paket kullanılmaya devam eder."
+              echo "Bu sürümde model paketi yok; telefondaki mevcut paket kullanılmaya devam eder."
             fi
             echo
             echo "Ayrıntılı rehber: KURULUM.md"
@@ -150,3 +186,66 @@ jobs:
           path: cikti/egitim-asistani.apk
           retention-days: 7
           compression-level: 0
+
+  # iPhone (iOS) uygulaması: imzasız .ipa üretir ve aynı sürüme ekler.
+  # Telefona kurmak için imzalanması gerekir (KURULUM.md, iPhone bölümü).
+  iphone:
+    # Elle başlatmada "iPhone: evet" veya commit mesajında [iphone] varsa.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.iphone == 'evet') ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[iphone]'))
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v4
+
+      - name: Flutter 3.47
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.x
+          cache: true
+
+      - name: iPhone projesini oluştur ve ayarla
+        run: |
+          flutter create --org com.ornek --project-name egitim_asistani --platforms ios .
+          rm -f test/widget_test.dart
+          # USB (UVC) kamera iPhone'da desteklenmez.
+          python3 tools/usb_kamerayi_cikar.py
+          flutter pub get
+          # Podfile ilk yapılandırmada üretilir (bu adımdaki CocoaPods uyarıları önemsiz).
+          flutter build ios --config-only --no-codesign || true
+          python3 tools/ios_yamala.py
+
+      - name: iPhone uygulamasını derle (imzasız)
+        run: flutter build ios --release --no-codesign
+
+      - name: IPA hazırla
+        run: |
+          mkdir -p Payload cikti
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry cikti/egitim-asistani-iphone.ipa Payload
+          ls -lh cikti
+
+      - name: IPA'yı yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: egitim-asistani-iphone
+          path: cikti/egitim-asistani-iphone.ipa
+          retention-days: 14
+
+  # Android sürümü (Releases) hazır olunca iPhone dosyasını da ona ekler.
+  iphone-yayinla:
+    needs: [derle, iphone]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: egitim-asistani-iphone
+      - name: Releases sayfasına ekle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "surum-${{ github.run_number }}" egitim-asistani-iphone.ipa --clobber
+

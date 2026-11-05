@@ -93,6 +93,7 @@ native/ios/      iPhone için AppDelegate.swift ve Info.plist ekleri
 tools/
   model_paketi_hazirla.py  modelleri indirip tek paket (tar) yapar — yalnızca derlemede
   android_yamala.py        flutter create çıktısını ayarlar (izinler, arm64, minSdk 26...)
+  ios_yamala.py            iPhone projesini ayarlar (AppDelegate, izinler, iOS 16, UIScene)
   usb_kamerayi_cikar.py    USB kamera derlenemezse yedek derleme için
   imza/debug.keystore      her derlemede aynı imza (güncelleme veriyi silmesin)
 .github/workflows/apk-derle.yml  bulutta APK + model paketi, GitHub Releases'e
@@ -137,9 +138,13 @@ python3 tools/model_paketi_hazirla.py --yapay-zeka dengeli --whisper base --ses 
 - **Telefonda hız:** 2B dil modeli orta seviye telefonlarda cevaba birkaç
   saniyede başlar ve saniyede birkaç kelime yazar; konuşma okumadan hızlı olduğu
   için sesli kullanımda bekleme hissedilmez. Eski telefonlar için `hafif` model.
-- **iPhone:** kod iPhone'a hazırlandı (`native/ios`), ama derleme Mac + Xcode
-  gerektirir; GitHub'daki otomatik derleme yalnızca Android APK üretir. iPhone'da
-  USB (UVC) kamera desteklenmez.
+- **iPhone:** GitHub'daki derleme imzasız `.ipa` üretir (macOS makinesinde,
+  `tools/ios_yamala.py`). Telefona kurmak için Apple kimliğiyle imzalanması
+  gerekir (KURULUM.md, 6b). iPhone'da USB (UVC) kamera desteklenmez.
+- **Hedef telefonlar:** Samsung Galaxy S25 FE (8 GB RAM, Exynos 2400) güçlü
+  Qwen3.5 4B ile, iPhone 12 mini (4 GB RAM, A14) dengeli Qwen3.5 2B ile ve
+  tutumlu bellek ayarlarıyla (modeller ilk soruda yüklenir, bağlam 2048,
+  konuşma tanıma her kullanımdan sonra bırakılır) çalışacak şekilde ayarlandı.
 - **Bluetooth kamera:** Bluetooth yalnızca eşleştirme/kontrol içindir; görüntü
   kameranın Wi-Fi ağından (RTSP veya JPEG adresi) alınır.
 - **Küçük model:** cihaz içi 2B/4B model büyük bulut modelleri kadar bilgili

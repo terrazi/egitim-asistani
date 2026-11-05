@@ -1,0 +1,19 @@
+<!-- ios/Runner/Info.plist içindeki <dict> etiketine eklenecekler -->
+<key>NSMicrophoneUsageDescription</key>
+<string>Sorularını sesli sorabilmen için mikrofon kullanılır. Ses telefondan çıkmaz.</string>
+<key>NSCameraUsageDescription</key>
+<string>Kitaptaki soruyu okuyabilmek için kamera kullanılır. Görüntü saklanmaz.</string>
+<key>NSLocalNetworkUsageDescription</key>
+<string>Wi-Fi kameraya yerel ağ üzerinden bağlanmak için gerekir.</string>
+<key>NSAppTransportSecurity</key>
+<dict>
+  <!-- Wi-Fi kameraların çoğu yerel ağda şifresiz HTTP kullanır -->
+  <key>NSAllowsLocalNetworking</key>
+  <true/>
+</dict>
+
+<!--
+  ios/Podfile:  platform :ios, '16.0'
+  Not: sherpa-onnx iOS'ta ek ayar gerektirebilir; ayrıntılar README.md'de.
+  USB (UVC) kamera iPhone'da desteklenmez; tools/usb_kamerayi_cikar.py ile çıkar.
+-->

@@ -99,9 +99,20 @@ class ModelPack {
     if (Platform.isAndroid) {
       await SystemChannel.importModelPack([for (final p in parts) p.uri], dir);
     } else {
+      // iPhone: paket yerinde (kopyalanmadan) okunur; ilerleme ekrana iletilir.
       final paths = [for (final p in parts) p.uri.startsWith('file://') ? Uri.parse(p.uri).toFilePath() : p.uri]
         ..sort();
-      await Isolate.run(() => extractTarFiles(paths, dir));
+      final port = ReceivePort();
+      final sub = port.listen((m) {
+        if (m is List && m.length == 2) SystemChannel.reportPackProgress(m[0] as int, m[1] as int);
+      });
+      final send = port.sendPort;
+      try {
+        await Isolate.run(() => extractTarFiles(paths, dir, onProgress: (d, t) => send.send([d, t])));
+      } finally {
+        await sub.cancel();
+        port.close();
+      }
     }
     final pack = await installed();
     if (pack != null) return pack;

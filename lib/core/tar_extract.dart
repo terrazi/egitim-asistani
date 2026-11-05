@@ -8,9 +8,24 @@ import 'dart:typed_data';
 ///
 /// [paths] arka arkaya eklenmiş parçalardır (paket.tar.001, .002 ...); tek
 /// dosya da olabilir. Senkron çalışır; `Isolate.run` içinde çağır.
-/// Dönüş: açılan dosya sayısı.
-int extractTarFiles(List<String> paths, String outDir) {
+/// Dönüş: açılan dosya sayısı. [onProgress] ~8 MB'ta bir (okunan, toplam) bildirir.
+int extractTarFiles(List<String> paths, String outDir, {void Function(int done, int total)? onProgress}) {
   final reader = _ChainReader(paths);
+  var total = 0;
+  for (final p in paths) {
+    try {
+      total += File(p).lengthSync();
+    } catch (_) {}
+  }
+  var done = 0, lastReport = 0;
+  void progress(int n) {
+    done += n;
+    if (onProgress != null && done - lastReport >= 8 << 20) {
+      lastReport = done;
+      onProgress(done, total);
+    }
+  }
+
   try {
     var count = 0;
     final header = Uint8List(512);
@@ -39,6 +54,7 @@ int extractTarFiles(List<String> paths, String outDir) {
             if (n <= 0) throw const FileSystemException('Paket eksik (parçaların hepsi seçilmeli)');
             out.writeFromSync(buf, 0, n);
             left -= n;
+            progress(n);
           }
         } finally {
           out.closeSync();
@@ -52,6 +68,7 @@ int extractTarFiles(List<String> paths, String outDir) {
       }
       reader.skip(padding);
     }
+    onProgress?.call(total, total);
     return count;
   } finally {
     reader.close();

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -115,6 +116,17 @@ class SystemChannel {
   }
 
   static Future<void> cancelImport() => _ch.invokeMethod<void>('cancelImport');
+
+  /// Paketi Dart tarafında açan platformlar (iPhone) ilerlemeyi buradan bildirir.
+  static void reportPackProgress(int done, int total) => _packProgress.add((done: done, total: total));
+
+  /// iPhone: yerinde okunan paket dosyasının erişim iznini kapatır.
+  static Future<void> releasePack() async {
+    if (!Platform.isIOS) return;
+    try {
+      await _ch.invokeMethod<void>('releasePack');
+    } catch (_) {}
+  }
 
   /// Seçilen dosyaları siler (içe aktarıldıktan sonra yer açmak için).
   static Future<int> deleteDocuments(List<String> uris) async =>

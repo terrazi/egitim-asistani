@@ -1,0 +1,83 @@
+# Gerçek modellerle deneme: kitapları öğrenir, test sorularını gerçek dil
+# modeliyle çözer ve doğruluk raporu üretir (telefondaki kodun aynısı).
+# Rapor: işin "Summary" sayfasında ve "deneme-raporu" dosyası olarak.
+name: Model denemesi
+
+on:
+  workflow_dispatch:
+    inputs:
+      yapay_zeka:
+        description: "Dil modeli: guclu (Samsung için 4B) · dengeli (iPhone için 2B) · hafif"
+        type: choice
+        options: [dengeli, guclu, hafif]
+        default: dengeli
+      veri:
+        description: "Deneme verisi klasörü (deneme/ altında): ornek veya kullanici"
+        type: string
+        default: ornek
+      derin:
+        description: "Derin düşünme"
+        type: choice
+        options: [hayir, evet]
+        default: hayir
+      baglam:
+        description: "Bağlam (iPhone 12 mini: 2048, Samsung: 4096)"
+        type: choice
+        options: ["4096", "2048"]
+        default: "4096"
+
+permissions:
+  contents: read
+
+jobs:
+  dene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v4
+
+      - name: Flutter 3.47
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.x
+          cache: true
+
+      - name: Modelleri indir
+        run: python3 tools/modelleri_indir.py --yapay-zeka "${{ inputs.yapay_zeka }}" --hedef .modeller
+
+      - name: PDF kitapları metne çevir
+        run: |
+          D="deneme/${{ inputs.veri }}"
+          if ls "$D"/kitaplar/*.pdf >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+            for f in "$D"/kitaplar/*.pdf; do pdftotext -enc UTF-8 "$f" "${f%.pdf}.txt"; done
+          fi
+          ls -l "$D"/kitaplar
+
+      - name: Paketleri indir
+        run: flutter pub get
+
+      - name: Denemeyi çalıştır
+        env:
+          MODEL_DIR: ${{ github.workspace }}/.modeller
+          DENEME_DIR: deneme/${{ inputs.veri }}
+          DERIN: ${{ inputs.derin }}
+          BAGLAM: ${{ inputs.baglam }}
+          IS_PARCACIGI: "4"
+          RAPOR: ${{ github.workspace }}/deneme-raporu.md
+        run: flutter test deneme/gercek_model_test.dart --reporter expanded
+
+      - name: Raporu göster
+        if: always()
+        run: |
+          if [ -f deneme-raporu.md ]; then cat deneme-raporu.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Raporu yükle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deneme-raporu
+          path: deneme-raporu.md
+          if-no-files-found: ignore

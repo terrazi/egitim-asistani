@@ -84,6 +84,14 @@ class LlamaLlmEngine implements LlmEngine {
         ),
     ];
 
+    // Bağlam penceresine sığdır (iPhone 12 mini gibi 4 GB telefonlarda bağlam
+    // 2048): istem uzunluğu kabaca tahmin edilir (Türkçe ~3 karakter/token).
+    final promptTokens = turns.fold<int>(0, (n, t) => n + t.text.length) ~/ 3 + 16 * turns.length;
+    final room = contextSize - promptTokens - 32;
+    if (maxTokens > room) maxTokens = math.max(64, room);
+    if (thinkBudget > room - maxTokens) thinkBudget = room - maxTokens;
+    if (thinkBudget < 128) thinkBudget = 0;
+
     // Düşük sıcaklık = biçimli çıktı (soru çözücünün "A) DOĞRU - …" satırları):
     // tekrar cezası aynı kelimelerin satır satır tekrarını bozacağından kapatılır.
     final penalty = temperature < 0.25 ? 1.0 : 1.1;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -98,9 +99,11 @@ class _SetupScreenState extends State<SetupScreen> {
       await _progressSub?.cancel();
       if (!mounted) return;
       await _offerDelete(parts, total);
+      await SystemChannel.releasePack();
       _goHome();
     } catch (e) {
       await _progressSub?.cancel();
+      await SystemChannel.releasePack();
       _fail('Model paketi kurulamadı: ${_clean(e)}');
     }
   }
@@ -196,10 +199,11 @@ class _SetupScreenState extends State<SetupScreen> {
           style: theme.textTheme.titleMedium,
         ),
         const SizedBox(height: 12),
-        const Text(
-          'Paket; Türkçe konuşmayı anlayan, sesli cevap veren, belgelerini anlayıp açıklayan yapay zeka '
-          'modellerini içerir. APK ile aynı yerden (GitHub > Releases) indirdiğin '
-          '"egitim-asistani-modeller.tar" dosyasını seç. Paket birkaç parçaysa parçaların hepsini birlikte seç.\n\n'
+        Text(
+          'Paket; Türkçe konuşmayı anlayan, sesli cevap veren, kitaplarını öğrenip soruları çözen yapay zeka '
+          'modellerini içerir. GitHub > Releases sayfasından indirdiğin paketi seç. Paket birkaç parçaysa '
+          '(.001, .002…) parçaların hepsini birlikte seç.\n\n'
+          '${_recommendedPack()}\n\n'
           'Aktarım birkaç dakika sürer ve internet kullanmaz. Bundan sonra uygulama tamamen çevrimdışı çalışır.',
           textAlign: TextAlign.center,
         ),
@@ -213,6 +217,20 @@ class _SetupScreenState extends State<SetupScreen> {
         const SizedBox(height: 8),
         TextButton(onPressed: _skip, child: const Text('Şimdilik atla (yalnızca yazılı arama)')),
       ];
+
+  /// Bu telefona uygun paket: 8 GB RAM'li Samsung'a güçlü (4B), iPhone 12 mini
+  /// gibi 4 GB'lık telefonlara dengeli (2B) model.
+  String _recommendedPack() {
+    final ram = s.profile.totalRamMb;
+    if (Platform.isIOS) {
+      return 'Bu iPhone için: "egitim-asistani-modeller-iphone.tar".';
+    }
+    if (ram >= 7 * 1024) {
+      return 'Bu telefon için: "egitim-asistani-modeller-samsung.tar" (.001 ve .002 parçalarının ikisini de seç).';
+    }
+    return 'Bu telefonun belleği ${ram > 0 ? '${(ram / 1024).toStringAsFixed(0)} GB' : 'az'}: '
+        '"egitim-asistani-modeller-iphone.tar" (dengeli model) paketini seç.';
+  }
 
   List<Widget> _importing(ThemeData theme) => [
         Text('Modeller telefona aktarılıyor…', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),

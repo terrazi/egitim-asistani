@@ -17,5 +17,5 @@ cikti/
 *.onnx
 
 # flutter create ile CI'da üretilen platform klasörleri
-android/
-ios/
+/android/
+/ios/

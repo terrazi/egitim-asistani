@@ -181,12 +181,14 @@ def main() -> None:
     ap.add_argument("--yapay-zeka", default="dengeli", choices=["hafif", "dengeli", "guclu", "yok"])
     ap.add_argument("--anlam", default="evet", choices=["evet", "hayir"])
     ap.add_argument("--cikti", default="cikti")
+    ap.add_argument("--ad", default="", help="paket adına ek: 'samsung' → egitim-asistani-modeller-samsung.tar")
     args = ap.parse_args()
+    pack_name = "egitim-asistani-modeller" + (f"-{args.ad}" if args.ad else "") + ".tar"
 
     TMP.mkdir(parents=True, exist_ok=True)
     out_dir = (ROOT / args.cikti).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.glob("egitim-asistani-modeller.tar*"):
+    for old in out_dir.glob(pack_name + "*"):
         old.unlink()
 
     files: list[dict] = []  # manifest'teki dosya listesi
@@ -294,7 +296,7 @@ def main() -> None:
     }
 
     # ------------------------------------------------------------ paketi yaz
-    base = out_dir / "egitim-asistani-modeller.tar"
+    base = out_dir / pack_name
     w = PackWriter(base)
     w.add_bytes("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"))
     w.add_dir("espeak-ng-data")
