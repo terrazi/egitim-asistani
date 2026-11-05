@@ -99,6 +99,10 @@ void main() {
       expect(isEnglishSentence('precipitate kelimesinin Türkçe anlamı: çökelti.'), isFalse);
       expect(isEnglishSentence('Fotosentez kloroplastlarda gerçekleşir.'), isFalse);
       expect(isEnglishSentence('Yes.'), isFalse); // çok kısa: Türkçe sesle okunur
+      expect(isEnglishSentence('A) Mehmet Rauf'), isFalse);
+      expect(isEnglishSentence('Atom bir elementin en kucuk parcasidir'), isFalse);
+      expect(isEnglishSentence('Her biri on kat daha fazla'), isFalse);
+      expect(isEnglishSentence('marked by extreme care in treatment of details.'), isTrue);
       for (final item in _load('deneme/sinav/sorular.jsonl')) {
         final soru = item['soru'] as String;
         final first = soru.split('\n').first;

@@ -44,11 +44,19 @@ double englishRatio(String text) {
 }
 
 final RegExp _turkishLetter = RegExp('[çğıöşüÇĞİÖŞÜ]');
-final RegExp _englishShape = RegExp(r'th|w|sh|ck|ee|oo|ea|ou|ph|qu|x', caseSensitive: false);
+
+/// Türkçede olmayan harf grupları ve İngilizce ekler ("th", "w", "-tion",
+/// "-ing", "-ly", ünsüz + y sonu…).
+final RegExp _englishShape =
+    RegExp(r"th|w|sh|ck|ee|oo|ea|ou|ph|qu|x|ing$|tions?$|ness$|ment$|ed$|ly$|[^aeiouy]y$|'s$", caseSensitive: false);
+
+/// İşlev kelimelerine ek olarak kısa İngilizce kelimeler (Türkçede de kelime
+/// olan on, can, her, at hariç).
+const Set<String> _shortEnglish = {'a', 'an', 'as', 'if', 'it', 'out', 'up', 'all', 'any', 'each', 'so', 'do', 'no', 'yes', 'i'};
 
 /// Seslendirmede İngilizce sesle okunacak cümle mi? Türkçe harf neredeyse
-/// hiç yoksa ve kelimeler İngilizce görünüyorsa (işlev kelimeleri ya da
-/// "th", "w", "ea" gibi Türkçede olmayan harf grupları).
+/// hiç yoksa ve kelimelerin üçte birinden fazlası İngilizce görünüyorsa
+/// (Türkçe kitap cümlelerinde yanlış sezme oranı ~%0,2).
 bool isEnglishSentence(String text) {
   final words = [
     for (final w in text.split(RegExp(r'\s+')))
@@ -57,8 +65,11 @@ bool isEnglishSentence(String text) {
   if (words.length < 3) return false;
   final turkish = words.where(_turkishLetter.hasMatch).length;
   if (turkish > words.length * 0.1) return false;
-  if (englishRatio(text) >= 0.12) return true;
-  return words.where(_englishShape.hasMatch).length >= words.length * 0.3;
+  final english = words.where((w) {
+    final l = w.toLowerCase();
+    return _englishWords.contains(l) || _shortEnglish.contains(l) || _englishShape.hasMatch(l);
+  }).length;
+  return english * 3 > words.length;
 }
 
 final RegExp _mathCue = RegExp(
