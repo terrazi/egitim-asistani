@@ -331,4 +331,32 @@ void main() {
       store.dispose();
     });
   });
+
+  test('sayısal: denklemle bulunamazsa şıklardan gidilir (program her şıkkı dener)', () async {
+    final store = IndexStore.open(':memory:');
+    final llm = _Seq([
+      'BİLİNMEYEN: x = sayı\nDENKLEM: 2*x = 2*x\nİSTENEN: x\nSONUÇ: bilinmiyor\nCEVAP: A',
+      'BİLİNMEYEN: x = en büyük sayı\nDENKLEM: (x - 4) + (x - 2) + x = 78',
+    ]);
+    final solver = QuestionSolver(store: store, retriever: Retriever(store, HashingEmbedder()), llm: llm);
+    final a = await solver.solve(parseQuestion('Ardışık üç çift sayının toplamı 78\'dir. Bu sayıların en büyüğü kaçtır?\n'
+        'A) 24\nB) 28\nC) 26\nD) 30\nE) 32'));
+    expect(llm.prompts, hasLength(2));
+    expect(llm.prompts.last, contains('Şıklardan gideceğiz'));
+    expect(a.solution!.answer, 'B');
+    expect(a.solution!.explanation, contains('Şıklardan gidildi'));
+    store.dispose();
+  });
+
+  test('sayısal: istenen değer x cinsindeyse şıklar geriye doğru denenir', () async {
+    final store = IndexStore.open(':memory:');
+    // Denklemin kökü taramada bulunmasa da şık değerlerinden geri çözülür: x^2 = 196 (x = 14), istenen 2x.
+    final llm = _Seq(['BİLİNMEYEN: x = kenar\nDENKLEM: x^2 = 196\nİSTENEN: 2*x\nSONUÇ: 28\nCEVAP: C']);
+    final solver = QuestionSolver(store: store, retriever: Retriever(store, HashingEmbedder()), llm: llm);
+    final a = await solver.solve(parseQuestion('Alanı 196 cm² olan karenin bir kenarının 2 katı kaç cm\'dir?\n'
+        'A) 24\nB) 26\nC) 28\nD) 30\nE) 32'));
+    expect(a.solution!.answer, 'C');
+    expect(llm.prompts, hasLength(1));
+    store.dispose();
+  });
 }

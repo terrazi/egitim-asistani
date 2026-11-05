@@ -1051,7 +1051,14 @@ Kurallar:
     refresh();
     debugOutput?.call(out);
 
-    if (isMath) return _mathResult(q, out, current);
+    if (isMath) {
+      final first = _mathResult(q, out, current);
+      if (verifiedByCode || run != _run) return first;
+      // Denklemle bulunamadı: şıklardan gidilir. Model, sorulan değere x diyerek koşulu
+      // yazar; program her şıkkı x yerine koyup dener.
+      final byOptions = await _mathByOptions(run, q, engine, deep, onPartial);
+      return byOptions ?? first;
+    }
     final verdicts = isMc ? current.options : current.statements;
     final modelAnswer = finalLetter(out);
     switch (q.kind) {
@@ -1137,6 +1144,74 @@ Kurallar:
         final reason = verdicts.where((v) => v.label == letter).map((v) => v.reason).firstOrNull ?? '';
         return current.copyWith(answer: letter, explanation: reason);
     }
+  }
+
+  /// Şıklardan gitme (sayısal): x = sorunun istediği değer; model soruyu bu x'i
+  /// içeren bir eşitlik olarak yazar, program her şıkkı yerine koyup dener.
+  Future<Solution?> _mathByOptions(
+    int run,
+    ParsedQuestion q,
+    LlmEngine engine,
+    bool deep,
+    void Function(Solution partial) onPartial,
+  ) async {
+    final values = {for (final o in q.options) o.letter: parseNumber(o.text)};
+    if (values.values.where((v) => v != null).length < 3) return null;
+    final b = StringBuffer('SORU:\n')..writeln(q.stem);
+    for (final o in q.options) {
+      b.writeln('${o.letter}) ${o.text}');
+    }
+    b
+      ..writeln()
+      ..writeln('Şıklardan gideceğiz: x, sorunun sorduğu değer olsun (şıklardaki sayılar x için denenecek). Sorudaki '
+          'bilgileri x içeren bir eşitlik olarak yaz; doğru şık bu eşitliği sağlamalı. Örnek: "Ardışık üç çift sayının '
+          'toplamı 60, en büyüğü kaçtır?" için x en büyük sayıdır: DENKLEM: (x - 4) + (x - 2) + x = 60')
+      ..writeln('BİLİNMEYEN: x = (sorunun sorduğu değer)')
+      ..writeln('DENKLEM: (x içeren eşitlik)');
+    final grammar = ['root ::= unk eq', ..._mathRules].join('\n');
+    onPartial(_pending(q).copyWith(thinking: true));
+    var out = '';
+    try {
+      await for (final token in engine.chat(
+        [ChatTurn(TurnRole.system, mathSystemPrompt), ChatTurn(TurnRole.user, b.toString().trim())],
+        maxTokens: 160,
+        temperature: 0.2,
+        thinkBudget: deep ? 1000 : 384,
+        grammar: grammar,
+      )) {
+        if (run != _run) return null;
+        out += token;
+      }
+    } catch (_) {
+      return null;
+    }
+    debugOutput?.call(out);
+    final eqText = RegExp(r'DENKLEM:\s*([^\n]+)').firstMatch(out)?.group(1)?.trim();
+    final eq = eqText == null ? null : Equation.parse(eqText);
+    if (eq == null) return null;
+    final ok = [for (final e in values.entries) if (e.value != null && eq.satisfiedBy(e.value!)) e.key];
+    if (ok.length != 1) return null;
+    final letter = ok.first;
+    final unknown = RegExp(r'BİLİNMEYEN:\s*x\s*=\s*([^\n]+)').firstMatch(out)?.group(1)?.trim() ?? 'sorulan değer';
+    return Solution(
+      question: q,
+      answer: letter,
+      byAi: true,
+      explanation: 'Şıklardan gidildi: x = $unknown. ${eq.text} eşitliğini yalnızca x = ${q.option(letter)!.text} sağlıyor.',
+      options: [
+        for (final o in q.options)
+          Verdict(
+            label: o.letter,
+            text: o.text,
+            fits: o.letter == letter,
+            reason: values[o.letter] == null
+                ? ''
+                : eq.satisfiedBy(values[o.letter]!)
+                    ? 'x = ${o.text} eşitliği sağlıyor.'
+                    : 'x = ${o.text} eşitliği sağlamıyor.',
+          ),
+      ],
+    );
   }
 
   /// Sözel mantık: koşul dili (logic_solver.dart). Cevap kesinleşmezse null
@@ -1345,7 +1420,11 @@ SORU: SEÇENEKLER yazdıysan her seçeneği de koşul olarak yaz (A: L = 5 gibi)
   /// Sayısal soru: modelin denklemi her seçenek değeriyle denetlenir; tek
   /// seçenek sağlıyorsa cevap odur. Olmazsa denklemin kökü, sonra modelin
   /// "SONUÇ:" değeri, en son "CEVAP:" harfi kullanılır.
+  /// Son [_mathResult] cevabı kodla (denklem ya da şıkları deneyerek) mı buldu?
+  bool verifiedByCode = false;
+
   Solution _mathResult(ParsedQuestion q, String out, Solution current) {
+    verifiedByCode = false;
     String? line(String key) => RegExp('$key:\\s*([^\\n]+)').firstMatch(out)?.group(1)?.trim();
     final unknown = line('BİLİNMEYEN')?.replaceFirst(RegExp(r'^x\s*=\s*'), '');
     final eqText = line('DENKLEM');
@@ -1370,6 +1449,22 @@ SORU: SEÇENEKLER yazdıysan her seçeneği de koşul olarak yaz (A: L = 5 gibi)
         letter = optionForValue(v, q.options) ?? nearestOption(v, q.options);
       }
     }
+    // Şıklardan gitme: her şık değeri için "İSTENEN = şık" denkleminden x bulunur ve
+    // asıl denklemde denenir; yalnız bir şık tutarsa cevap odur.
+    if (eq != null && want != null && letter == null) {
+      final ok = <String>[];
+      for (final e in values.entries) {
+        final v = e.value;
+        if (v == null || !plausible(v)) continue;
+        final back = Equation.parse('${wantText!.replaceFirst(RegExp(r'^.*=\s*'), '')} = ${v.toString()}');
+        final x = back?.solve();
+        if (x != null && eq.satisfiedBy(x)) ok.add(e.key);
+      }
+      if (ok.length == 1) {
+        letter = ok.first;
+        wanted = values[letter];
+      }
+    }
     if (eq != null && letter == null && want == null) {
       final sat = [for (final e in values.entries) if (e.value != null && eq.satisfiedBy(e.value!)) e.key];
       if (sat.length == 1) letter = sat.first;
@@ -1378,6 +1473,7 @@ SORU: SEÇENEKLER yazdıysan her seçeneği de koşul olarak yaz (A: L = 5 gibi)
         if (x != null && plausible(x)) letter = optionForValue(x, q.options) ?? nearestOption(x, q.options);
       }
     }
+    verifiedByCode = letter != null;
     if (letter == null && resText != null) {
       final v = resultValue(resText);
       if (v != null) letter = optionForValue(v, q.options) ?? nearestOption(v, q.options);

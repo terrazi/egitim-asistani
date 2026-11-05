@@ -157,16 +157,20 @@ class LogicPuzzle {
         names.putIfAbsent(_fold(values[i]), () => (person: false, index: i));
       }
     }
-    final keys = names.keys.where((k) => k.isNotEmpty).toList()..sort((a, b) => b.length.compareTo(a.length));
+    // İşlem işaretleri korunur; yalnızca harf dizileri (adlar) katlanıp aranır.
     final tokens = <({bool person, int index})>[];
-    var expr = ' ${_fold(t)} ';
-    for (final k in keys) {
-      expr = expr.replaceAllMapped(RegExp('(?<![a-z0-9])${RegExp.escape(k)}(?![a-z0-9])'), (_) {
-        tokens.add(names[k]!);
-        return ' (@${tokens.length - 1}) ';
-      });
-    }
-    if (RegExp(r'[a-z]').hasMatch(expr.replaceAll(RegExp(r'@\d+'), ''))) return null; // tanınmayan ad
+    var unknown = false;
+    final expr = t.replaceAllMapped(RegExp(r"[\p{L}][\p{L}'’]*", unicode: true), (m) {
+      final key = _fold(m.group(0)!);
+      final hit = names[key];
+      if (hit == null) {
+        unknown = true;
+        return ' ';
+      }
+      tokens.add(hit);
+      return ' (@${tokens.length - 1}) ';
+    });
+    if (unknown) return null; // tanınmayan ad
     return (assign) {
       final e = expr.replaceAllMapped(RegExp(r'@(\d+)'), (mm) {
         final tok = tokens[int.parse(mm.group(1)!)];
