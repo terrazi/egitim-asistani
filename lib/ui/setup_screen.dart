@@ -43,6 +43,9 @@ class _SetupScreenState extends State<SetupScreen> {
     super.dispose();
   }
 
+  /// iPhone'da uygulamanın klasörüne kopyalanmış paket (seçmeden kurulur).
+  List<PickedFile> _copied = const [];
+
   Future<void> _check() async {
     if (!widget.forceReinstall) {
       final pack = await ModelPack.installed();
@@ -52,7 +55,13 @@ class _SetupScreenState extends State<SetupScreen> {
         return;
       }
     }
+    await _findCopied();
     if (mounted) setState(() => _stage = _Stage.needPack);
+  }
+
+  Future<void> _findCopied() async {
+    if (!Platform.isIOS) return;
+    _copied = await ModelPack.findCopiedParts(prefer: 'iphone');
   }
 
   Future<void> _pickAndImport() async {
@@ -64,6 +73,10 @@ class _SetupScreenState extends State<SetupScreen> {
       return;
     }
     if (parts == null || parts.isEmpty || !mounted) return;
+    await _import(parts);
+  }
+
+  Future<void> _import(List<PickedFile> parts) async {
 
     // Yer kontrolü
     await s.profile.refreshStorage();
@@ -124,8 +137,10 @@ class _SetupScreenState extends State<SetupScreen> {
     if (delete != true) return;
     final n = await SystemChannel.deleteDocuments([for (final p in parts) p.uri]).catchError((_) => 0);
     if (n < parts.length && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Paket dosyası silinemedi; Dosyalarım > İndirilenler klasöründen elle silebilirsin.'),
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(Platform.isIOS
+            ? 'Paket dosyası silinemedi; Dosyalar uygulamasından elle silebilirsin.'
+            : 'Paket dosyası silinemedi; Dosyalarım > İndirilenler klasöründen elle silebilirsin.'),
       ));
     }
   }
@@ -208,12 +223,34 @@ class _SetupScreenState extends State<SetupScreen> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          onPressed: _pickAndImport,
-          icon: const Icon(Icons.folder_open),
-          label: const Text('Model paketini seç'),
-        ),
+        if (_copied.isNotEmpty) ...[
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: () => _import(_copied),
+            icon: const Icon(Icons.download_done),
+            label: const Text('Kopyaladığın paketi kur'),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${_copied.map((p) => p.name).join(', ')} · '
+            '${_mb(_copied.fold<int>(0, (a, p) => a + (p.size > 0 ? p.size : 0)))}',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _pickAndImport,
+            icon: const Icon(Icons.folder_open),
+            label: const Text('Başka bir paket seç'),
+          ),
+        ] else
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: _pickAndImport,
+            icon: const Icon(Icons.folder_open),
+            label: const Text('Model paketini seç'),
+          ),
         const SizedBox(height: 8),
         TextButton(onPressed: _skip, child: const Text('Şimdilik atla (yalnızca yazılı arama)')),
       ];

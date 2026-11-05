@@ -35,8 +35,8 @@ Telefonda, internetsiz çalışan Türkçe yapay zeka ders asistanı:
   (hoparlör/kablolu/USB/Bluetooth) ve kamera (telefon/USB UVC/Wi-Fi RTSP/Wi-Fi
   JPEG) Ayarlar'dan seçilir; seçili cihaz çıkarılırsa dahiliye dönülür.
 
-**APK ve model paketini almak için bilgisayara bir şey kurman gerekmez:**
-adım adım rehber [KURULUM.md](KURULUM.md).
+**Telefona kurulum** (APK / IPA ve model paketi): [KURULUM.md](KURULUM.md).
+Dosyalar bu depodaki GitHub Actions iş akışıyla (`APK derle`) üretilir.
 
 ## Mimari
 
@@ -161,7 +161,7 @@ kolaydır; gerçek ders kitabı ve sınav sorularıyla oran düşecektir.
   için sesli kullanımda bekleme hissedilmez. Eski telefonlar için `hafif` model.
 - **iPhone:** GitHub'daki derleme imzasız `.ipa` üretir (macOS makinesinde,
   `tools/ios_yamala.py`). Telefona kurmak için Apple kimliğiyle imzalanması
-  gerekir (KURULUM.md, 6b). iPhone'da USB (UVC) kamera desteklenmez.
+  gerekir (KURULUM.md, iPhone bölümü; ücretsiz Sideloadly). iPhone'da USB (UVC) kamera desteklenmez.
 - **Hedef telefonlar:** Samsung Galaxy S25 FE (8 GB RAM, Exynos 2400) güçlü
   Qwen3.5 4B ile, iPhone 12 mini (4 GB RAM, A14) dengeli Qwen3.5 2B ile ve
   tutumlu bellek ayarlarıyla (modeller ilk soruda yüklenir, bağlam 2048,

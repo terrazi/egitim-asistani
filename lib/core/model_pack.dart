@@ -91,6 +91,30 @@ class ModelPack {
     if (await dir.exists()) await dir.delete(recursive: true);
   }
 
+  /// iPhone: bilgisayardan (Windows'ta Apple Aygıtları / iTunes dosya
+  /// paylaşımı) ya da Dosyalar uygulamasıyla uygulamanın kendi klasörüne
+  /// kopyalanmış paket. Birden çok paket varsa [prefer] adını içeren seçilir.
+  static Future<List<PickedFile>> findCopiedParts({String prefer = ''}) async {
+    final groups = <String, List<PickedFile>>{};
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final re = RegExp(r'^(.*modeller.*\.tar)(\.\d{3})?$', caseSensitive: false);
+      await for (final e in docs.list()) {
+        if (e is! File) continue;
+        final name = e.uri.pathSegments.last;
+        final m = re.firstMatch(name);
+        if (m == null) continue;
+        groups.putIfAbsent(m.group(1)!.toLowerCase(), () => []).add(
+              PickedFile(uri: Uri.file(e.path).toString(), name: name, size: await e.length()),
+            );
+      }
+    } catch (_) {}
+    if (groups.isEmpty) return const [];
+    final keys = groups.keys.toList()..sort();
+    final key = keys.firstWhere((k) => prefer.isNotEmpty && k.contains(prefer), orElse: () => keys.first);
+    return groups[key]!..sort((a, b) => a.name.compareTo(b.name));
+  }
+
   /// Seçilen paket dosyalarını açar. Android'de akış hâlinde yerel kodla
   /// (kopya yok); diğer platformlarda dosya yollarıyla Dart'ta açılır.
   static Future<ModelPack> importParts(List<PickedFile> parts) async {
