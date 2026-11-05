@@ -23,10 +23,10 @@ enum ExamDomain {
 }
 
 /// İngilizce işlev kelimeleri (Türkçede de kelime olanlar — on, an, her, can,
-/// at, it — ve matematikteki "a" değişkeni sayılmaz).
+/// at, it, not (sınav notu) — ve matematikteki "a" değişkeni sayılmaz).
 const Set<String> _englishWords = {
   'the', 'of', 'to', 'in', 'and', 'is', 'are', 'was', 'were', 'be', 'been', 'that', 'which', 'for', 'with', 'by',
-  'this', 'these', 'their', 'they', 'have', 'has', 'had', 'will', 'would', 'not', 'from', 'or', 'but', 'its', 'could',
+  'this', 'these', 'their', 'they', 'have', 'has', 'had', 'will', 'would', 'from', 'or', 'but', 'its', 'could',
   'should', 'may', 'might', 'than', 'there', 'what', 'who', 'whom', 'whose', 'following', 'passage', 'sentence',
   'because', 'although', 'however', 'since', 'unless', 'while', 'when', 'into', 'about', 'more', 'most', 'some',
   'many', 'such', 'only', 'also', 'being', 'does', 'did', 'you', 'she', 'we', 'our', 'your', 'his', 'them', 'after',
@@ -97,7 +97,11 @@ final RegExp _logicCue = RegExp(r'(bilinenler sunlardir|asagidaki bilgilere gore
 ExamDomain detectDomain(ParsedQuestion q) {
   final stem = q.kind == QuestionKind.oncullu ? '${q.context} ${q.statements.join(' ')} ${q.question}' : q.stem;
   final options = q.options.map((o) => o.text).where((t) => romanSet(t) == null).join(' ');
-  if (englishRatio(stem) >= 0.12 || (options.isNotEmpty && englishRatio(options) >= 0.18)) return ExamDomain.ingilizce;
+  final words = stem.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  final turkishShare = words.isEmpty ? 0 : words.where((w) => RegExp('[çğıöşüÇĞİÖŞÜ]').hasMatch(w)).length / words.length;
+  if ((englishRatio(stem) >= 0.12 && turkishShare < 0.2) || (options.isNotEmpty && englishRatio(options) >= 0.18)) {
+    return ExamDomain.ingilizce;
+  }
   final folded = trFold(stem);
   final conditionLines = RegExp(r'^\s*[-•–]\s+\S', multiLine: true).allMatches(q.raw).length;
   if (_logicCue.hasMatch(folded) || (conditionLines >= 2 && folded.contains('buna gore'))) return ExamDomain.mantik;
