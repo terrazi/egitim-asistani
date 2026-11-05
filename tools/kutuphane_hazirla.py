@@ -116,6 +116,8 @@ class Builder:
             self.db.execute("INSERT INTO chunks_fts(rowid, folded) VALUES (?, ?)", (self.chunk_id, tr_fold(f"{heading} {text}")))
 
     def finish(self) -> None:
+        # Sözlükte kelimenin kendisiyle hızlı arama (büyük/küçük harf duyarsız).
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_documents_title ON documents(title COLLATE NOCASE)")
         self.db.commit()
         self.db.execute("INSERT INTO chunks_fts(chunks_fts) VALUES ('optimize')")
         self.db.commit()
@@ -313,6 +315,103 @@ def meb_manifest(out: Path, tarih: str, books: int, chunks: int) -> None:
     )
 
 
+# ------------------------------------------------------------------ İngilizce–Türkçe sözlük
+
+_POS_TR = {"n": "isim", "v": "fiil", "a": "sıfat", "s": "sıfat", "r": "zarf",
+           "noun": "isim", "verb": "fiil", "adj": "sıfat", "adv": "zarf", "phrase": "deyim", "prep": "edat",
+           "conj": "bağlaç", "pron": "zamir", "intj": "ünlem", "particle": "edat", "name": "özel ad"}
+
+
+def _wordnet(wn_dir: Path) -> dict[str, dict[str, list[tuple[str, list[str]]]]]:
+    """lemma → tür → [(İngilizce tanım, eş anlamlılar)], kullanım sıklığı sırasıyla."""
+    synsets: dict[tuple[str, str], tuple[str, list[str]]] = {}
+    for pos, fname in (("n", "noun"), ("v", "verb"), ("a", "adj"), ("r", "adv")):
+        for line in open(wn_dir / f"data.{fname}", encoding="utf-8", errors="replace"):
+            if line.startswith("  "):
+                continue
+            head, _, gloss = line.partition(" | ")
+            parts = head.split()
+            offset, n = parts[0], int(parts[3], 16)
+            words = [parts[4 + 2 * i].replace("_", " ") for i in range(n)]
+            words = [re.sub(r"\(\w+\)$", "", w) for w in words]
+            definition = gloss.split("; \"")[0].split(";  \"")[0].strip().rstrip(";").strip()
+            synsets[(pos, offset)] = (definition, words)
+    out: dict[str, dict[str, list[tuple[str, list[str]]]]] = {}
+    for pos, fname in (("n", "noun"), ("v", "verb"), ("a", "adj"), ("r", "adv")):
+        for line in open(wn_dir / f"index.{fname}", encoding="utf-8", errors="replace"):
+            if line.startswith("  "):
+                continue
+            parts = line.split()
+            lemma = parts[0].replace("_", " ")
+            synset_cnt = int(parts[2])
+            offsets = parts[-synset_cnt:]
+            senses = []
+            for off in offsets[:4]:
+                d, words = synsets.get((pos, off), ("", []))
+                if d:
+                    senses.append((d, [w for w in words if w.lower() != lemma][:4]))
+            if senses:
+                out.setdefault(lemma, {})[pos] = senses
+    return out
+
+
+def sozluk(args) -> None:
+    out = Path(args.cikti)
+    out.mkdir(parents=True, exist_ok=True)
+    wn = _wordnet(Path(args.wordnet))
+    tr: dict[str, dict[str, list[str]]] = {}
+    for line in open(args.vikisozluk, encoding="utf-8"):
+        e = json.loads(line)
+        w = (e.get("word") or "").strip()
+        if not w:
+            continue
+        tr.setdefault(w.lower(), {}).setdefault(e.get("pos") or "", []).extend(e.get("tr") or [])
+    words = sorted(set(tr) | set(wn))
+    b = Builder(out / "kutuphane.sqlite")
+    for w in words:
+        parts = []
+        trs = tr.get(w, {})
+        wns = wn.get(w, {})
+        tr_all = []
+        for pos, gl in trs.items():
+            label = _POS_TR.get(pos, pos)
+            items = "; ".join(dict.fromkeys(g.strip().rstrip(".") for g in gl if g.strip()))[:240]
+            if items:
+                tr_all.append(f"({label}) {items}" if label else items)
+        if tr_all:
+            parts.append("Türkçe: " + " · ".join(tr_all) + ".")
+        en_all, syn_all = [], []
+        for pos, senses in wns.items():
+            defs = "; ".join(d for d, _ in senses[:3])
+            en_all.append(f"({_POS_TR[pos]}) {defs}")
+            for _, syn in senses:
+                syn_all.extend(syn)
+        if en_all:
+            parts.append("İngilizce: " + " · ".join(en_all) + ".")
+        syn = list(dict.fromkeys(syn_all))[:8]
+        if syn:
+            parts.append("Eş anlamlılar: " + ", ".join(syn) + ".")
+        if not parts:
+            continue
+        text = f"{w}: " + " ".join(parts)
+        b.add_document(w, f"sozluk:{w}", [(1, w, text[:900])])
+    b.finish()
+    write_manifest(
+        out,
+        tur="kutuphane",
+        id="sozluk",
+        ad="İngilizce–Türkçe Sözlük",
+        kisa="Sözlük",
+        oncelik=5,
+        genel_arama=False,
+        aciklama="İngilizce kelimelerin Türkçe anlamları, İngilizce tanımları ve eş anlamlıları",
+        lisans="Türkçe anlamlar: Vikisözlük katkıcıları (CC BY-SA 4.0) · İngilizce tanımlar: WordNet 3.1, Princeton Üniversitesi",
+        tarih=args.tarih,
+        belge=b.doc_id,
+        parca=b.chunk_id,
+    )
+
+
 # ------------------------------------------------------------------ tekilleştirme
 
 def tekille(args) -> None:
@@ -428,6 +527,11 @@ def main() -> None:
     p.add_argument("--hazir")
     p.add_argument("--cikti", required=True)
     p.add_argument("--parca-mb", dest="parca_mb", type=int, default=1900)
+    so = sub.add_parser("sozluk")
+    so.add_argument("--wordnet", required=True)
+    so.add_argument("--vikisozluk", required=True)
+    so.add_argument("--cikti", required=True)
+    so.add_argument("--tarih", default=time.strftime("%Y-%m-%d"))
     t = sub.add_parser("tekille")
     t.add_argument("--girdi", required=True)
     t.add_argument("--cikti", required=True)
@@ -435,7 +539,7 @@ def main() -> None:
     k.add_argument("--girdi", required=True)
     k.add_argument("--cikti", required=True)
     a = ap.parse_args()
-    {"vikipedi": vikipedi, "meb": meb, "tekille": tekille, "paketle": paketle, "katlama-ornekleri": katlama_ornekleri}[a.cmd](a)
+    {"vikipedi": vikipedi, "meb": meb, "tekille": tekille, "sozluk": sozluk, "paketle": paketle, "katlama-ornekleri": katlama_ornekleri}[a.cmd](a)
 
 
 if __name__ == "__main__":

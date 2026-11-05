@@ -37,6 +37,10 @@ class Library {
   int get documents => (manifest['belge'] as num?)?.toInt() ?? 0;
   int get bytes => (manifest['bayt'] as num?)?.toInt() ?? 0;
 
+  /// Genel aramaya katılır mı? Sözlük yalnızca "… ne demek" sorularında ve
+  /// İngilizce kelime sorularında kullanılır.
+  bool get generalSearch => manifest['genel_arama'] != false;
+
   void dispose() => store.dispose();
 
   /// Uygulamanın gizli destek klasöründe (iPhone'da Dosyalar'da görünmez).

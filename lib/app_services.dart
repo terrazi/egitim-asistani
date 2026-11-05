@@ -81,6 +81,14 @@ class AppServices {
 
   bool libraryEnabled(Library l) => !settings.disabledLibraries.contains(l.id);
 
+  /// Açık İngilizce–Türkçe sözlük (kuruluysa).
+  IndexStore? get dictionary {
+    for (final l in libraries) {
+      if (l.id == 'sozluk' && libraryEnabled(l)) return l.store;
+    }
+    return null;
+  }
+
   /// Kütüphane paketini kurar. Dönüş: kullanıcıya gösterilecek özet.
   Future<String> importLibraryPack(List<PickedFile> parts) async {
     for (final l in libraries) {
@@ -179,9 +187,9 @@ class AppServices {
     late final AppServices services;
     retriever.libraries = () => [
           for (final l in services.libraries)
-            if (services.libraryEnabled(l)) l.store,
+            if (services.libraryEnabled(l) && l.generalSearch) l.store,
         ];
-    return services = AppServices._(
+    services = AppServices._(
       settings: settings,
       profile: profile,
       index: index,
@@ -195,6 +203,9 @@ class AppServices {
       loadGuard: guard,
       libraryRoot: libraryRoot ?? '${docsDir.path}/kutuphaneler',
     );
+    services.answerer.dictionary = () => services.dictionary;
+    services.solver.dictionary = () => services.dictionary;
+    return services;
   }
 
   // ------------------------------------------------------------- modeller

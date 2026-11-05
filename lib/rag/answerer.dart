@@ -1,6 +1,7 @@
 import '../core/thermal_guard.dart';
 import '../core/turkish_text.dart';
 import 'conversation.dart';
+import 'dictionary.dart';
 import 'index_store.dart';
 import 'llm_engine.dart';
 import 'retriever.dart';
@@ -119,6 +120,7 @@ class Answer {
     if (sources.isEmpty) return forSpeech(quote ?? '');
     final c = sources.first.chunk;
     if (c.library == 'Vikipedi') return forSpeech('Vikipedi\'nin ${c.docTitle} maddesinde şöyle yazıyor: ${quote ?? ''}');
+    if (c.library == 'Sözlük') return forSpeech(dictionarySpeech(quote ?? ''));
     final where = c.fromLibrary ? '${c.library} kütüphanesindeki ${c.docTitle} kitabının' : '${c.docTitle} dokümanının';
     return forSpeech('$where ${c.page}. sayfasında şöyle yazıyor: ${quote ?? ''}');
   }
@@ -183,6 +185,16 @@ class Answerer {
   LlmEngine? llm;
   int _run = 0;
 
+  /// İngilizce–Türkçe sözlük kütüphanesi (kuruluysa).
+  IndexStore? Function() dictionary = () => null;
+
+  /// Kelime(ler)in hepsi kullanıcının kitaplarında geçiyor mu?
+  bool _inBooks(String words) {
+    final n = trContentTokens(words).map(trStem).toSet().length;
+    if (n == 0) return false;
+    return retriever.store.keywordSearch(words, limit: 5).any((h) => h.matchedTerms >= n);
+  }
+
   /// Süren cevabı durdurur.
   void cancel() {
     _run++;
@@ -218,6 +230,21 @@ class Answerer {
       final reply = smallTalkFallback(question);
       onSpeak?.call(reply);
       return Answer(mode: AnswerMode.sohbet, sentences: [AnswerSentence(reply)]);
+    }
+
+    // "precipitate ne demek?" → sözlük maddesi. Düz "X ne demek" sorusunda
+    // kelime kitaplarda geçiyorsa ya da Türkçede de aynıysa kitaplar cevaplar.
+    final dict = dictionary();
+    final dq = dict == null ? null : dictionaryQuery(question);
+    if (dict != null && dq != null) {
+      final hits = lookupWord(dict, dq.word);
+      final c = hits.isEmpty ? null : hits.first;
+      if (c != null &&
+          (dq.explicit || (!isCognate(c.text, dq.word) && !_inBooks(dq.word)))) {
+        final a = Answer(mode: AnswerMode.alinti, sources: [SourceRef(n: 1, chunk: c, quote: c.text)], quote: c.text);
+        onSpeak?.call(a.speechText);
+        return a;
+      }
     }
 
     final result = _withDefinition(

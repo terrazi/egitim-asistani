@@ -300,6 +300,24 @@ class IndexStore {
     return const [];
   }
 
+  /// Başlığı tam olarak [title] olan belgelerin parçaları (sözlükte kelime).
+  List<ChunkRow> lookupTitle(String title, {int limit = 3}) => [
+        for (final r in _db.select(
+          'SELECT c.id, c.doc_id, d.title, c.page, c.heading, c.text FROM documents d JOIN chunks c ON c.doc_id = d.id '
+          'WHERE d.title = ? COLLATE NOCASE ORDER BY c.id LIMIT ?',
+          [title.trim(), limit],
+        ))
+          ChunkRow(
+            id: r['id'] as int,
+            docId: r['doc_id'] as int,
+            docTitle: r['title'] as String,
+            page: r['page'] as int,
+            heading: r['heading'] as String,
+            text: r['text'] as String,
+            library: label,
+          ),
+      ];
+
   /// Kütüphane aramasında atılan soru kelimeleri.
   static const Set<String> askWords = {
     'kimdir', 'kim', 'kimin', 'kime', 'kimi', 'nerede', 'nerededir', 'nereye', 'nereden', 'neresi', 'neresidir',

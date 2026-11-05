@@ -17,6 +17,7 @@ import 'dart:math' as math;
 import '../core/thermal_guard.dart';
 import '../core/turkish_text.dart';
 import 'answerer.dart';
+import 'dictionary.dart';
 import 'exam_domain.dart';
 import 'index_store.dart';
 import 'llm_engine.dart';
@@ -211,6 +212,10 @@ class QuestionSolver {
   final Retriever retriever;
   LlmEngine? llm;
   int _run = 0;
+
+  /// İngilizce–Türkçe sözlük kütüphanesi (kuruluysa): kelime sorularında
+  /// seçeneklerin tanımları modele ipucu olarak verilir.
+  IndexStore? Function() dictionary = () => null;
 
   /// Denemelerde modelin ham çıktısını görmek için (uygulamada kullanılmaz).
   static void Function(String raw)? debugOutput;
@@ -713,6 +718,26 @@ Kurallar:
     return b.toString().trim();
   }
 
+  /// Kelime sorusu (seçenekler tek kelime ya da kısa öbek): her seçeneğin
+  /// sözlükteki İngilizce tanımı.
+  List<String> _vocabularyHints(ParsedQuestion q) {
+    final dict = dictionary();
+    if (dict == null || q.options.isEmpty) return const [];
+    final short = q.options.every((o) => o.text.split(' ').length <= 3 && !o.text.contains('/'));
+    if (!short) return const [];
+    final out = <String>[];
+    for (final o in q.options) {
+      try {
+        final hit = lookupWord(dict, o.text);
+        if (hit.isEmpty) continue;
+        var def = englishPart(hit.first.text);
+        if (def.length > 220) def = '${def.substring(0, 220)}…';
+        out.add('- ${o.text}: $def');
+      } catch (_) {}
+    }
+    return out;
+  }
+
   /// "A) IV" gibi tek cümle seçen öncüllü soru (ilgisiz cümle, akışı bozan cümle).
   static bool _singlePick(ParsedQuestion q) =>
       q.options.isNotEmpty && q.options.every((o) => romanSet(o.text)?.length == 1);
@@ -738,6 +763,12 @@ Kurallar:
       b.writeln('${o.letter}) ${o.text}');
     }
     b.writeln();
+    final hints = _vocabularyHints(q);
+    if (hints.isNotEmpty) {
+      b.writeln('DICTIONARY (definitions of the options, for reference):');
+      hints.forEach(b.writeln);
+      b.writeln();
+    }
     final labels = q.kind == QuestionKind.oncullu
         ? [for (var i = 0; i < q.statements.length; i++) (_stLabel(q, i), q.statements[i])]
         : [for (final o in q.options) (o.letter, o.text)];
