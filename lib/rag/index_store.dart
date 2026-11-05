@@ -335,9 +335,16 @@ class IndexStore {
     try {
       int maxOf(String table) => (_db.select('SELECT IFNULL(MAX(id), 0) AS m FROM main.$table').first['m'] as int);
       final docOff = maxOf('documents'), chunkOff = maxOf('chunks'), conOff = maxOf('concepts');
-      const newDocs = 'SELECT id FROM s.documents WHERE title NOT IN (SELECT title FROM main.documents)';
-      final count = _db.select('SELECT COUNT(*) AS n FROM ($newDocs)').first['n'] as int;
-      if (count == 0) return 0;
+      // Eklenecek kitaplar baştan sabitlenir: belgeler eklendikten sonra
+      // "ana dizinde olmayanlar" sorgusu boş döner.
+      final ids = [
+        for (final r in _db.select(
+          'SELECT id FROM s.documents WHERE title NOT IN (SELECT title FROM main.documents) ORDER BY id',
+        ))
+          r['id'] as int,
+      ];
+      if (ids.isEmpty) return 0;
+      final newDocs = ids.join(',');
       _db.execute('BEGIN');
       try {
         _db.execute(
@@ -365,8 +372,7 @@ class IndexStore {
           'FROM s.concepts_fts f JOIN s.concepts c ON c.id = f.rowid WHERE c.doc_id IN ($newDocs)',
           [conOff],
         );
-        for (final r in _db.select('SELECT id FROM s.documents WHERE id IN ($newDocs)')) {
-          final id = r['id'] as int;
+        for (final id in ids) {
           final k = _db.select("SELECT value FROM s.meta WHERE key = 'kavram_$id'");
           if (k.isNotEmpty) setMeta('kavram_${id + docOff}', k.first['value'] as String);
         }
@@ -379,7 +385,7 @@ class IndexStore {
       }
       _vectorCache = null;
       _vocab = null;
-      return count;
+      return ids.length;
     } finally {
       _db.execute('DETACH DATABASE s');
     }
