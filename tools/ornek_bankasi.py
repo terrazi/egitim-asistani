@@ -426,6 +426,139 @@ def gen_logic(count: int = 24) -> None:
         made += 1
 
 
+# ------------------------------------------------------------ formül rehberinden ek örnekler
+def gen_formulas() -> None:
+    for (p, final) in [(25, 150), (20, 240), (40, 180), (15, 340)]:  # eski değeri bulma
+        old = F(final * 100, 100 - p)
+        math_item("mathPercent", f"Bir ürün %{p} indirimle {final} TL'ye satılmaktadır. İndirimden önceki fiyatı kaç TL'dir?",
+                  "indirimden önceki fiyat", f"x*(1 - {p}/100) = {final}", "x", float(old), old)
+    for (lo, hi, t, tot) in [(20, 50, 30, 90), (10, 40, 25, 120), (15, 35, 20, 80)]:  # karışım oranı (H−T)/(T−L)
+        low = F(tot * (hi - t), hi - lo)
+        math_item("mathPercent", f"Tuz oranı %{lo} ve %{hi} olan iki tuzlu sudan karıştırılarak %{t}'lik {tot} gram tuzlu su "
+                  f"elde ediliyor. %{lo}'lik tuzlu sudan kaç gram kullanılmıştır?", f"%{lo}'lik sudan alınan miktar",
+                  f"x*{lo} + ({tot} - x)*{hi} = {tot}*{t}", "x", float(low), low)
+    for (m, s) in [(300, 400), (240, 300), (450, 600)]:  # kâr marjı (satışa göre)
+        math_item("mathPercent", f"Maliyeti {m} TL olan bir ürün {s} TL'ye satılıyor. Kâr, satış fiyatının yüzde kaçıdır?",
+                  "kârın satış fiyatına oranı (yüzde)", f"x = ({s} - {m})/{s}*100", "x", (s - m) / s * 100, F((s - m) * 100, s))
+    for (a, d, n) in [(5, 3, 20), (7, 4, 15), (-2, 5, 12)]:  # aritmetik dizi
+        math_item("math", f"İlk terimi {a} ve ortak farkı {d} olan bir aritmetik dizinin {n}. terimi kaçtır?", f"{n}. terim",
+                  f"x = {a} + ({n} - 1)*{d}", "x", a + (n - 1) * d, a + (n - 1) * d)
+        math_item("math", f"İlk terimi {a} ve ortak farkı {d} olan bir aritmetik dizinin ilk {n} teriminin toplamı kaçtır?",
+                  f"ilk {n} terimin toplamı", f"x = {n}*(2*{a} + ({n} - 1)*{d})/2", "x", n * (2 * a + (n - 1) * d) / 2,
+                  n * (2 * a + (n - 1) * d) // 2)
+    for n in (10, 12):  # kareler toplamı
+        v = n * (n + 1) * (2 * n + 1) // 6
+        math_item("math", f"1² + 2² + 3² + ... + {n}² toplamı kaçtır?", "toplam", f"x = {n}*({n} + 1)*(2*{n} + 1)/6", "x", v, v)
+    for (b, c) in [(7, 10), (9, 20), (5, 6)]:  # kökler toplamı ve çarpımı
+        math_item("math", f"x² − {b}x + {c} = 0 denkleminin kökleri toplamı kaçtır?", "kökler toplamı (−b/a)",
+                  f"x = -(-{b})/1", "x", b, b)
+        math_item("math", f"x² − {b}x + {c} = 0 denkleminin kökleri çarpımı kaçtır?", "kökler çarpımı (c/a)",
+                  f"x = {c}/1", "x", c, c)
+    for (v, tren, tunel) in [(72, 180, 300), (54, 120, 330), (90, 200, 550)]:  # tren, km/sa → m/sn
+        t = F(tren + tunel) / (F(v * 1000, 3600))
+        math_item("mathRates", f"{v} km/sa sabit hızla giden {tren} m uzunluğundaki bir tren, {tunel} m uzunluğundaki bir tüneli "
+                  f"tamamen kaç saniyede geçer?", "geçiş süresi (saniye)", f"x = ({tren} + {tunel})/({v}*1000/3600)", "x",
+                  float(t), t)
+    for (ab, ac, bc) in [(6, 9, 10), (4, 6, 15), (8, 12, 25)]:  # açıortay teoremi
+        bd = F(bc * ab, ab + ac)
+        math_item("mathGeometry", f"ABC üçgeninde |AB| = {ab} cm, |AC| = {ac} cm ve |BC| = {bc} cm'dir. A açısının iç açıortayı "
+                  f"BC kenarını D noktasında kesiyor. |BD| kaç cm'dir?", "|BD|", f"x/({bc} - x) = {ab}/{ac}", "x", float(bd), bd)
+    for (a, b, c) in [(13, 14, 15), (5, 5, 6), (7, 15, 20)]:  # Heron
+        s = (a + b + c) / 2
+        area = math.sqrt(s * (s - a) * (s - b) * (s - c))
+        assert area.is_integer()
+        math_item("mathGeometry", f"Kenar uzunlukları {a} cm, {b} cm ve {c} cm olan üçgenin alanı kaç cm²'dir?", "alan",
+                  f"x = sqrt({fmt(s)}*({fmt(s)} - {a})*({fmt(s)} - {b})*({fmt(s)} - {c}))", "x", area, int(area))
+    for (r, d) in [(4, 3), (5, 2), (3, 3)]:  # kafes yolları
+        v = math.comb(r + d, r)
+        math_item("mathCounting", f"Bir ızgarada yalnızca sağa ve yukarı birer birim ilerleyerek {r} birim sağdaki ve {d} birim "
+                  f"yukarıdaki noktaya kaç farklı yoldan gidilebilir?", "yol sayısı", f"x = C({r + d},{r})", "x", v, v)
+    for n in (5, 6):  # blok: belirli iki kişi yan yana
+        v = 2 * math.factorial(n - 1)
+        math_item("mathCounting", f"{n} kişi düz bir sıraya dizilecektir. Belirli iki kişinin yan yana olduğu kaç farklı sıralama "
+                  f"vardır?", "sıralama sayısı", f"x = 2*{n - 1}!", "x", v, v)
+        w = math.factorial(n) // 2
+        math_item("mathCounting", f"{n} kişi düz bir sıraya dizilecektir. Ali'nin Banu'dan önce olduğu kaç farklı sıralama "
+                  f"vardır?", "sıralama sayısı", f"x = {n}!/2", "x", w, w)
+
+
+def gen_logic_rules(count: int = 16) -> None:
+    """Yan yana, yan yana değil, aralarında k kişi ve "ise" koşullu bilgileri."""
+    people_sets = [["Arda", "Berk", "Ceren", "Duru", "Ege"], ["Figen", "Gaye", "Hakan", "İpek", "Kemal"]]
+    made = tries = 0
+    while made < count and tries < 40000:
+        tries += 1
+        names = random.choice(people_sets)[: random.choice([4, 5])]
+        n = len(names)
+        perm = list(range(1, n + 1))
+        random.shuffle(perm)
+        pos = dict(zip(names, perm))
+        pool = []
+        for a in names:
+            pool.append(("kesin", a, None, None))
+            pool.append(("degil", a, None, random.choice([k for k in range(1, n + 1) if k != pos[a]])))
+            for b in names:
+                if a < b:
+                    pool.append(("yan", a, b, None))
+                    pool.append(("yan_degil", a, b, None))
+                    pool.append(("arada", a, b, abs(pos[a] - pos[b]) - 1))
+                if a != b:
+                    pool.append(("hemen_sag", a, b, None))
+                    i = random.randint(1, n)
+                    pool.append(("ise", a, b, (i, pos[b] if pos[a] == i else random.choice([k for k in range(1, n + 1) if k != i]))))
+        random.shuffle(pool)
+
+        def holds(c, p):
+            kind, a, b, v = c
+            return {
+                "kesin": lambda: p[a] == pos[a],
+                "degil": lambda: p[a] != v,
+                "yan": lambda: abs(p[a] - p[b]) == 1,
+                "yan_degil": lambda: abs(p[a] - p[b]) >= 2,
+                "arada": lambda: abs(p[a] - p[b]) == v + 1,
+                "hemen_sag": lambda: p[a] == p[b] + 1,
+                "ise": lambda: p[a] != v[0] or p[b] == v[1],
+            }[kind]()
+
+        cons, sols = [], []
+        for c in pool:
+            if not holds(c, pos) or (c[0] == "kesin" and random.random() < 0.8) or (c[0] == "arada" and c[3] < 1):
+                continue
+            cons.append(c)
+            sols = [dict(zip(names, pp)) for pp in itertools.permutations(range(1, n + 1))
+                    if all(holds(k, dict(zip(names, pp))) for k in cons)]
+            if len(sols) == 1:
+                break
+        kinds = {c[0] for c in cons}
+        if len(sols) != 1 or not 3 <= len(cons) <= 5 or not kinds & {"yan", "yan_degil", "arada", "ise"}:
+            continue
+        texts, dsl = [], []
+        for kind, a, b, v in cons:
+            if kind == "kesin":
+                texts.append(f"- {a} soldan {pos[a]}. sıradadır."); dsl.append(f"{a} = {pos[a]}")
+            elif kind == "degil":
+                texts.append(f"- {a} soldan {v}. sırada değildir."); dsl.append(f"{a} != {v}")
+            elif kind == "yan":
+                texts.append(f"- {a} ile {b} yan yanadır."); dsl.append(f"|{a} - {b}| = 1")
+            elif kind == "yan_degil":
+                texts.append(f"- {a} ile {b} yan yana değildir."); dsl.append(f"|{a} - {b}| >= 2")
+            elif kind == "arada":
+                texts.append(f"- {a} ile {b} arasında tam {v} kişi vardır."); dsl.append(f"|{a} - {b}| = {v + 1}")
+            elif kind == "hemen_sag":
+                texts.append(f"- {a}, {gen(b)} hemen sağındadır."); dsl.append(f"{a} = {b} + 1")
+            else:
+                texts.append(f"- {a} soldan {v[0]}. sıradaysa {b} soldan {v[1]}. sıradadır.")
+                dsl.append(f"{a} = {v[0]} ise {b} = {v[1]}")
+        ask = random.choice(names)
+        soru = (f"{', '.join(names[:-1])} ve {names[-1]} soldan sağa {n} sandalyeye birer kişi olacak biçimde oturmuştur.\n"
+                + "\n".join(texts) + f"\nBuna göre {ask} soldan kaçıncı sırada oturmaktadır?")
+        tablo = ", ".join(f"{k} {a}" for k, a in sorted((v, a) for a, v in pos.items()))
+        cozum = (f"KİŞİLER: {', '.join(names)}\nDEĞERLER: 1-{n}\n" + "\n".join(f"KOŞUL: {d}" for d in dsl)
+                 + f"\nSORU: {ask}\n(Program bütün yerleşimleri dener; tek yerleşim: {tablo}. Cevap: {pos[ask]}.)")
+        items.append({"tur": "logic", "soru": soru, "cozum": cozum})
+        made += 1
+
+
 def gen_matching(count: int = 12) -> None:
     groups = [(["Ayla", "Barış", "Cem", "Dilek"], ["elma", "armut", "kiraz", "üzüm"], "meyveyi en çok sevmektedir"),
               (["Kaan", "Leyla", "Mert", "Nil"], ["Ankara", "İzmir", "Bursa", "Adana"], "şehirde yaşamaktadır"),
@@ -779,6 +912,8 @@ def main() -> None:
     gen_logic()
     gen_matching()
     english_and_turkish()
+    gen_formulas()
+    gen_logic_rules()
     tests = []
     for f in sorted((ROOT / "deneme").glob("sinav*/sorular.jsonl")):
         for line in f.read_text(encoding="utf-8").splitlines():
