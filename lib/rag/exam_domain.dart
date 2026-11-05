@@ -1,4 +1,5 @@
 import '../core/turkish_text.dart';
+import 'math_expr.dart';
 import 'question_parser.dart';
 
 /// Sorunun türü: kitap bilgisi mi, yoksa beceri mi (YDS/YÖKDİL İngilizce,
@@ -75,12 +76,21 @@ bool isEnglishSentence(String text) {
 final RegExp _mathCue = RegExp(
   r'\b(kac|kactir|kacinci|toplam|toplami|carpim|carpimi|fark|farki|oran|orani|yuzde|olasilik|olasiligi|sayi|sayisi|'
   r'sayinin|bolen|bolenleri|kati|katidir|hiz|hizi|km|tl|yas|yasi|alan|alani|cevre|cevresi|deger|degeri|ortalama|'
-  r'ortalamasi|kar|zarar|indirim|zam|faiz|terim|dizi|denklem|esit|kesir|metre|cm|saat|dakika|gun|isci|havuz)\b',
+  r'ortalamasi|kar|zarar|indirim|zam|faiz|terim|dizi|denklem|esit|kesir|metre|cm|saat|dakika|gun|isci|havuz|ucgen|'
+  r'ucgenin|aci|acisi|kenar|kenari|yaricap|yaricapi|daire|cember|kare|karenin|dikdortgen|dikdortgenin|hacim|hacmi|kup|'
+  r'kombinasyon|permutasyon|ebob|ekok|kalan|bolum|fonksiyon|islem|kume|kumesi|eleman|uslu|koklu|carpimi|toplamlari|'
+  r'basamakli|rakam|rakamlari|katsayi|oranla|yuzdesi)\b',
 );
 final RegExp _paragraphCue = RegExp(
   r'(bu parcada|bu parcaya gore|bu parcadan|parcada bos birakilan|numaralanmis cumlelerden|dusuncenin akisini|'
   r'asagidaki cumlelerin hangisinde|cumlesindeki|sozuyle anlatilmak istenen|anlamca en uygun|asil anlatilmak istenen|'
   r'bu cumle asagidakilerden hangisiyle tamamlanirsa)',
+);
+/// Parça verilmişse (uzun soru kökü) sözel paragraf sorusu olduğunu gösteren ifadeler.
+final RegExp _weakParagraphCue = RegExp(
+  r'(parcanin|yazarin|metne gore|metinde|cikarilabilir|cikarilamaz|ana dusunce|anlatilmak istenen|deginilmemistir|'
+  r'deginilmistir|bos birakilan|akisini bozan|butunlugunu bozan|ikinci paragraf|iki paragrafa|siralandiginda|siralanirsa|'
+  r'soylenebilir|soylenemez|ulasilabilir|ulasilamaz|vurgulanmak istenen|yer verilmemistir)',
 );
 final RegExp _logicCue = RegExp(r'(bilinenler sunlardir|asagidaki bilgilere gore|kesinlikle dogrudur|kesinlikle yanlistir)');
 
@@ -94,6 +104,7 @@ ExamDomain detectDomain(ParsedQuestion q) {
   final numeric = q.options.isNotEmpty && q.options.where((o) => parseNumber(o.text) != null).length >= q.options.length - 1;
   if (numeric && RegExp(r'\d').hasMatch(stem) && _mathCue.hasMatch(folded)) return ExamDomain.matematik;
   if (_paragraphCue.hasMatch(folded)) return ExamDomain.paragraf;
+  if (_weakParagraphCue.hasMatch(folded) && stem.split(RegExp(r'\s+')).length >= 35) return ExamDomain.paragraf;
   return ExamDomain.kitap;
 }
 
@@ -109,8 +120,13 @@ double? parseNumber(String text) {
   }
   if (RegExp(r'^-?\d{1,3}(\.\d{3})+$').hasMatch(s)) s = s.replaceAll('.', ''); // binlik ayırıcı
   s = s.replaceAll(',', '.');
-  if (!RegExp(r'^-?\d+(\.\d+)?$').hasMatch(s)) return null;
-  return double.tryParse(s);
+  if (RegExp(r'^-?\d+(\.\d+)?$').hasMatch(s)) return double.tryParse(s);
+  // "4√3", "2π", "√5/2", "3+√2"
+  if (RegExp(r'^[\d\s√π.+\-*/()]+$').hasMatch(s) && RegExp(r'[√π]').hasMatch(s)) {
+    final v = Equation.parse('x = $s')?.solve();
+    return v != null && v.isFinite ? v : null;
+  }
+  return null;
 }
 
 /// Modelin "SONUÇ: …" satırındaki değer (son eşittirden sonraki son sayı).

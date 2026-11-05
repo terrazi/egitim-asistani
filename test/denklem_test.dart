@@ -29,6 +29,21 @@ void main() {
     expect(Equation.parse('x*x = 2')!.solve()!.abs(), closeTo(1.41421356, 1e-6));
   });
 
+  test('sayma, olasılık, EBOB-EKOK, kök, mutlak değer ve π', () {
+    expect(Equation.parse('x = C(5,2)')!.solve(), closeTo(10, 1e-9));
+    expect(Equation.parse('x = P(5, 2)')!.solve(), closeTo(20, 1e-9));
+    expect(Equation.parse('x = 4!/(2!*2!)')!.solve(), closeTo(6, 1e-9));
+    expect(Equation.parse('x = C(3,1)*C(4,1)/C(7,2)')!.solve(), closeTo(12 / 21, 1e-9));
+    expect(Equation.parse('x = ebob(12,18) + ekok(4,6)')!.solve(), closeTo(18, 1e-9));
+    expect(Equation.parse('x = mod(47, 5)')!.solve(), closeTo(2, 1e-9));
+    expect(Equation.parse('x = 2√3 * √3')!.solve(), closeTo(6, 1e-9));
+    expect(Equation.parse('x = sqrt(3^2 + 4^2)')!.solve(), closeTo(5, 1e-9));
+    expect(Equation.parse('|x - 3| = 5')!.satisfiedBy(8), isTrue);
+    expect(Equation.parse('|x - 3| = 5')!.satisfiedBy(-2), isTrue);
+    expect(Equation.parse('x = π*2^2')!.solve(), closeTo(12.566370614, 1e-6));
+    expect(Equation.parse('x = 2,5 * C(4,2)')!.solve(), closeTo(15, 1e-9));
+  });
+
   test('geçersiz yazımlar reddedilir', () {
     expect(Equation.parse('x + 6'), isNull);
     expect(Equation.parse('x = y + 2'), isNull);

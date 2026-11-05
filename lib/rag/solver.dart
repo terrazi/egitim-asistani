@@ -19,6 +19,7 @@ import '../core/turkish_text.dart';
 import 'answerer.dart';
 import 'dictionary.dart';
 import 'exam_domain.dart';
+import 'exam_methods.dart';
 import 'index_store.dart';
 import 'llm_engine.dart';
 import 'math_expr.dart';
@@ -615,6 +616,9 @@ Kurallar:
 You are an expert English teacher who prepares students for the YDS and YÖKDİL exams (C1-C2 level).
 Rules:
 - Read the question and every option carefully. Consider grammar, tense, vocabulary, collocations, logical connectors, meaning and context.
+- Signal words decide the logic of the sentence: although, though, even though, despite, in spite of, however, nevertheless, whereas, while, yet = CONTRAST (the two parts are opposite or unexpected); because, since, as, due to, owing to = CAUSE; therefore, thus, hence, consequently, as a result, so = RESULT; if, unless, provided that, as long as = CONDITION; moreover, furthermore, in addition, besides = ADDITION; for instance, for example = EXAMPLE.
+- In vocabulary and sentence-completion questions first decide what the blank must express (positive or negative, contrast or cause), then pick the option with exactly that meaning.
+- Time expressions decide the tense (ago, since, for, by the time, today, now, next year). Mixed conditionals: "Had + V3 / If + past perfect" with a present time word takes "would + V1".
 - Exactly one option is the correct answer.
 - Write short reasons in English. Do not use bullet points or bold text.''';
 
@@ -624,11 +628,17 @@ Kurallar:
 - Sorunun istediği değere x de ve soruyu yalnızca x içeren tek bir denkleme çevir.
 - Birden çok bilinmeyen varsa önce onları bul; denklemde x dışında harf kullanma.
 - Denklemde yalnızca sayılar, x, + - * / ^ ( ) ve = kullan. Yüzdeleri 40/100 gibi yaz.
+- Kalıplar: ardışık sayılar x, x+1, x+2; ardışık çift ya da tek sayılar x, x+2, x+4 (en büyüğü istenirse x-4, x-2, x).
+  Yüzde a artış: ×(1 + a/100), yüzde a indirim: ×(1 - a/100); kâr satış - maliyet. Birlikte iş: 1/a + 1/b = 1/x.
+  Yol = hız × zaman; karşılıklı gelenlerin hızları toplanır, aynı yöne gidenlerinkinin farkı alınır.
+  Yaş problemlerinde iki kişinin yaş farkı hiç değişmez; t yıl sonra herkesin yaşı t artar.
 - Kısa yaz. Madde işareti ve kalın yazı kullanma.
-Örnek: "Bir babanın yaşı oğlunun yaşının 3 katıdır. 10 yıl sonra babanın yaşı oğlununkinin 2 katı olacaktır. Babanın bugünkü yaşı kaçtır?"
-BİLİNMEYEN: x = babanın bugünkü yaşı
-DENKLEM: x + 10 = 2*(x/3 + 10)
-SONUÇ: 30''';
+- Gerekirse şu işlevleri kullan: C(n,k) kombinasyon, P(n,k) permütasyon, n! faktöriyel, sqrt(a) karekök, pi,
+  ebob(a,b), ekok(a,b), mod(a,b) kalan, |a| mutlak değer.
+Örnek: "Tanesi 4 TL olan kalemlerden ve tanesi 7 TL olan defterlerden toplam 10 tane alınıp 49 TL ödenmiştir. Kaç kalem alınmıştır?"
+BİLİNMEYEN: x = alınan kalem sayısı
+DENKLEM: 4*x + 7*(10 - x) = 49
+SONUÇ: 7''';
 
   static const String logicSystemPrompt = '''
 Sen dikkatli bir mantık öğretmenisin. Verilen koşulları tek tek uygular, olası bütün yerleşimleri kontrol edersin.
@@ -674,6 +684,7 @@ Kurallar:
           b.writeln('${o.letter}) ${o.text}');
         }
         b.writeln();
+        _writeMethod(b, q, domain);
         if (_singlePick(q)) {
           b.writeln('Her numaralı cümle için: soruda istenen cümle bu ise DOĞRU, değilse YANLIŞ yaz. '
               'Yalnızca bir cümle DOĞRU olabilir.');
@@ -695,6 +706,7 @@ Kurallar:
         }
         b.writeln();
         if (domain == ExamDomain.matematik) {
+          _writeMethod(b, q, domain);
           b.writeln('Sorunun istediği değere x de. Soruyu x içeren tek bir denkleme çevir, denklemi çöz ve sonucu '
               'seçeneklerle karşılaştır. Şu biçimde yaz:');
           b.writeln('BİLİNMEYEN: x = (sorunun istediği değer)');
@@ -703,6 +715,7 @@ Kurallar:
           b.writeln('CEVAP: harf');
           return b.toString().trim();
         } else {
+          _writeMethod(b, q, domain);
           if (q.negative) {
             b.writeln('Dikkat: soru olumsuz soruluyor ("${_negativeWord(q.question)}"). Bu yüzden her seçeneği olumsuzluğu '
                 'yok sayarak değerlendir: seçenekteki bilgi doğruysa, soru konusuyla uyuşuyorsa DOĞRU; yanlışsa, '
@@ -728,6 +741,15 @@ Kurallar:
         b.writeln('CEVAP: harf');
     }
     return b.toString().trim();
+  }
+
+  /// Soru türünün çözüm yöntemi ve çözülmüş örneği (exam_methods.dart).
+  static void _writeMethod(StringBuffer b, ParsedQuestion q, ExamDomain domain) {
+    final m = examMethod(examType(q, domain)).trim();
+    if (m.isEmpty) return;
+    b
+      ..writeln(m)
+      ..writeln();
   }
 
   /// Kelime sorusu (seçenekler tek kelime ya da kısa öbek): her seçeneğin
@@ -781,6 +803,7 @@ Kurallar:
       hints.forEach(b.writeln);
       b.writeln();
     }
+    _writeMethod(b, q, ExamDomain.ingilizce);
     final labels = q.kind == QuestionKind.oncullu
         ? [for (var i = 0; i < q.statements.length; i++) (_stLabel(q, i), q.statements[i])]
         : [for (final o in q.options) (o.letter, o.text)];
@@ -900,8 +923,24 @@ Kurallar:
         ];
         return current.copyWith(statements: st);
       case QuestionKind.oncullu:
-        final chosen = _matchStatementSet(q, verdicts) ??
+        var chosen = _matchStatementSet(q, verdicts) ??
             (modelAnswer != null && q.option(modelAnswer) != null ? modelAnswer : guess.answer);
+        // Tek cümle seçilen soruda (ilgisiz cümle, akışı bozan cümle) birden çok ya da hiç
+        // cümle seçilmediyse adaylar ikinci turda karşılaştırılır.
+        if (_singlePick(q) && run == _run) {
+          final picked = [
+            for (final o in q.options)
+              if (verdicts.elementAtOrNull(romanSet(o.text)!.first - 1)?.fits == true) o.letter,
+          ];
+          if (picked.length != 1) {
+            final reasons = {
+              for (final o in q.options) o.letter: verdicts.elementAtOrNull(romanSet(o.text)!.first - 1)?.reason ?? '',
+            };
+            final r = await _runoff(run, engine, q, ev, domain, picked.isEmpty ? [for (final o in q.options) o.letter] : picked,
+                reasons, onPartial, current, out);
+            if (r != null) return current.copyWith(answer: r.letter, explanation: r.reason);
+          }
+        }
         return current.copyWith(answer: chosen, explanation: _statementsExplanation(q, verdicts));
       case QuestionKind.coktanSecmeli || QuestionKind.acik:
         final target = !q.negative;
@@ -911,6 +950,29 @@ Kurallar:
         // cevap, seçenek metniyle eşlenir.
         final result = isLogic ? RegExp(r'SONUÇ:\s*([^\n]+)').firstMatch(out)?.group(1) : null;
         final textLetter = result == null ? null : optionForText(result, q.options);
+        // Kararsızlık: birden çok aday, hiç aday yok ya da gerekçesi kararıyla çelişen
+        // seçenek var → adaylar ikinci turda (düşünerek) yeniden karşılaştırılır.
+        final suspects = [
+          for (final v in verdicts)
+            if (v.fits == !target && reasonLeaning(v.reason) == target) v.label,
+        ];
+        if (isMc && run == _run && textLetter == null && (cands.length != 1 || suspects.isNotEmpty)) {
+          final among = cands.isEmpty && suspects.isEmpty ? letters : {...cands, ...suspects}.toList()..sort();
+          if (among.length > 1) {
+            final r = await _runoff(run, engine, q, ev, domain, among,
+                {for (final v in verdicts) v.label: v.reason}, onPartial, current, out);
+            if (r != null) {
+              return current.copyWith(
+                answer: r.letter,
+                explanation: r.reason,
+                options: [
+                  for (final v in current.options)
+                    among.contains(v.label) ? v.copyWith(fits: v.label == r.letter ? target : !target) : v,
+                ],
+              );
+            }
+          }
+        }
         if (cands.length == 1) {
           letter = cands.first;
         } else if (textLetter != null) {
@@ -930,6 +992,133 @@ Kurallar:
         final reason = verdicts.where((v) => v.label == letter).map((v) => v.reason).firstOrNull ?? '';
         return current.copyWith(answer: letter, explanation: reason);
     }
+  }
+
+  static final RegExp _posEn = RegExp(
+      r"\b(correct(ly)?|accurate(ly)?|fits|fit|appropriate|best (answer|choice|option)|right answer|matches|logical(ly)?)\b",
+      caseSensitive: false);
+  static final RegExp _negEn = RegExp(
+      r"(\bnot\b|n't\b|\bno\b|\bincorrect|\bwrong\b|\bcontradict|\billogical|\bunrelated|\birrelevant|\bfails?\b|\bdoes not\b|\bnever\b)",
+      caseSensitive: false);
+  static final RegExp _posTr = RegExp(r'(dogrul|dogrudur|uygun|uyar\b|uyuyor|ortus|desteklen|dogru (sekilde|karsilik|cevap))');
+  static final RegExp _negTr = RegExp(
+      r'(degil|uymaz|uymuyor|uygun olmayan|yanlis|gecmez|gecmiyor|belirtilme|bulunma|yoktur|celis|soylemez|desteklenme|hatali)');
+
+  /// Gerekçenin yönü: olumluysa true, olumsuzsa false, belirsizse null.
+  /// ("This option correctly uses…" → true; "…does not fit" → false.)
+  static bool? reasonLeaning(String reason) {
+    if (reason.trim().isEmpty) return null;
+    // "does not fit", "not correct", "uygun değil" → olumsuz (olumlu sözcük olumsuzlanmış).
+    var r = reason;
+    var f = trFold(reason);
+    var negated = false;
+    if (_negatedEn.hasMatch(r)) {
+      negated = true;
+      r = r.replaceAll(_negatedEn, ' ');
+    }
+    if (_negatedTr.hasMatch(f)) {
+      negated = true;
+      f = f.replaceAll(_negatedTr, ' ');
+    }
+    final pos = _posEn.hasMatch(r) || _posTr.hasMatch(f);
+    final neg = negated || _negEn.hasMatch(r) || _negTr.hasMatch(f);
+    if (pos == neg) return null;
+    return pos;
+  }
+
+  static final RegExp _negatedEn = RegExp(
+      r"\b(not|n't|never|hardly)\s+(\w+\s+)?(correct(ly)?|fits?|appropriate|logical(ly)?|accurate(ly)?|match(es)?)\b",
+      caseSensitive: false);
+  static final RegExp _negatedTr = RegExp(r'(uygun|dogru|uyumlu|tutarli)\s+(degil\w*|olmayan|olmaz)');
+
+  /// İkinci tur: ilk değerlendirmede tek bir cevaba varılamadıysa yalnızca
+  /// aday seçenekler, ilk gerekçelerle birlikte, düşünerek karşılaştırılır.
+  Future<({String letter, String reason})?> _runoff(
+    int run,
+    LlmEngine engine,
+    ParsedQuestion q,
+    _Evidence ev,
+    ExamDomain domain,
+    List<String> among,
+    Map<String, String> reasons,
+    void Function(Solution partial) onPartial,
+    Solution current,
+    String firstOutput,
+  ) async {
+    final english = domain == ExamDomain.ingilizce;
+    final b = StringBuffer();
+    if (domain == ExamDomain.kitap && ev.context.trim().isNotEmpty) {
+      b
+        ..writeln('BİLGİLER:')
+        ..writeln(ev.context.trim())
+        ..writeln();
+    }
+    b.writeln(english ? 'QUESTION:' : 'SORU:');
+    if (q.kind == QuestionKind.oncullu) {
+      b.writeln(q.context);
+      for (var i = 0; i < q.statements.length; i++) {
+        b.writeln('(${_stLabel(q, i)}) ${q.statements[i]}');
+      }
+      if (q.question.isNotEmpty && !q.context.contains(q.question)) b.writeln(q.question);
+    } else {
+      b.writeln(_keepLines(q.raw, q));
+    }
+    final opts = [for (final o in q.options) if (among.contains(o.letter)) o];
+    for (final o in opts) {
+      b.writeln('${o.letter}) ${o.text}');
+    }
+    b.writeln();
+    final notes = [
+      for (final o in opts)
+        if ((reasons[o.letter] ?? '').trim().isNotEmpty) '${o.letter}) ${reasons[o.letter]!.trim()}',
+    ];
+    _writeMethod(b, q, domain);
+    if (english) {
+      b.writeln('A first evaluation could not decide between these options. Exactly one of them is correct.');
+      if (notes.isNotEmpty) {
+        b.writeln('Earlier notes (they may contain mistakes):');
+        notes.forEach(b.writeln);
+      }
+      if (q.negative) b.writeln('The question is negative (NOT / EXCEPT / LEAST): the answer is the option that is false or does not fit.');
+      b.writeln('Compare the options again carefully: the signal words and the logical relation (contrast, cause, result, '
+          'condition), grammar, tense and the meaning of the whole sentence or passage. Write one line starting with '
+          'COMPARISON: and then the last line CEVAP: letter.');
+    } else {
+      b.writeln('İlk değerlendirmede bu seçenekler arasında karar verilemedi. Bunlardan yalnızca biri doğru cevaptır.');
+      if (notes.isNotEmpty) {
+        b.writeln('İlk notlar (hatalı olabilir):');
+        notes.forEach(b.writeln);
+      }
+      if (q.negative) {
+        b.writeln('Dikkat: soru olumsuz ("${_negativeWord(q.question)}"): cevap, ${domain == ExamDomain.kitap ? 'bilgilere uymayan, yanlış olan' : 'soruda istenene uymayan'} seçenektir.');
+      }
+      b.writeln('Seçenekleri ${domain == ExamDomain.kitap ? 'bilgilere göre ' : ''}yeniden dikkatle karşılaştır. '
+          'KARŞILAŞTIRMA: ile başlayan tek satır yaz, son satıra CEVAP: harf yaz.');
+    }
+    final head = english ? 'COMPARISON: ' : 'KARŞILAŞTIRMA: ';
+    final grammar = 'root ::= ${_gbnf(head)} r "\\n" "CEVAP: " (${opts.map((o) => '"${o.letter}"').join(' | ')})\n'
+        r'r ::= [^\n]{10,400}';
+    onPartial(current.copyWith(thinking: true));
+    var out = '';
+    try {
+      await for (final token in engine.chat(
+        [ChatTurn(TurnRole.system, _systemPromptFor(domain)), ChatTurn(TurnRole.user, b.toString().trim())],
+        maxTokens: 220,
+        temperature: 0.2,
+        thinkBudget: domain == ExamDomain.matematik || domain == ExamDomain.mantik ? 1400 : 700,
+        grammar: grammar,
+      )) {
+        if (run != _run) return null;
+        out += token;
+      }
+    } catch (_) {
+      return null;
+    }
+    debugOutput?.call('$firstOutput\n--- ikinci tur (${among.join(', ')}) ---\n$out');
+    final letter = finalLetter(out);
+    if (letter == null || !among.contains(letter)) return null;
+    final reason = RegExp('${RegExp.escape(head.trim())}\\s*([^\\n]+)').firstMatch(out)?.group(1)?.trim() ?? '';
+    return (letter: letter, reason: reason);
   }
 
   /// Sayısal soru: modelin denklemi her seçenek değeriyle denetlenir; tek
