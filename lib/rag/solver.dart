@@ -706,7 +706,8 @@ Kurallar:
           if (q.negative) b.writeln('Dikkat: soru olumsuz soruluyor; yine de her öncülü aynı ölçüyle DOĞRU/YANLIŞ diye değerlendir.');
         }
         b.writeln('Her öncül için bir satır yaz: önce $basis kısa gerekçe, sonra | işareti ve kararın '
-            '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı. Son satıra CEVAP: harf yaz:');
+            '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı.'
+              ' CEVAP yazmadan önce sorudaki olumsuzluğu (değildir, yanlıştır, çıkarılamaz), kesinlik (kesinlikle, yalnızca, her zaman), miktar (çoğu, hepsi, bazı) ve zaman koşullarını yeniden kontrol et; yanlış olduğunu gösteremediğin seçeneği eleme, verilmeyen bilgi uydurma. Son satıra CEVAP: harf yaz:');
         for (var i = 0; i < q.statements.length; i++) {
           b.writeln('${_stLabel(q, i)}) ${lineHead(q.statements[i])}: kısa gerekçe | DOĞRU ya da YANLIŞ');
         }
@@ -746,7 +747,8 @@ Kurallar:
                 'ya da soruya doğru cevap oluyorsa DOĞRU, olmuyorsa YANLIŞ yaz. Cevap, DOĞRU olan seçenektir.');
           }
           b.writeln('Her seçenek için bir satır yaz: önce $basis kısa gerekçe, sonra | işareti ve kararın '
-              '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı. Son satıra CEVAP: harf yaz:');
+              '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı.'
+              ' CEVAP yazmadan önce sorudaki olumsuzluğu (değildir, yanlıştır, çıkarılamaz), kesinlik (kesinlikle, yalnızca, her zaman), miktar (çoğu, hepsi, bazı) ve zaman koşullarını yeniden kontrol et; yanlış olduğunu gösteremediğin seçeneği eleme, verilmeyen bilgi uydurma. Son satıra CEVAP: harf yaz:');
           if (domain == ExamDomain.mantik) b.writeln('SONUÇ: (bulduğun cevap, ör. bir kişinin adı)');
         }
         for (final o in q.options) {
@@ -930,14 +932,17 @@ Kurallar:
         : [for (final o in q.options) (o.letter, o.text)];
     if (q.kind == QuestionKind.oncullu) {
       b.writeln('For each numbered sentence write one line: a short reason, then | and the verdict: DOĞRU if it is the '
-          'sentence the question asks for, otherwise YANLIŞ. Only one sentence can be DOĞRU. Finally write CEVAP: letter.');
+          'sentence the question asks for, otherwise YANLIŞ. Only one sentence can be DOĞRU. Finally write CEVAP: letter. '
+          'Before CEVAP, check the question again for negation (NOT, EXCEPT, LEAST), certainty (always, only, never), quantity (most, few, all) and time words. Do not reject an option you cannot prove wrong, and do not use information that is not in the question.');
     } else if (q.negative) {
       b.writeln('The question is negative (NOT / EXCEPT). Judge each option ignoring the negation: write DOĞRU if the option '
           'is true or fits, YANLIŞ if it is false or does not fit. The answer is the option marked YANLIŞ. '
-          'Write one line per option: a short reason, then | and the verdict. Finally write CEVAP: letter.');
+          'Write one line per option: a short reason, then | and the verdict. Finally write CEVAP: letter. '
+          'Before CEVAP, check the question again for negation (NOT, EXCEPT, LEAST), certainty (always, only, never), quantity (most, few, all) and time words. Do not reject an option you cannot prove wrong, and do not use information that is not in the question.');
     } else {
       b.writeln('For each option write one line: a short reason, then | and the verdict: DOĞRU if it is the correct answer, '
-          'otherwise YANLIŞ. Exactly one option is DOĞRU. Finally write CEVAP: letter.');
+          'otherwise YANLIŞ. Exactly one option is DOĞRU. Finally write CEVAP: letter. '
+          'Before CEVAP, check the question again for negation (NOT, EXCEPT, LEAST), certainty (always, only, never), quantity (most, few, all) and time words. Do not reject an option you cannot prove wrong, and do not use information that is not in the question.');
     }
     for (final (label, text) in labels) {
       b.writeln('$label) ${lineHead(text)}: short reason | DOĞRU or YANLIŞ');
