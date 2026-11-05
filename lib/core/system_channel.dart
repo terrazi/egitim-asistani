@@ -72,6 +72,13 @@ class SystemChannel {
 
   static Future<void> stopPlayback() => _ch.invokeMethod<void>('stopPlayback');
 
+  /// Uzun işlerde (alıştırma) ekranın kapanmasını engeller.
+  static Future<void> keepScreenOn(bool on) async {
+    try {
+      await _ch.invokeMethod<void>('keepScreenOn', {'on': on});
+    } catch (_) {}
+  }
+
   /// PDF, Word (.docx) veya metin (.txt) dosyası seçtirir; dosya uygulamanın
   /// geçici klasörüne kopyalanır. Vazgeçilirse null.
   static Future<({String path, String name, String ext})?> pickDocument() async {

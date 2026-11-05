@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_services.dart';
 import '../rag/exam_methods.dart';
 import '../rag/mistakes.dart';
+import 'practice_screen.dart';
 import 'widgets.dart';
 
 /// Hata defteri: "Yanlış, düzelt" ile düzeltilen sorular, türüne göre.
@@ -56,7 +57,18 @@ class _MistakesScreenState extends State<MistakesScreen> {
     final kinds = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
     final shown = _filtered ? _items.where((m) => m.type == _filter).toList() : _items;
     return Scaffold(
-      appBar: AppBar(title: const Text('Hata defteri')),
+      appBar: AppBar(
+        title: const Text('Hata defteri'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => PracticeScreen(services: widget.services)))
+                .then((_) => _load()),
+            icon: const Icon(Icons.school_outlined),
+            label: const Text('Alıştırma'),
+          ),
+        ],
+      ),
       body: _items.isEmpty
           ? const EmptyState(
               icon: Icons.fact_check_outlined,

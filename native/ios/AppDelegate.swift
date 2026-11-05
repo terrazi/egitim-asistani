@@ -87,6 +87,12 @@ import UniformTypeIdentifiers
       case "cpuCores":
         result(ProcessInfo.processInfo.activeProcessorCount)
 
+      // Uzun alıştırmada ekran kapanıp uygulama askıya alınmasın.
+      case "keepScreenOn":
+        let on = args["on"] as? Bool ?? false
+        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on }
+        result(nil)
+
       case "pickDocument":
         pickFiles(pack: false, result: result)
 

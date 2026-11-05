@@ -27,6 +27,8 @@ void main() {
     // Ardışık çift sayılar: (x-4) + (x-2) + x = 78 → 28
     expect(Equation.parse('(x-4) + (x-2) + x = 78')!.solve(), closeTo(28, 1e-9));
     expect(Equation.parse('x*x = 2')!.solve()!.abs(), closeTo(1.41421356, 1e-6));
+    // İkinci dereceden denklemde pozitif kök önce gelir (uzunluk): 3² + x² = 5² → 4
+    expect(Equation.parse('3^2 + x^2 = 5^2')!.solve(), closeTo(4, 1e-9));
   });
 
   test('sayma, olasılık, EBOB-EKOK, kök, mutlak değer ve π', () {

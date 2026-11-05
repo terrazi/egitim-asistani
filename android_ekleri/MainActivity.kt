@@ -70,6 +70,14 @@ class MainActivity : FlutterActivity() {
                         result.success((st.availableBytes / (1024L * 1024L)).toInt())
                     }
                     "cpuCores" -> result.success(Runtime.getRuntime().availableProcessors())
+                    "keepScreenOn" -> {
+                        val on = call.argument<Boolean>("on") ?: false
+                        runOnUiThread {
+                            if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(null)
+                    }
                     "thermalLoad" -> result.success(thermalLoad())
                     "listOutputs" -> result.success(listOutputs())
                     "playPcm" -> {

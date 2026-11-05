@@ -133,6 +133,13 @@ oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
   problemi) en benzer düzeltmeyi modele "daha önce yapılan hata" olarak
   gösterir, böylece aynı hatayı tekrarlamaz. Ders kitabı sorularında düzeltme
   kitaptan önce kullanılır. Doğruysa **Doğru**'ya basmak çözümü hatırlatır.
+- **Alıştırma:** Bilgi Bankası → Hata defteri → **Alıştırma**. Cevap anahtarı
+  olan bir test dosyası seç (TXT, Word ya da PDF; sorular numaralı, şıklar
+  A)–E), her sorunun altında "Cevap: C" ya da sonda "CEVAP ANAHTARI" ve
+  "1-C 2-A …"). Asistan soruları kendi kendine çözer, anahtarla karşılaştırır,
+  yanlışlarının nedenini çıkarıp Hata defterine yazar ve hangi türde kaç doğru
+  yaptığını gösterir. Ne kadar çok test çözdürürsen o kadar çok ders birikir.
+  Uzun sürer: telefon şarjdayken çalıştır (ekran açık kalır).
 - **Hata defteri:** Bilgi Bankası → **Hata defteri**. Düzeltilen sorular
   türüne göre (YDS/YÖKDİL kelime, ALES sayısal yüzde…) listelenir; hangi türde
   zorlandığını görür, kayıtları gözden geçirir ya da silersin.

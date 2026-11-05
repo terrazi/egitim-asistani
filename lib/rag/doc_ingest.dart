@@ -243,6 +243,20 @@ class DocumentIngestor {
     }
   }
 
+  /// Belgenin tüm metni (alıştırma dosyası için; kitaplığa eklenmez).
+  Future<String> readAllText(String path, String ext) async {
+    final List<PageText> pages;
+    if (ext == 'pdf') {
+      pages = <PageText>[];
+      await for (final _ in _readPdf(path, pages)) {}
+    } else if (ext == 'docx') {
+      pages = await _readDocxInIsolate(path);
+    } else {
+      return trCleanInvisible(await File(path).readAsString());
+    }
+    return [for (final p in pages) trCleanInvisible(p.text)].join('\n');
+  }
+
   static Future<List<PageText>> _readDocxInIsolate(String path) => Isolate.run(() => readDocxPages(path));
 
   static Future<List<PageText>> _readTextInIsolate(String path) => Isolate.run(() => readTextPages(path));
