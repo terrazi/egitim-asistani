@@ -24,9 +24,13 @@ final RegExp _nonWord = RegExp(r'[^a-z0-9]+');
 /// "ş/s", "ı/i" karışıklıkları aramayı bozmaz.
 /// PDF'lerden gelen görünmez karakterler (yumuşak tire, sıfır genişlikli
 /// boşluk): "Ah­met Mid­hat" → "Ahmet Midhat". Yoksa kelimeler bölünür,
-/// arama ve öğrenme bozulur.
-final RegExp _invisible = RegExp('[\u00AD\u200B\u200C\u200D\u2060\uFEFF]');
-String trCleanInvisible(String s) => s.replaceAll(_invisible, '');
+/// arama ve öğrenme bozulur. PDFium (telefondaki PDF okuyucu) satır sonunda
+/// heceden bölünmüş kelimeyi birleştirir ama tirenin yerine U+0002 (bazı
+/// yollarda U+FFFE) bırakır: "baş\u0002langıcından" → "başlangıcından".
+/// Özel kullanım alanındaki simge yazı tipi karakterleri boşluğa çevrilir.
+final RegExp _invisible = RegExp(r'[\x00-\x08\x0E-\x1F\u00AD\u200B-\u200D\u2060\uFEFF\uFFFE\uFFFF]');
+final RegExp _privateUse = RegExp(r'[\uE000-\uF8FF]');
+String trCleanInvisible(String s) => s.replaceAll(_invisible, '').replaceAll(_privateUse, ' ');
 
 String trFold(String s) {
   final lower = trLower(trCleanInvisible(s));

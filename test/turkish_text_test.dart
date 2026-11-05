@@ -12,6 +12,17 @@ void main() {
       expect(trFold("Şişli'de ÇAĞ Iğdır"), 'sisli de cag igdir');
     });
 
+    test('PDF okuyucunun bıraktığı görünmez işaretler kelimeyi bölmez', () {
+      // PDFium satır sonu hecelemesini birleştirip yerine U+0002 / U+FFFE koyar.
+      expect(trCleanInvisible('genellikle baş\u0002langıcından XIII. yüzyıla ka\u0002dar'),
+          'genellikle başlangıcından XIII. yüzyıla kadar');
+      expect(trCleanInvisible('Ya\uFFFEvuz Sultan Selim'), 'Yavuz Sultan Selim');
+      expect(trCleanInvisible('Ah\u00ADmet Mid\u00ADhat'), 'Ahmet Midhat');
+      expect(trCleanInvisible('ok\uF04E işareti'), 'ok  işareti');
+      expect(trCleanInvisible('satır\r\nsonu\tsekme'), 'satır\r\nsonu\tsekme');
+      expect(trFold('gelişi\u0002mini'), 'gelisimini');
+    });
+
     test('kök önek araması için kısalır', () {
       expect(trStem('fotosentezin'), 'fotosente');
       expect(trStem('hucre'), 'hucre');
