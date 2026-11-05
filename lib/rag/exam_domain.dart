@@ -22,9 +22,9 @@ enum ExamDomain {
 }
 
 /// İngilizce işlev kelimeleri (Türkçede de kelime olanlar — on, an, her, can,
-/// at, it — sayılmaz).
+/// at, it — ve matematikteki "a" değişkeni sayılmaz).
 const Set<String> _englishWords = {
-  'the', 'a', 'of', 'to', 'in', 'and', 'is', 'are', 'was', 'were', 'be', 'been', 'that', 'which', 'for', 'with', 'by',
+  'the', 'of', 'to', 'in', 'and', 'is', 'are', 'was', 'were', 'be', 'been', 'that', 'which', 'for', 'with', 'by',
   'this', 'these', 'their', 'they', 'have', 'has', 'had', 'will', 'would', 'not', 'from', 'or', 'but', 'its', 'could',
   'should', 'may', 'might', 'than', 'there', 'what', 'who', 'whom', 'whose', 'following', 'passage', 'sentence',
   'because', 'although', 'however', 'since', 'unless', 'while', 'when', 'into', 'about', 'more', 'most', 'some',
@@ -34,10 +34,13 @@ const Set<String> _englishWords = {
 
 /// Metindeki kelimelerin ne kadarı İngilizce işlev kelimesi (0..1).
 double englishRatio(String text) {
-  final words = RegExp(r"[A-Za-z']+").allMatches(text).map((m) => m.group(0)!.toLowerCase()).toList();
-  final all = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-  if (all == 0) return 0;
-  return words.where(_englishWords.contains).length / all;
+  // Kelimeler bütün hâlinde alınır: "aşağıdakilerden" içindeki "a" sayılmaz.
+  final words = [
+    for (final w in text.split(RegExp(r'\s+')))
+      if (w.isNotEmpty) w.replaceAll(RegExp(r"^[^\p{L}']+|[^\p{L}']+$", unicode: true), '').toLowerCase(),
+  ].where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return 0;
+  return words.where(_englishWords.contains).length / words.length;
 }
 
 final RegExp _mathCue = RegExp(
