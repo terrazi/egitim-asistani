@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:image/image.dart' as im;
 import 'package:pdfrx/pdfrx.dart' show PdfDocument, PdfPage;
 
@@ -79,10 +80,7 @@ class DocumentIngestor {
         final slice = drafts.sublist(i, math.min(i + batch, drafts.length));
         final items = <({int page, String heading, String text, Float32List vector})>[];
         for (final d in slice) {
-          final v = await embedder.embedDocument(
-            title: d.heading.isEmpty ? title : d.heading,
-            text: d.text,
-          );
+          final v = await _embedSafe(d.heading.isEmpty ? title : d.heading, d.text);
           items.add((page: d.page, heading: d.heading, text: d.text, vector: v));
         }
         store.addChunks(docId, items);
@@ -126,7 +124,7 @@ class DocumentIngestor {
         final slice = chunks.sublist(i, math.min(i + batch, chunks.length));
         final items = <({int id, Float32List vector})>[];
         for (final c in slice) {
-          items.add((id: c.id, vector: await embedder.embedDocument(title: c.heading, text: c.text)));
+          items.add((id: c.id, vector: await _embedSafe(c.heading, c.text)));
         }
         store.updateEmbeddings(items);
         final done = math.min(i + batch, chunks.length);
@@ -169,6 +167,17 @@ class DocumentIngestor {
       store.addConcept(docId, term: term.trim(), definition: definition.trim());
     }
     if (store.getMeta('embedder') == null) store.setMeta('embedder', embedder.id);
+  }
+
+  /// Bir parça vektörlenemezse belge yine eklenir: o parça kelime aramasıyla
+  /// bulunur (boş vektör anlam aramasında eşleşmez).
+  Future<Float32List> _embedSafe(String title, String text) async {
+    try {
+      return await embedder.embedDocument(title: title, text: text);
+    } catch (e) {
+      debugPrint('Parça vektörlenemedi: $e');
+      return Float32List(embedder.dim);
+    }
   }
 
   static Future<List<ConceptDraft>> _conceptsInIsolate(List<PageText> pages) =>

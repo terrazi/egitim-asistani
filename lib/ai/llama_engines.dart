@@ -215,7 +215,9 @@ class LlamaEmbedder implements Embedder {
   final int threads;
 
   /// Belge metni bu uzunlukta kesilir (modelin bağlam penceresine sığsın).
-  static const int maxChars = 1600;
+  /// Türkçede (özellikle eski metinlerdeki ġ, ŋ, ė gibi harflerle) 1 karakter
+  /// ~0,8 token olabilir; 1024 tokenlık pencereye sığması için 1200 karakter.
+  static const int maxChars = 1200;
 
   llama.LlamaEngine? _engine;
   Future<llama.LlamaEngine>? _loading;
@@ -273,7 +275,20 @@ class LlamaEmbedder implements Embedder {
 
   Future<Float32List> _embed(String input) async {
     final engine = await _ensure();
-    final v = await engine.embed(input, normalize: true);
+    var text = input;
+    for (var attempt = 0;; attempt++) {
+      try {
+        return _normalize(await engine.embed(text, normalize: true));
+      } catch (e) {
+        // Metin yine de pencereye sığmadıysa kısaltıp yeniden dene.
+        final tooLong = '$e'.contains('tokens');
+        if (!tooLong || attempt >= 3 || text.length < 200) rethrow;
+        text = text.substring(0, (text.length * 0.6).floor());
+      }
+    }
+  }
+
+  Float32List _normalize(List<double> v) {
     final n = math.min(dims, v.length);
     final out = Float32List(n);
     var norm = 0.0;
