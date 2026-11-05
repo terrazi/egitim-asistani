@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:egitim_asistani/audio/stt_service.dart' show plausibleTrOrEn;
 import 'package:egitim_asistani/rag/embedder.dart';
 import 'package:egitim_asistani/rag/exam_domain.dart';
 import 'package:egitim_asistani/rag/index_store.dart';
@@ -110,6 +111,16 @@ void main() {
           expect(isEnglishSentence(first), isFalse, reason: first);
         }
       }
+    });
+
+    test('otomatik konuşma dilinde Türkçe/İngilizce dışı çıktı yeniden çözülür', () {
+      expect(plausibleTrOrEn('Fotosentez nedir?'), isTrue);
+      expect(plausibleTrOrEn('What does undermine mean?'), isTrue);
+      expect(plausibleTrOrEn('Dur.'), isTrue);
+      expect(plausibleTrOrEn(''), isTrue);
+      expect(plausibleTrOrEn('Фотосинтез что это'), isFalse);
+      expect(plausibleTrOrEn('Fotosintez nədir?'), isFalse); // Azerice
+      expect(plausibleTrOrEn('Wie funktioniert die Fotosynthese genau'), isFalse);
     });
 
     test('İngilizce olumsuz soru sezilir', () {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart' show AudioEncoder, AudioRecorder, InputDevice, RecordConfig;
@@ -8,6 +9,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../core/background_worker.dart';
 import '../core/model_pack.dart';
+import '../rag/exam_domain.dart' show isEnglishSentence;
 import 'speech_text.dart';
 
 enum SttOutcome { text, noSpeech, error }
@@ -237,46 +239,80 @@ class SttService {
 // Arka plan isolate'i
 // ---------------------------------------------------------------------------
 
+/// Otomatik dilde Whisper'ın çıktısı Türkçe ya da İngilizce mi? Değilse
+/// (ör. Azerice, Rusça sanıp başka yazıyla yazdıysa) Türkçe olarak yeniden
+/// çözülür.
+bool plausibleTrOrEn(String text) {
+  final t = text.trim();
+  if (t.isEmpty) return true;
+  if (RegExp(r"[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]", unicode: true).hasMatch(t)) return false;
+  if (RegExp('[çğıöşüÇĞİÖŞÜ]').hasMatch(t)) return !RegExp('[əƏäÄñÑßẞ]').hasMatch(t);
+  return t.split(RegExp(r'\s+')).length < 2 || isEnglishSentence(t);
+}
+
 @pragma('vm:entry-point')
 void _sttWorkerMain(SendPort main) {
   sherpa.OfflineRecognizer? recognizer;
+  Map? config;
+
+  sherpa.OfflineRecognizer create(Map a, String language) => sherpa.OfflineRecognizer(
+        sherpa.OfflineRecognizerConfig(
+          model: sherpa.OfflineModelConfig(
+            whisper: sherpa.OfflineWhisperModelConfig(
+              encoder: a['encoder'] as String,
+              decoder: a['decoder'] as String,
+              language: language,
+              task: 'transcribe',
+            ),
+            tokens: a['tokens'] as String,
+            modelType: 'whisper',
+            numThreads: a['threads'] as int,
+            debug: false,
+          ),
+        ),
+      );
+
+  String decode(sherpa.OfflineRecognizer r, Float32List samples, int rate) {
+    final stream = r.createStream();
+    try {
+      stream.acceptWaveform(samples: samples, sampleRate: rate);
+      r.decode(stream);
+      return r.getResult(stream).text;
+    } finally {
+      stream.free();
+    }
+  }
+
   serveWorker(main, (op, arg) {
     switch (op) {
       case 'init':
         final a = arg as Map;
         sherpa.initBindings(); // her isolate'te ayrıca gerekir
         recognizer?.free();
-        recognizer = sherpa.OfflineRecognizer(
-          sherpa.OfflineRecognizerConfig(
-            model: sherpa.OfflineModelConfig(
-              whisper: sherpa.OfflineWhisperModelConfig(
-                encoder: a['encoder'] as String,
-                decoder: a['decoder'] as String,
-                language: (a['language'] as String?) ?? 'tr',
-                task: 'transcribe',
-              ),
-              tokens: a['tokens'] as String,
-              modelType: 'whisper',
-              numThreads: a['threads'] as int,
-              debug: false,
-            ),
-          ),
-        );
+        recognizer = create(a, (a['language'] as String?) ?? 'tr');
+        config = a;
         return true;
 
       case 'recognize':
-        final r = recognizer;
-        if (r == null) throw StateError('Konuşma tanıma modeli hazır değil.');
+        final a = config;
+        if (a == null) throw StateError('Konuşma tanıma modeli hazır değil.');
         final wave = sherpa.readWave(arg as String);
         if (wave.samples.isEmpty) return '';
         final samples = padForWhisper(wave.samples, wave.sampleRate);
-        final stream = r.createStream();
+        final language = (a['language'] as String?) ?? 'tr';
+        final r = recognizer ??= create(a, language);
+        final text = decode(r, samples, wave.sampleRate);
+        if (language.isNotEmpty || plausibleTrOrEn(text)) return text;
+        // Otomatik dil Türkçe/İngilizce dışında bir dil sandı: bellek artmasın
+        // diye model bırakılır, Türkçe olarak yeniden çözülür; otomatik model
+        // bir sonraki konuşmada yeniden kurulur.
+        r.free();
+        recognizer = null;
+        final tr = create(a, 'tr');
         try {
-          stream.acceptWaveform(samples: samples, sampleRate: wave.sampleRate);
-          r.decode(stream);
-          return r.getResult(stream).text;
+          return decode(tr, samples, wave.sampleRate);
         } finally {
-          stream.free();
+          tr.free();
         }
 
       case 'free':
