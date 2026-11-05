@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   dene:
-    if: inputs.veri != 'ekran' && inputs.veri != 'pdf' && !startsWith(inputs.veri, 'meb-') && inputs.veri != 'vikipedi-indir' && inputs.veri != 'sinav-indir'
+    if: inputs.veri != 'ekran' && inputs.veri != 'pdf' && !startsWith(inputs.veri, 'meb-') && inputs.veri != 'vikipedi-indir' && inputs.veri != 'sinav-indir' && inputs.veri != 'sozluk-indir'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
@@ -131,7 +131,7 @@ jobs:
 
   # Kütüphane kaynaklarını toplama (veri: meb-kesif | meb-indir | vikipedi-indir)
   topla:
-    if: startsWith(inputs.veri, 'meb-') || inputs.veri == 'vikipedi-indir' || inputs.veri == 'sinav-indir'
+    if: startsWith(inputs.veri, 'meb-') || inputs.veri == 'vikipedi-indir' || inputs.veri == 'sinav-indir' || inputs.veri == 'sozluk-indir'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:

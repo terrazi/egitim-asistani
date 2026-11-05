@@ -326,6 +326,38 @@ def sinav_indir() -> None:
     upload(paths + paths_html + [d / "sinav-liste.json"])
 
 
+def sozluk_indir() -> None:
+    """Türkçe Vikisözlük'teki (kaikki.org çıkarımı) İngilizce maddeleri: kelime,
+    tür, Türkçe anlamlar. Lisans: CC BY-SA (Vikisözlük katkıcıları)."""
+    import gzip
+
+    url = "https://kaikki.org/trwiktionary/raw-wiktextract-data.jsonl.gz"
+    raw = OUT / "trwiktionary.jsonl.gz"
+    subprocess.run(["curl", "-sSL", "--retry", "5", "-A", UA, "-o", str(raw), url], check=True)
+    summary(f"## Vikisözlük\n\n- indirilen: {raw.stat().st_size / 1e6:.0f} MB")
+    out = OUT / "sozluk-tr-en.jsonl"
+    n = 0
+    langs: dict[str, int] = {}
+    with gzip.open(raw, "rt", encoding="utf-8") as src, open(out, "w", encoding="utf-8") as dst:
+        for line in src:
+            try:
+                e = json.loads(line)
+            except Exception:  # noqa: BLE001
+                continue
+            code = e.get("lang_code") or ""
+            langs[code] = langs.get(code, 0) + 1
+            if code != "en":
+                continue
+            glosses = [g for s_ in e.get("senses", []) for g in s_.get("glosses", [])]
+            if not glosses:
+                continue
+            dst.write(json.dumps({"word": e.get("word"), "pos": e.get("pos"), "tr": glosses[:6]}, ensure_ascii=False) + "\n")
+            n += 1
+    top = sorted(langs.items(), key=lambda x: -x[1])[:8]
+    summary(f"- İngilizce madde: {n}\n- diller: {top}")
+    upload([out])
+
+
 # ---------------------------------------------------------------- Vikipedi
 
 def vikipedi_indir() -> None:
@@ -343,4 +375,4 @@ def vikipedi_indir() -> None:
 
 
 if __name__ == "__main__":
-    {"meb-kesif": meb_kesif, "meb-sayfa": meb_sayfa, "meb-kur": meb_kur, "sinav-indir": sinav_indir, "meb-indir": meb_indir, "vikipedi-indir": vikipedi_indir}[sys.argv[1]]()
+    {"meb-kesif": meb_kesif, "meb-sayfa": meb_sayfa, "meb-kur": meb_kur, "sinav-indir": sinav_indir, "sozluk-indir": sozluk_indir, "meb-indir": meb_indir, "vikipedi-indir": vikipedi_indir}[sys.argv[1]]()
