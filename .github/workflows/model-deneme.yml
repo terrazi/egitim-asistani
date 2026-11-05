@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   dene:
-    if: inputs.veri != 'ekran' && inputs.veri != 'pdf' && !startsWith(inputs.veri, 'meb-') && inputs.veri != 'vikipedi-indir' && inputs.veri != 'sinav-indir' && inputs.veri != 'sozluk-indir'
+    if: inputs.veri != 'ekran' && inputs.veri != 'ses' && inputs.veri != 'pdf' && !startsWith(inputs.veri, 'meb-') && inputs.veri != 'vikipedi-indir' && inputs.veri != 'sinav-indir' && inputs.veri != 'sozluk-indir'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
@@ -172,6 +172,20 @@ jobs:
       - name: Raporu göster
         if: always()
         run: if [ -f pdf-raporu.md ]; then cat pdf-raporu.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+  # Seslendirme ve konuşma tanıma denetimi (veri: ses)
+  ses:
+    if: inputs.veri == 'ses'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet sherpa-onnx
+      - name: Türkçe ve İngilizce ses, Whisper dilleri
+        run: python3 tools/ses_dene.py | tee ses-raporu.md
+      - name: Raporu göster
+        if: always()
+        run: if [ -f ses-raporu.md ]; then cat ses-raporu.md >> "$GITHUB_STEP_SUMMARY"; fi
 
   # Arayüzün ekran görüntüleri (veri: ekran)
   ekran:
