@@ -117,13 +117,15 @@ void main() {
     var totalMs = 0;
     final rows = StringBuffer();
     final wrong = StringBuffer();
+    final dump = <Map<String, Object?>>[]; // karar kurallarını sonradan denemek için
     for (var i = 0; i < lines.length; i++) {
       final item = jsonDecode(lines[i]) as Map<String, dynamic>;
       final text = item['soru'] as String;
       final key = (item['cevap'] as String).trim().toUpperCase();
       final q = parseQuestion(text);
       // Yalnızca kitaptaki kanıtla (yapay zekasız) tahmin: karşılaştırma için.
-      final guess = q.kind == QuestionKind.dogruYanlis ? null : (await solver.solve(q, useAi: false)).solution?.answer;
+      final evidence = q.kind == QuestionKind.dogruYanlis ? null : (await solver.solve(q, useAi: false)).solution;
+      final guess = evidence?.answer;
       if (guess == key) evidenceCorrect++;
       final t = Stopwatch()..start();
       lastRaw = '';
@@ -140,6 +142,24 @@ void main() {
         given = s?.answer ?? '?';
       }
       ok = given == key;
+      dump.add({
+        'n': i + 1,
+        'tur': item['tur'],
+        'kind': q.kind.name,
+        'negative': q.negative,
+        'key': key,
+        'given': given,
+        'model': QuestionSolver.finalLetter(lastRaw),
+        'verdicts': [
+          for (final v in [...?s?.statements, ...?s?.options]) {'label': v.label, 'fits': v.fits},
+        ],
+        'evidence': {
+          'answer': guess,
+          'scores': {for (final v in evidence?.options ?? const <Verdict>[]) v.label: v.score},
+          'statements': [for (final v in evidence?.statements ?? const <Verdict>[]) v.fits],
+        },
+        'raw': lastRaw,
+      });
       if (given != '?') solved++;
       if (ok) correct++;
       final tur = item['tur'] as String?;
@@ -201,6 +221,8 @@ void main() {
 
     final out = env['RAPOR'] ?? '${tmp.path}/rapor.md';
     File(out).writeAsStringSync(report.toString());
+    File(out.replaceFirst(RegExp(r'\.md$'), '') + '-dokum.json')
+        .writeAsStringSync(const JsonEncoder.withIndent(' ').convert(dump));
     // ignore: avoid_print
     print('\n${report.toString()}');
 

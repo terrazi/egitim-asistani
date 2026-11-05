@@ -121,6 +121,14 @@ jobs:
         run: |
           if [ -f deneme-raporu.md ]; then cat deneme-raporu.md >> "$GITHUB_STEP_SUMMARY"; fi
 
+      - name: Soru dökümünü sakla (karar kurallarını yeniden denemek için)
+        if: always()
+        run: |
+          if [ -f deneme-raporu-dokum.json ]; then
+            cp deneme-raporu-dokum.json "dokum-${{ inputs.veri }}-${{ inputs.yapay_zeka }}-${{ github.run_id }}.json"
+            gh release upload veri-kaynaklari "dokum-${{ inputs.veri }}-${{ inputs.yapay_zeka }}-${{ github.run_id }}.json" --clobber
+          fi
+
       - name: Raporu yükle
         if: always()
         uses: actions/upload-artifact@v4
