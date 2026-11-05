@@ -69,6 +69,7 @@ class LlamaLlmEngine implements LlmEngine {
     double temperature = 0.3,
     int thinkBudget = 0,
     void Function(String thought)? onThinking,
+    String? grammar,
   }) async* {
     final engine = await _ensure();
     _cancelled = false;
@@ -109,6 +110,8 @@ class LlamaLlmEngine implements LlmEngine {
             topK: 20,
             topP: 0.95,
             penalty: penalty == 1.0 ? 1.0 : 1.05,
+            // Biçim kuralı düşünme sırasında beklemeye alınır, cevapta uygulanır.
+            grammar: grammar,
             thinkingBudget: llama.ThinkingBudget(
               maxTokens: thinkBudget,
               startTag: '<think>',
@@ -140,19 +143,40 @@ class LlamaLlmEngine implements LlmEngine {
       // Düşünme desteklenmedi veya bütçe cevabı yemedi: normal üretim.
     }
 
-    final stream = engine.create(
-      messages,
-      params: llama.GenerationParams(
-        maxTokens: maxTokens,
-        temp: temperature,
-        topK: 40,
-        topP: 0.9,
-        penalty: penalty,
-      ),
-      enableThinking: false, // "düşünme" çıktısı yok: daha hızlı, doğrudan cevap
-    );
+    Stream<llama.LlamaCompletionChunk> plain(String? g) => engine.create(
+          messages,
+          params: llama.GenerationParams(
+            maxTokens: maxTokens,
+            temp: temperature,
+            topK: 40,
+            topP: 0.9,
+            penalty: penalty,
+            grammar: g,
+          ),
+          enableThinking: false, // "düşünme" çıktısı yok: daha hızlı, doğrudan cevap
+        );
+
+    var produced = false;
+    if (grammar != null) {
+      try {
+        final filter = _ThinkFilter(onThinking);
+        await for (final chunk in plain(grammar)) {
+          final text = filter.add(chunk.text);
+          if (text.isNotEmpty) {
+            produced = true;
+            yield text;
+          }
+        }
+        final rest = filter.flush();
+        if (rest.isNotEmpty) yield rest;
+        return;
+      } catch (_) {
+        if (produced || _cancelled) rethrow;
+        // Biçim kuralı kabul edilmedi: kuralsız üret.
+      }
+    }
     final filter = _ThinkFilter(onThinking);
-    await for (final chunk in stream) {
+    await for (final chunk in plain(null)) {
       final text = filter.add(chunk.text);
       if (text.isNotEmpty) yield text;
     }

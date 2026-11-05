@@ -200,6 +200,9 @@ class QuestionSolver {
   LlmEngine? llm;
   int _run = 0;
 
+  /// Denemelerde modelin ham çıktısını görmek için (uygulamada kullanılmaz).
+  static void Function(String raw)? debugOutput;
+
   void cancel() {
     _run++;
     llm?.cancel();
@@ -583,7 +586,7 @@ Kurallar:
         b.writeln();
         b.writeln('Her ifadenin bilgilere göre doğru mu yanlış mı olduğunu değerlendir. Her ifade için bir satır yaz:');
         for (var i = 0; i < q.statements.length; i++) {
-          b.writeln('${i + 1}) DOĞRU ya da YANLIŞ - kısa gerekçe');
+          b.writeln('${i + 1}) ${lineHead(q.statements[i])}: DOĞRU ya da YANLIŞ - kısa gerekçe');
         }
       case QuestionKind.oncullu:
         b.writeln('SORU:');
@@ -600,7 +603,7 @@ Kurallar:
         if (q.negative) b.writeln('Dikkat: soru olumsuz soruluyor; yine de her öncülü aynı ölçüyle DOĞRU/YANLIŞ diye değerlendir.');
         b.writeln('Her öncül için bir satır yaz, sonra son satıra CEVAP: harf yaz:');
         for (var i = 0; i < q.statements.length; i++) {
-          b.writeln('${_stLabel(q, i)}) DOĞRU ya da YANLIŞ - kısa gerekçe');
+          b.writeln('${_stLabel(q, i)}) ${lineHead(q.statements[i])}: DOĞRU ya da YANLIŞ - kısa gerekçe');
         }
         b.writeln('CEVAP: harf');
       case QuestionKind.coktanSecmeli || QuestionKind.acik:
@@ -620,7 +623,7 @@ Kurallar:
         }
         b.writeln('Her seçenek için bir satır yaz, sonra son satıra CEVAP: harf yaz:');
         for (final o in q.options) {
-          b.writeln('${o.letter}) DOĞRU ya da YANLIŞ - kısa gerekçe');
+          b.writeln('${o.letter}) ${lineHead(o.text)}: DOĞRU ya da YANLIŞ - kısa gerekçe');
         }
         b.writeln('CEVAP: harf');
     }
@@ -653,14 +656,24 @@ Kurallar:
         ? [for (final o in q.options) o.letter]
         : [for (var i = 0; i < q.statements.length; i++) _stLabel(q, i)];
     final texts = isMc ? [for (final o in q.options) o.text] : q.statements;
-    final maxTokens = math.min(520, 40 + 55 * labels.length);
+    // Her satırın başı ("A) Solunum: ") biçim kuralıyla zorlanır: küçük modeller
+    // aksi hâlde doğru bulduğu şıkkı ilk satıra "A)" diye yazıp harfleri kaydırıyor.
+    final heads = [for (final t in texts) lineHead(t)];
+    final grammar = buildGrammar(
+      labels,
+      heads,
+      answerLetters: q.kind == QuestionKind.dogruYanlis ? null : [for (final o in q.options) o.letter],
+    );
+    final headTokens = heads.fold<int>(0, (n, h) => n + h.length ~/ 2 + 3);
+    final maxTokens = math.min(800, 40 + headTokens + 42 * labels.length);
 
     var current = _pending(q);
     var out = '';
     var thinkingShown = false;
 
     void refresh() {
-      final verdicts = parseVerdicts(out, labels, roman: q.kind == QuestionKind.oncullu);
+      final verdicts = parseVerdicts(out, labels,
+          roman: q.kind == QuestionKind.oncullu, heads: {for (var i = 0; i < labels.length; i++) labels[i]: heads[i]});
       final list = [
         for (var i = 0; i < labels.length; i++)
           Verdict(label: labels[i], text: texts[i], fits: verdicts[labels[i]]?.fits, reason: verdicts[labels[i]]?.reason ?? ''),
@@ -674,6 +687,7 @@ Kurallar:
       maxTokens: maxTokens,
       temperature: 0.2,
       thinkBudget: deep ? 640 : 0,
+      grammar: grammar,
       onThinking: (_) {
         if (!thinkingShown) {
           thinkingShown = true;
@@ -690,6 +704,7 @@ Kurallar:
       }
     }
     refresh();
+    debugOutput?.call(out);
 
     final verdicts = isMc ? current.options : current.statements;
     final modelAnswer = finalLetter(out);
@@ -739,7 +754,8 @@ Kurallar:
   }
 
   /// Yapay zeka cevabı ile kitaptaki güçlü tanım eşleşmesini karşılaştırır.
-  ({Solution solution, bool low, String? note}) _crossCheck(ParsedQuestion q, _Evidence ev, Solution s) {
+  ({Solution solution, bool low, String? note}) _crossCheck(ParsedQuestion q, _Evidence ev, Solution solved) {
+    var s = solved;
     final verdicts = q.kind == QuestionKind.coktanSecmeli ? s.options : s.statements;
     final unclear = verdicts.where((v) => v.fits == null).length;
     var low = s.answer == null && q.kind != QuestionKind.dogruYanlis;
@@ -747,7 +763,22 @@ Kurallar:
     if (q.kind == QuestionKind.coktanSecmeli && !q.negative && ev.byDefinition.isNotEmpty) {
       final top = ev.byDefinition.first;
       final matching = [for (final o in q.options) if (termMatches(top.concept.term, o.text)) o.letter];
-      if (top.score >= 0.6 && matching.length == 1 && s.answer != null && matching.first != s.answer) {
+      final shortOptions = q.options.every((o) => o.text.split(' ').length <= 4);
+      if (matching.length == 1 && matching.first != s.answer && shortOptions && top.score >= 0.7) {
+        // Soru kökü kitaptaki bir tanımla neredeyse aynı: kitap esas alınır.
+        final o = q.option(matching.first)!;
+        final ai = s.answerOption;
+        s = s.copyWith(
+          answer: o.letter,
+          explanation: 'Kitaptaki tanım: ${top.concept.definition}',
+          options: [
+            for (final v in s.options) v.label == o.letter ? v.copyWith(fits: true) : v,
+          ],
+        );
+        low = top.score < 0.85;
+        note = 'Soru kökü kitaptaki tanımla örtüşüyor (${top.concept.docTitle}, s. ${top.concept.page}); '
+            'cevap kitaba göre verildi${ai != null ? ' (yapay zeka ${ai.letter}) demişti)' : ''}.';
+      } else if (top.score >= 0.6 && matching.length == 1 && s.answer != null && matching.first != s.answer) {
         low = true;
         final o = q.option(matching.first)!;
         note = 'Dikkat: kitaptaki tanıma göre cevap ${o.letter}) ${o.text} de olabilir '
@@ -768,9 +799,40 @@ Kurallar:
 
   // ------------------------------------------------------------ çıktı ayrıştırma
 
+  /// Satır başında yeniden yazılan seçenek metni (uzunsa ilk 6 kelime).
+  static String lineHead(String text) {
+    final t = text.replaceAll(RegExp(r'\s+'), ' ').replaceAll(':', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final w = t.split(' ');
+    return w.length <= 6 ? t : '${w.take(6).join(' ')}…';
+  }
+
+  static String _gbnf(String s) => '"${s.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+
+  /// Çıktı biçimi kuralı (GBNF): her satır "A) seçenek: DOĞRU - gerekçe",
+  /// sonda "CEVAP: harf". Etiket ve seçenek metni zorunludur; böylece
+  /// değerlendirme hep doğru şıkka yazılır.
+  static String buildGrammar(List<String> labels, List<String> heads, {List<String>? answerLetters}) {
+    final b = StringBuffer('root ::=');
+    for (var i = 0; i < labels.length; i++) {
+      b.write(' l$i');
+    }
+    if (answerLetters != null) b.write(' ans');
+    b.writeln();
+    for (var i = 0; i < labels.length; i++) {
+      b.writeln('l$i ::= ${_gbnf('${labels[i]}) ${heads[i]}: ')} v " - " r "\\n"');
+    }
+    b.writeln('v ::= "DOĞRU" | "YANLIŞ"');
+    b.writeln(r'r ::= [^\n]{3,110}');
+    if (answerLetters != null) {
+      b.writeln('ans ::= "CEVAP: " (${answerLetters.map((l) => '"$l"').join(' | ')})');
+    }
+    return b.toString();
+  }
+
   /// Model çıktısındaki "A) DOĞRU - gerekçe" satırlarını ayrıştırır. Satırlar
   /// tek satıra yazılmış olsa da etiketlerden bölünür.
-  static Map<String, ({bool? fits, String reason})> parseVerdicts(String text, List<String> labels, {bool roman = false}) {
+  static Map<String, ({bool? fits, String reason})> parseVerdicts(String text, List<String> labels,
+      {bool roman = false, Map<String, String> heads = const {}}) {
     final body = text.split(RegExp(r'\bCEVAP\b|\bCevap\s*:', caseSensitive: true)).first;
     final pattern = roman
         ? RegExp(r'(?<![\p{L}\p{N}])(IV|V|I{1,3})\s?[).:\-–]\s*', unicode: true)
@@ -786,7 +848,10 @@ Kurallar:
     for (var i = 0; i < marks.length; i++) {
       final label = marks[i].group(1)!.toUpperCase();
       final end = i + 1 < marks.length ? marks[i + 1].start : body.length;
-      final v = verdictOf(body.substring(marks[i].end, end).trim());
+      var seg = body.substring(marks[i].end, end).trim();
+      final head = heads[label];
+      if (head != null && seg.startsWith('$head:')) seg = seg.substring(head.length + 1).trim();
+      final v = verdictOf(seg);
       // Model seçenekleri önce aynen yazıp sonra değerlendirebilir: kararı
       // olan son bölüm geçerlidir.
       if (v.fits != null || !out.containsKey(label)) out[label] = v;

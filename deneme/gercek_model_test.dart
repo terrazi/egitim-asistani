@@ -80,6 +80,8 @@ void main() {
 
     // 2) Sorular
     final solver = QuestionSolver(store: store, retriever: Retriever(store, embedder), llm: llm);
+    var lastRaw = '';
+    QuestionSolver.debugOutput = (raw) => lastRaw = raw;
     final lines = File('$dataDir/sorular.jsonl').readAsLinesSync().where((l) => l.trim().isNotEmpty).toList();
     var correct = 0, solved = 0;
     var totalMs = 0;
@@ -91,6 +93,7 @@ void main() {
       final key = (item['cevap'] as String).trim().toUpperCase();
       final q = parseQuestion(text);
       final t = Stopwatch()..start();
+      lastRaw = '';
       final a = await solver.solve(q, deepThinking: deep);
       t.stop();
       totalMs += t.elapsedMilliseconds;
@@ -120,7 +123,13 @@ void main() {
           wrong.writeln('- ${v.label}) ${v.fits == null ? '?' : (v.fits! ? 'DOĞRU' : 'YANLIŞ')} — ${_short(v.reason, 160)}');
         }
         if (a.note != null) wrong.writeln('- Not: ${a.note}');
-        wrong.writeln();
+        wrong
+          ..writeln()
+          ..writeln('Modelin ham çıktısı:')
+          ..writeln('```')
+          ..writeln(lastRaw.trim())
+          ..writeln('```')
+          ..writeln();
       }
       // ignore: avoid_print
       print('Soru ${i + 1}/${lines.length}: beklenen $key, verilen $given ${ok ? '✓' : '✗'} '

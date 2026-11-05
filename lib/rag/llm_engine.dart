@@ -22,12 +22,16 @@ abstract class LlmEngine {
   /// "düşünür" (derin düşünme; daha doğru ama daha yavaş). Düşünme metni
   /// cevaba karışmaz, [onThinking] ile ayrıca bildirilir. Model düşünmeyi
   /// desteklemiyorsa normal üretime dönülür.
+  ///
+  /// [grammar] (GBNF) verilirse çıktı bu biçime zorlanır (ör. soru çözücüde
+  /// her satır "A) seçenek: DOĞRU - gerekçe"). Desteklenmezse yok sayılır.
   Stream<String> chat(
     List<ChatTurn> turns, {
     int maxTokens = 256,
     double temperature = 0.3,
     int thinkBudget = 0,
     void Function(String thought)? onThinking,
+    String? grammar,
   });
 
   /// Süren üretimi durdurur.

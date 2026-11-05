@@ -30,6 +30,7 @@ class FakeLlm implements LlmEngine {
     double temperature = 0.3,
     int thinkBudget = 0,
     void Function(String thought)? onThinking,
+    String? grammar,
   }) async* {
     lastTurns = turns;
     for (final w in reply.split(' ')) {
@@ -197,6 +198,17 @@ void main() {
       expect(a.solution!.statements.single.fits, isTrue);
     });
 
+    test('soru kökü kitaptaki tanımla örtüşürse kitap esas alınır', () async {
+      final llm = FakeLlm('A) Solunum: DOĞRU - x\nB) Fotosentez: YANLIŞ - y\nC) Boşaltım: YANLIŞ - z\n'
+          'D) Sindirim: YANLIŞ - w\nCEVAP: A');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final a = await solver.solve(parseQuestion(
+          'Yeşil bitkilerin güneş ışığını kullanarak karbondioksit ve sudan besin ürettiği süreç hangisidir?\n'
+          'A) Solunum\nB) Fotosentez\nC) Boşaltım\nD) Sindirim'));
+      expect(a.solution!.answer, 'B');
+      expect(a.note, contains('kitaptaki tanımla'));
+    });
+
     test('düzeltmeden öğrenir: aynı soru öğretilen cevapla gelir', () async {
       final q = parseQuestion('Hangisi bir organeldir?\nA) Doku\nB) Kloroplast\nC) Organ');
       store.addChunks(store.notesDocumentId(), [
@@ -244,6 +256,17 @@ void main() {
       expect(QuestionSolver.verdictOf('DOĞRU ya da YANLIŞ - kısa gerekçe').fits, isNull);
       expect(QuestionSolver.verdictOf('Uygun değil, çünkü …').fits, isFalse);
       expect(QuestionSolver.verdictOf('YANLIŞ: oksijen üretilir').reason, 'oksijen üretilir');
+    });
+
+    test('biçim kuralı (GBNF) satır başlarını ve cevabı zorlar', () {
+      final g = QuestionSolver.buildGrammar(['A', 'B'], ['Solunum', 'Fotosentez'], answerLetters: ['A', 'B']);
+      expect(g, contains('l0 ::= "A) Solunum: " v " - " r "\\n"'));
+      expect(g, contains('ans ::= "CEVAP: " ("A" | "B")'));
+      expect(QuestionSolver.lineHead('Bir: iki üç dört beş altı yedi sekiz'), 'Bir iki üç dört beş altı…');
+      final v = QuestionSolver.parseVerdicts('A) Solunum: YANLIŞ - besin parçalar\nB) Fotosentez: DOĞRU - tanım\nCEVAP: B',
+          ['A', 'B'], heads: {'A': 'Solunum', 'B': 'Fotosentez'});
+      expect(v['A']!.fits, isFalse);
+      expect(v['B']!.reason, 'tanım');
     });
 
     test('son cevap harfi', () {

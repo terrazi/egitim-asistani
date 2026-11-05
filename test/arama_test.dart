@@ -27,6 +27,7 @@ class FakeLlm implements LlmEngine {
     double temperature = 0.3,
     int thinkBudget = 0,
     void Function(String thought)? onThinking,
+    String? grammar,
   }) async* {
     lastTurns = turns;
     for (final w in reply.split(' ')) {
