@@ -111,7 +111,7 @@ class TtsService {
   Future<void> hold() async {
     if (_holding) return;
     final playing = _playing, prefetched = _prefetched;
-    final rest = <String>[if (playing != null) playing, if (prefetched != null) prefetched, ..._queue];
+    final rest = <String>[?playing, ?prefetched, ..._queue];
     _holding = true;
     _held
       ..clear()

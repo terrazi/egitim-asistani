@@ -2,7 +2,6 @@
 //   flutter test --update-goldens deneme/ekran_goruntuleri_test.dart
 // Çıktı: deneme/goldens/*.png
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:egitim_asistani/app_services.dart';
 import 'package:egitim_asistani/rag/embedder.dart';
@@ -79,6 +78,7 @@ void main() {
         _ => null,
       };
     });
+    // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({'conversationMode': true});
     s = await AppServices.createAt(Directory.systemTemp.createTempSync('ekran').path);
 
