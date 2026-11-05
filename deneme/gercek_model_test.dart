@@ -221,7 +221,7 @@ void main() {
 
     final out = env['RAPOR'] ?? '${tmp.path}/rapor.md';
     File(out).writeAsStringSync(report.toString());
-    File(out.replaceFirst(RegExp(r'\.md$'), '') + '-dokum.json')
+    File('${out.replaceFirst(RegExp(r'\.md$'), '')}-dokum.json')
         .writeAsStringSync(const JsonEncoder.withIndent(' ').convert(dump));
     // ignore: avoid_print
     print('\n${report.toString()}');
