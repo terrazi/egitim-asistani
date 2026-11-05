@@ -219,7 +219,12 @@ class DocumentIngestor {
         var text = await _pageText(page);
         if (text.trim().length < scannedPageThreshold) {
           yield IngestProgress('Sayfa ${i + 1}: taranmış, yazı okunuyor (OCR)', 0.5 * i / total);
-          text = await _ocrPage(page);
+          try {
+            text = await _ocrPage(page);
+          } catch (e) {
+            // Tek bir sayfa okunamadı diye kitabın tamamı düşmesin (boş/resim sayfa).
+            debugPrint('Sayfa ${i + 1} OCR ile okunamadı: $e');
+          }
         }
         pages.add(PageText(i + 1, text));
         yield IngestProgress('Sayfalar okunuyor (${i + 1}/$total)', 0.5 * (i + 1) / total);

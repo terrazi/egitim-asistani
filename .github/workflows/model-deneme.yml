@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   dene:
-    if: inputs.veri != 'ekran'
+    if: inputs.veri != 'ekran' && inputs.veri != 'pdf'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -86,6 +86,28 @@ jobs:
           name: deneme-raporu
           path: deneme-raporu.md
           if-no-files-found: ignore
+
+  # PDF kitapların telefondaki PDF okuyucusuyla okunması (veri: pdf)
+  pdf:
+    if: inputs.veri == 'pdf'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.x
+          cache: true
+      - run: flutter pub get
+      - name: PDF okuma denetimi
+        env:
+          DENEME_DIR: deneme/kullanici
+          RAPOR: ${{ github.workspace }}/pdf-raporu.md
+        run: flutter test deneme/pdf_okuma_test.dart --reporter expanded
+      - name: Raporu göster
+        if: always()
+        run: if [ -f pdf-raporu.md ]; then cat pdf-raporu.md >> "$GITHUB_STEP_SUMMARY"; fi
 
   # Arayüzün ekran görüntüleri (veri: ekran)
   ekran:

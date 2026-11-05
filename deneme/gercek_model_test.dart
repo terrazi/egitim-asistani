@@ -6,7 +6,8 @@
 //   MODEL_DIR=.modeller DENEME_DIR=deneme/ornek flutter test deneme/gercek_model_test.dart
 //
 // DENEME_DIR içinde:
-//   kitaplar/*.txt   (PDF'ten pdftotext ile çıkarılmış; sayfa sonu \f)
+//   kitaplar/*.pdf   varsa telefondaki gibi PDF okuyucuyla (pdfrx / PDFium) okunur;
+//   kitaplar/*.txt   PDF yoksa (pdftotext çıktısı; sayfa sonu \f)
 //   sorular.jsonl    her satır {"soru": "...", "cevap": "C"}  (D/Y sorularında "D" veya "Y")
 import 'dart:convert';
 import 'dart:io';
@@ -19,6 +20,7 @@ import 'package:egitim_asistani/rag/question_parser.dart';
 import 'package:egitim_asistani/rag/retriever.dart';
 import 'package:egitim_asistani/rag/solver.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfrx/pdfrx.dart' show pdfrxInitialize;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -49,16 +51,20 @@ void main() {
     final report = StringBuffer();
     final sw = Stopwatch()..start();
 
-    // 1) Kitaplar
-    final books = Directory('$dataDir/kitaplar')
+    // 1) Kitaplar (PDF varsa telefondaki PDF okuyucusuyla)
+    List<File> listBooks(String ext) => Directory('$dataDir/kitaplar')
         .listSync()
         .whereType<File>()
-        .where((f) => f.path.endsWith('.txt'))
+        .where((f) => f.path.endsWith('.$ext'))
         .toList()
       ..sort((a, b) => a.path.compareTo(b.path));
+    final pdfs = env['KITAP_BICIMI'] == 'txt' ? <File>[] : listBooks('pdf');
+    final ext = pdfs.isNotEmpty ? 'pdf' : 'txt';
+    final books = pdfs.isNotEmpty ? pdfs : listBooks('txt');
+    if (ext == 'pdf') await pdfrxInitialize(tmpPath: Directory.systemTemp.createTempSync('pdfrx').path);
     for (final f in books) {
-      final title = f.uri.pathSegments.last.replaceAll('.txt', '');
-      await for (final p in ingestor.ingest(f.path, title, ext: 'txt')) {
+      final title = f.uri.pathSegments.last.replaceAll('.$ext', '');
+      await for (final p in ingestor.ingest(f.path, title, ext: ext)) {
         if (p.error != null) fail('${f.path}: ${p.error}');
       }
     }
@@ -69,7 +75,7 @@ void main() {
       ..writeln('# Gerçek model denemesi')
       ..writeln()
       ..writeln('- Dil modeli: **$modelName**, bağlam $context, $threads iş parçacığı, derin düşünme: ${deep ? 'açık' : 'kapalı'}')
-      ..writeln('- Kitaplar: ${books.length} (${store.chunkCount} parça), öğrenilen kavram/tanım: **$concepts**, '
+      ..writeln('- Kitaplar: ${books.length} ${ext.toUpperCase()} (${store.chunkCount} parça), öğrenilen kavram/tanım: **$concepts**, '
           'süre ${ingestSec.toStringAsFixed(0)} sn')
       ..writeln();
     report.writeln('## Öğrenilen kavramlardan örnekler');
