@@ -158,6 +158,20 @@ class IndexStore {
           ))
       .toList();
 
+  /// Tek bir parçayı siler (ör. hata defterinden bir kayıt).
+  void deleteChunk(int id) {
+    _db.execute('BEGIN');
+    try {
+      _db.execute('DELETE FROM chunks_fts WHERE rowid = ?', [id]);
+      _db.execute('DELETE FROM chunks WHERE id = ?', [id]);
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    _vectorCache = null;
+  }
+
   void deleteDocument(int docId) {
     _db.execute('BEGIN');
     try {

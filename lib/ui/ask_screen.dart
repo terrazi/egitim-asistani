@@ -8,8 +8,11 @@ import '../audio/barge_in.dart';
 import '../audio/interrupt.dart';
 import '../rag/answerer.dart';
 import '../rag/conversation.dart';
+import '../rag/exam_domain.dart';
+import '../rag/exam_methods.dart';
 import '../rag/index_store.dart';
 import '../rag/llm_engine.dart';
+import '../rag/mistakes.dart';
 import '../rag/question_parser.dart';
 import '../rag/solver.dart';
 import 'camera_screen.dart';
@@ -371,10 +374,22 @@ class _AskScreenState extends State<AskScreen> {
     if (result == null) return;
     try {
       if (result.letter != null) {
-        final c = QuestionSolver.conceptFor(p, result.letter!);
+        final letter = result.letter!;
+        final given = e.answer?.solution?.answer;
+        final wrong = given != null && given != letter ? given : null;
+        final type = p.options.isEmpty ? null : examType(p, detectDomain(p));
+        // Nedeni yazılmadıysa asistan doğru cevabın nedenini kendisi çıkarır (sayısalda
+        // doğru cevaba götüren denklem kodla doğrulanır); hata defterine bu yazılır.
+        var why = result.text.trim();
+        if (why.isEmpty && s.solver.llm != null && s.settings.aiAnswers) {
+          why = await _withProgress('Doğru cevabın nedenini çıkarıyorum…',
+                  s.solver.explainAnswer(p, letter, wrong: wrong)) ??
+              '';
+        }
+        final c = QuestionSolver.conceptFor(p, letter);
         await s.ingestor.teach(
-          text: QuestionSolver.noteFor(p, result.letter!, explanation: result.text),
-          heading: 'Düzeltme',
+          text: QuestionSolver.noteFor(p, letter, explanation: why),
+          heading: mistakeHeading(type, wrong),
           term: c?.term,
           definition: c?.definition,
         );
@@ -386,7 +401,8 @@ class _AskScreenState extends State<AskScreen> {
               mode: AnswerMode.cozum,
               solution: fixed,
               sources: e.answer?.sources ?? const [],
-              note: 'Düzelttiğin cevap. Bunu öğrendim; bu soru tekrar sorulursa böyle cevaplayacağım.',
+              note: 'Düzelttiğin cevap. Hata defterine yazdım: bu soru tekrar sorulursa böyle cevaplayacağım, '
+                  '${type == null ? 'benzer sorularda da bu bilgiyi önce kullanacağım' : 'aynı türden sorularda bu hatayı yapmamak için bu dersi kullanacağım'}.',
             );
           }
         });
@@ -399,6 +415,29 @@ class _AskScreenState extends State<AskScreen> {
       _snack('Öğrendim. Benzer sorularda bu bilgiyi önce kullanacağım.');
     } catch (err) {
       _snack('Kaydedilemedi: ${friendlyError(err)}');
+    }
+  }
+
+  /// Uzun süren işlem sırasında küçük bir bekleme penceresi.
+  Future<T?> _withProgress<T>(String message, Future<T?> work) async {
+    if (!mounted) return work;
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(children: [
+          const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 3)),
+          const SizedBox(width: 16),
+          Expanded(child: Text(message)),
+        ]),
+      ),
+    ));
+    try {
+      return await work;
+    } catch (_) {
+      return null;
+    } finally {
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
     }
   }
 

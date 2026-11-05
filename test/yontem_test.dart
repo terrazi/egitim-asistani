@@ -6,6 +6,7 @@ import 'package:egitim_asistani/rag/exam_domain.dart';
 import 'package:egitim_asistani/rag/exam_methods.dart';
 import 'package:egitim_asistani/rag/index_store.dart';
 import 'package:egitim_asistani/rag/llm_engine.dart';
+import 'package:egitim_asistani/rag/mistakes.dart';
 import 'package:egitim_asistani/rag/question_parser.dart';
 import 'package:egitim_asistani/rag/retriever.dart';
 import 'package:egitim_asistani/rag/solver.dart';
@@ -185,6 +186,75 @@ void main() {
       expect(QuestionSolver.reasonLeaning('Bilgilerde bu eser geçmez.'), isFalse);
       expect(QuestionSolver.reasonLeaning('Bilgi bu tarihi doğrular.'), isTrue);
       expect(QuestionSolver.reasonLeaning('A plausible option.'), isNull);
+    });
+  });
+
+  group('hata defteri', () {
+    late IndexStore store;
+    late Retriever retriever;
+    setUp(() {
+      store = IndexStore.open(':memory:');
+      retriever = Retriever(store, HashingEmbedder());
+    });
+    tearDown(() => store.dispose());
+
+    Future<void> teach(ParsedQuestion q, String letter, String why, String? wrong) async {
+      final id = store.notesDocumentId();
+      final text = QuestionSolver.noteFor(q, letter, explanation: why);
+      store.addChunks(id, [
+        (page: 1, heading: mistakeHeading(examType(q, detectDomain(q)), wrong), text: text,
+            vector: await HashingEmbedder().embedDocument(title: 'Düzeltme', text: text)),
+      ]);
+    }
+
+    final old = parseQuestion('The museum was closed for renovation; ----, the exhibition was moved to the city library.\n'
+        'A) moreover\nB) for instance\nC) therefore\nD) likewise\nE) however');
+    final fresh = parseQuestion('The road was blocked by heavy snow; ----, the drivers had to take a longer route.\n'
+        'A) nevertheless\nB) for example\nC) consequently\nD) similarly\nE) in contrast');
+
+    test('düzeltme türüyle kaydedilir, listelenir ve silinir', () async {
+      await teach(old, 'C', 'The museum was closed, so the exhibition was moved: result, not contrast.', 'E');
+      final list = listMistakes(store);
+      expect(list, hasLength(1));
+      expect(list.single.type, ExamType.enConnector);
+      expect(list.single.wrong, 'E');
+      expect(list.single.correct, 'C');
+      expect(list.single.correctText, 'therefore');
+      expect(examTypeLabel(list.single.type), 'YDS/YÖKDİL · bağlaç');
+      store.deleteChunk(list.single.chunkId);
+      expect(listMistakes(store), isEmpty);
+    });
+
+    test('aynı türden yeni soruda en benzer düzeltme modele ders olarak verilir', () async {
+      await teach(old, 'C', 'The museum was closed, so the exhibition was moved: result, not contrast.', 'E');
+      final llm = _Seq(['A) nevertheless: contrast | YANLIŞ\nB) for example: no | YANLIŞ\nC) consequently: result | DOĞRU\n'
+          'D) similarly: no | YANLIŞ\nE) in contrast: no | YANLIŞ\nCEVAP: C']);
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final a = await solver.solve(fresh);
+      expect(a.solution!.answer, 'C');
+      expect(llm.prompts.first, contains('A PAST MISTAKE ON THE SAME KIND OF QUESTION'));
+      expect(llm.prompts.first, contains('Wrong answer given before: E'));
+      expect(llm.prompts.first, contains('result, not contrast'));
+      // Başka türden soruya (dil bilgisi) bu ders verilmez.
+      final llm2 = _Seq(['A) x: y | DOĞRU\nB) x: y | YANLIŞ\nC) x: y | YANLIŞ\nD) x: y | YANLIŞ\nE) x: y | YANLIŞ\nCEVAP: A']);
+      solver.llm = llm2;
+      await solver.solve(parseQuestion('By the time we arrived, the film ----.\nA) had started\nB) starts\nC) will start\n'
+          'D) has started\nE) is starting'));
+      expect(llm2.prompts.first, isNot(contains('PAST MISTAKE')));
+    });
+
+    test('doğru cevabın nedeni açıklanır; sayısalda denklem kodla doğrulanır', () async {
+      final solver = QuestionSolver(
+          store: store,
+          retriever: retriever,
+          llm: _Seq(['AÇIKLAMA: Yol kapalı olduğu için sürücüler uzun yoldan gitti; bu bir sonuçtur, zıtlık değil.']));
+      expect(await solver.explainAnswer(fresh, 'C', wrong: 'A'), contains('sonuçtur'));
+      const soru = 'Ardışık üç çift sayının toplamı 78\'dir. Bu sayıların en büyüğü kaçtır?\nA) 24\nB) 28\nC) 26\nD) 30\nE) 32';
+      solver.llm = _Seq(['BİLİNMEYEN: x = en küçük sayı\nDENKLEM: x + (x + 2) + (x + 4) = 78\nİSTENEN: x + 4']);
+      expect(await solver.explainAnswer(parseQuestion(soru), 'B'), contains('x + (x + 2) + (x + 4) = 78'));
+      // Doğru cevaba götürmeyen çözüm kaydedilmez.
+      solver.llm = _Seq(['BİLİNMEYEN: x = en küçük sayı\nDENKLEM: x + (x + 2) + (x + 4) = 78\nİSTENEN: x']);
+      expect(await solver.explainAnswer(parseQuestion(soru), 'B'), isNull);
     });
   });
 }

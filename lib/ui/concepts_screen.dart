@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_services.dart';
 import '../rag/index_store.dart';
 import 'main_shell.dart';
+import 'mistakes_screen.dart';
 import 'widgets.dart';
 
 /// "Bilgi Bankası": kitaplardan çıkarılan kavram ve tanımlar ile kullanıcının
@@ -165,7 +166,18 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Bilgi Bankası')),
+      appBar: AppBar(
+        title: const Text('Bilgi Bankası'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => MistakesScreen(services: s)))
+                .then((_) => _load()),
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('Hata defteri'),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _teach,
         icon: const Icon(Icons.add_comment_outlined),

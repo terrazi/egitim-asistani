@@ -124,10 +124,18 @@ oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
 - **Kelime anlamı:** *"precipitate ne demek?"* → sözlükteki Türkçe anlamlar,
   İngilizce tanım ve eş anlamlılar (Türkçe anlamı sesli okunur). İngilizce
   cümleler İngilizce sesle okunur.
-- **Cevap yanlışsa:** cevabın altındaki **Yanlış, düzelt** ile doğru şıkkı seç
-  (istersen nedenini yaz). Asistan bunu öğrenir: aynı soru tekrar sorulursa —
-  şıkların sırası değişse bile — öğrettiğin cevabı verir; benzer sorularda da bu
-  bilgiyi kitaptan önce kullanır. Doğruysa **Doğru**'ya basmak çözümü hatırlatır.
+- **Cevap yanlışsa:** cevabın altındaki **Yanlış, düzelt** ile doğru şıkkı seç.
+  Nedenini yazmana gerek yok: asistan doğru cevabın neden doğru, kendi
+  cevabının neden yanlış olduğunu kendisi çıkarır (sayısal soruda doğru cevaba
+  götüren denklemi kurup kodla doğrular) ve bunu **Hata defteri**ne yazar.
+  Aynı soru tekrar sorulursa — şıkların sırası değişse bile — öğrettiğin cevabı
+  verir; **aynı türden** yeni bir soruda (ör. YDS bağlaç sorusu, ALES yüzde
+  problemi) en benzer düzeltmeyi modele "daha önce yapılan hata" olarak
+  gösterir, böylece aynı hatayı tekrarlamaz. Ders kitabı sorularında düzeltme
+  kitaptan önce kullanılır. Doğruysa **Doğru**'ya basmak çözümü hatırlatır.
+- **Hata defteri:** Bilgi Bankası → **Hata defteri**. Düzeltilen sorular
+  türüne göre (YDS/YÖKDİL kelime, ALES sayısal yüzde…) listelenir; hangi türde
+  zorlandığını görür, kayıtları gözden geçirir ya da silersin.
 - **Bilgi Bankası:** kitaplarından çıkarılan tanım ve kavramlar. Arayabilir, sesli dinleyebilir, yanlış öğrenileni silebilir,
   **Bilgi öğret** ile kendin bilgi ekleyebilirsin.
 - **Sesli okuma:** Kitaplarım'da bir kitaba dokun; bir paragrafa dokununca

@@ -23,6 +23,7 @@ import 'exam_methods.dart';
 import 'index_store.dart';
 import 'llm_engine.dart';
 import 'math_expr.dart';
+import 'mistakes.dart';
 import 'question_parser.dart';
 import 'retriever.dart';
 
@@ -751,13 +752,108 @@ Kurallar:
     return b.toString().trim();
   }
 
-  /// Soru türünün çözüm yöntemi ve çözülmüş örneği (exam_methods.dart).
-  static void _writeMethod(StringBuffer b, ParsedQuestion q, ExamDomain domain) {
-    final m = examMethod(examType(q, domain)).trim();
-    if (m.isEmpty) return;
-    b
-      ..writeln(m)
-      ..writeln();
+  /// Soru türünün çözüm yöntemi ve çözülmüş örneği (exam_methods.dart) ve
+  /// aynı türden bir soruda daha önce düzeltilen hata (hata defteri).
+  void _writeMethod(StringBuffer b, ParsedQuestion q, ExamDomain domain) {
+    final type = examType(q, domain);
+    final m = examMethod(type).trim();
+    if (m.isNotEmpty) {
+      b
+        ..writeln(m)
+        ..writeln();
+    }
+    if (domain == ExamDomain.kitap) return; // kitap sorularında düzeltmeler zaten kanıt olarak aranıyor
+    try {
+      final past = similarMistake(store, q, type);
+      if (past != null) {
+        b
+          ..writeln(mistakeLesson(past, english: domain == ExamDomain.ingilizce))
+          ..writeln();
+      }
+    } catch (_) {}
+  }
+
+  /// Kullanıcı doğru cevabı seçince: model, doğru cevabın neden doğru
+  /// olduğunu (ve verilen cevabın neden yanlış olduğunu) kısaca açıklar.
+  /// Sayısal soruda doğru cevaba götüren denklem kurdurulur ve kodla
+  /// doğrulanır. Bu açıklama hata defterine yazılır ve benzer sorularda
+  /// modele ders olarak gösterilir.
+  Future<String?> explainAnswer(ParsedQuestion q, String letter, {String? wrong}) async {
+    final engine = llm;
+    final o = q.option(letter);
+    if (engine == null || o == null) return null;
+    final run = ++_run;
+    final domain = detectDomain(q);
+    final b = StringBuffer();
+    if (domain == ExamDomain.kitap) {
+      final ev = await _gather(q);
+      if (ev.context.trim().isNotEmpty) {
+        b
+          ..writeln('BİLGİLER:')
+          ..writeln(ev.context.trim())
+          ..writeln();
+      }
+    }
+    b.writeln('SORU:');
+    b.writeln(q.kind == QuestionKind.coktanSecmeli ? _keepLines(q.raw, q) : q.raw.split(RegExp(r'^\s*A\)', multiLine: true)).first.trim());
+    for (final x in q.options) {
+      b.writeln('${x.letter}) ${x.text}');
+    }
+    b.writeln();
+    final method = examMethod(examType(q, domain)).trim();
+    if (method.isNotEmpty) {
+      b
+        ..writeln(method)
+        ..writeln();
+    }
+    final isMath = domain == ExamDomain.matematik && parseNumber(o.text) != null;
+    String grammar;
+    if (isMath) {
+      b.writeln('Doğru cevap: ${o.letter}) ${o.text}. Bu cevaba götüren çözümü yaz: x neyi gösteriyor, denklem ne, '
+          'sorulan değer x cinsinden ne. Şu biçimde yaz:');
+      b.writeln('BİLİNMEYEN: x = (x neyi gösteriyor)');
+      b.writeln('DENKLEM: (x içeren denklem)');
+      b.writeln('İSTENEN: (sorunun istediği değer, x cinsinden)');
+      grammar = buildMathExplainGrammar();
+    } else {
+      b.writeln('Doğru cevap: ${o.letter}) ${o.text}.'
+          '${wrong != null && wrong != letter ? ' Daha önce yanlışlıkla $wrong) ${q.option(wrong)?.text ?? ''} cevabı verilmişti.' : ''}');
+      b.writeln('Doğru cevabın neden doğru olduğunu yönteme göre en fazla üç cümleyle Türkçe açıkla'
+          '${wrong != null && wrong != letter ? '; $wrong seçeneğinin neden yanlış olduğunu da bir cümleyle söyle' : ''}. '
+          'AÇIKLAMA: ile başlayan tek satır yaz.');
+      grammar = r'root ::= "AÇIKLAMA: " [^\n]{20,600}';
+    }
+    var out = '';
+    try {
+      await for (final token in engine.chat(
+        [ChatTurn(TurnRole.system, _systemPromptFor(domain)), ChatTurn(TurnRole.user, b.toString().trim())],
+        maxTokens: isMath ? 160 : 260,
+        temperature: 0.2,
+        thinkBudget: isMath ? 384 : 0,
+        grammar: grammar,
+      )) {
+        if (run != _run) return null;
+        out += token;
+      }
+    } catch (_) {
+      return null;
+    }
+    if (!isMath) {
+      final t = RegExp(r'AÇIKLAMA:\s*(.+)', dotAll: true).firstMatch(out)?.group(1)?.trim();
+      return t == null || t.isEmpty ? null : Answerer.cleanModelSentence(t);
+    }
+    String? line(String key) => RegExp('$key:\\s*([^\\n]+)').firstMatch(out)?.group(1)?.trim();
+    final eqText = line('DENKLEM');
+    final eq = eqText == null ? null : Equation.parse(eqText);
+    final wantText = line('İSTENEN') ?? 'x';
+    final want = Equation.expression(wantText);
+    final x = eq?.solve();
+    final v = x == null || want == null ? null : want(x);
+    final target = parseNumber(o.text)!;
+    // Yalnızca doğru cevaba gerçekten götüren çözüm kaydedilir.
+    if (v == null || (v - target).abs() > 1e-6 * (1 + target.abs())) return null;
+    final unknown = line('BİLİNMEYEN')?.replaceFirst(RegExp(r'^x\s*=\s*'), '') ?? 'x';
+    return 'x = $unknown. Denklem: ${eq!.text}. İstenen: $wantText = ${o.text}.';
   }
 
   /// Kelime sorusu (seçenekler tek kelime ya da kısa öbek): her seçeneğin
@@ -1222,17 +1318,24 @@ Kurallar:
 
   /// Sayısal soruların biçim kuralı: bilinmeyen, denklem (yalnızca sayı, x ve
   /// işlem işaretleri), sonuç ve cevap harfi.
+  static const List<String> _mathRules = [
+    r'unk ::= "BİLİNMEYEN: x = " [^\n]{2,80} "\n"',
+    r'eq ::= "DENKLEM: " side "=" side "\n"',
+    r'want ::= "İSTENEN: " side "\n"',
+    // Yalnızca sayılar, x, işlemler ve tanınan işlev adları (y gibi ikinci bilinmeyen yazılamaz).
+    r'side ::= tok+',
+    r'tok ::= [-0-9xX+*/()., ^%!|;√π] | "C(" | "P(" | "sqrt(" | "ebob(" | "ekok(" | "mod(" | "pi"',
+  ];
+
   static String buildMathGrammar(List<String> answerLetters) => [
         'root ::= unk eq want res ans',
-        r'unk ::= "BİLİNMEYEN: x = " [^\n]{2,80} "\n"',
-        r'eq ::= "DENKLEM: " side "=" side "\n"',
-        r'want ::= "İSTENEN: " side "\n"',
-        // Yalnızca sayılar, x, işlemler ve tanınan işlev adları (y gibi ikinci bilinmeyen yazılamaz).
-        r'side ::= tok+',
-        r'tok ::= [-0-9xX+*/()., ^%!|;√π] | "C(" | "P(" | "sqrt(" | "ebob(" | "ekok(" | "mod(" | "pi"',
+        ..._mathRules,
         r'res ::= "SONUÇ: " [^\n]{1,60} "\n"',
         'ans ::= "CEVAP: " (${answerLetters.map((l) => '"$l"').join(' | ')})',
       ].join('\n');
+
+  /// Doğru cevabı bilinen sayısal sorunun çözümünü yazdırma kuralı (CEVAP yok).
+  static String buildMathExplainGrammar() => ['root ::= unk eq want', ..._mathRules].join('\n');
 
   static String _statementsExplanation(ParsedQuestion q, List<Verdict> st) {
     final ok = [for (final v in st) if (v.fits == true) v.label];
