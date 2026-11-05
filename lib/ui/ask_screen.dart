@@ -819,7 +819,9 @@ class _AnswerCard extends StatelessWidget {
                   leading: CircleAvatar(child: Text('K${src.n}')),
                   title: Text(src.chunk.sourceLabel),
                   subtitle: Text(
-                    src.chunk.heading.isEmpty ? src.quote : '${src.chunk.heading}\n${src.quote}',
+                    src.chunk.heading.isEmpty || src.chunk.heading == src.chunk.docTitle
+                        ? src.quote
+                        : '${src.chunk.heading}\n${src.quote}',
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                   ),

@@ -174,6 +174,17 @@ def meb_indir() -> None:
     upload(parts)
 
 
+def meb_sayfa() -> None:
+    """Kitap listesi sayfalarının HTML'ini olduğu gibi saklar (ayrıştırıcı geliştirmek için)."""
+    paths = []
+    for t in (1, 2):
+        p = OUT / f"meb-type{t}.html"
+        p.write_bytes(fetch(f"http://aokul.gov.tr/Kitaplar/Kitaplar.aspx?type={t}"))
+        paths.append(p)
+        summary(f"- type={t}: {p.stat().st_size} bayt")
+    upload(paths)
+
+
 # ---------------------------------------------------------------- Vikipedi
 
 def vikipedi_indir() -> None:
@@ -191,4 +202,4 @@ def vikipedi_indir() -> None:
 
 
 if __name__ == "__main__":
-    {"meb-kesif": meb_kesif, "meb-indir": meb_indir, "vikipedi-indir": vikipedi_indir}[sys.argv[1]]()
+    {"meb-kesif": meb_kesif, "meb-sayfa": meb_sayfa, "meb-indir": meb_indir, "vikipedi-indir": vikipedi_indir}[sys.argv[1]]()
