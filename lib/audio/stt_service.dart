@@ -247,7 +247,7 @@ bool plausibleTrOrEn(String text) {
   if (t.isEmpty) return true;
   if (RegExp(r"[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]", unicode: true).hasMatch(t)) return false;
   if (RegExp('[çğıöşüÇĞİÖŞÜ]').hasMatch(t)) return !RegExp('[əƏäÄñÑßẞ]').hasMatch(t);
-  return t.split(RegExp(r'\s+')).length < 2 || isEnglishSentence(t);
+  return t.split(RegExp(r'\s+')).length < 3 || isEnglishSentence(t);
 }
 
 @pragma('vm:entry-point')
