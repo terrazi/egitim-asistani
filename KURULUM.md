@@ -1,16 +1,24 @@
 # Telefona kurulum
 
-Uygulama tamamen **telefonda ve internetsiz** çalışır. Her telefona iki şey
-kurulur: **uygulama** ve bir kez aktarılan **yapay zeka model paketi**
-(Türkçe konuşma tanıma, Türkçe ses, dil modeli ve anlam araması).
+Uygulama tamamen **telefonda ve internetsiz** çalışır. Her telefona üç şey
+kurulur: **uygulama**, bir kez aktarılan **yapay zeka model paketi** (Türkçe
+konuşma tanıma, Türkçe ses, dil modeli ve anlam araması) ve isteğe bağlı
+**kütüphane paketleri** (hazır öğrenilmiş kitaplar, MEB kitapları, Vikipedi).
 
 | Telefon | Uygulama | Model paketi |
 | --- | --- | --- |
 | Samsung Galaxy S25 FE | `egitim-asistani.apk` | `egitim-asistani-modeller-samsung.tar.001`, `.002`, … (parçaların **hepsi**, ~3 GB; güçlü Qwen3.5 4B) |
 | iPhone 12 mini | `egitim-asistani-iphone.ipa` | `egitim-asistani-modeller-iphone.tar` (parçalıysa hepsi, ~1,7 GB; dengeli Qwen3.5 2B) |
 
-> Paketi açarken telefonda paketin kendisi kadar **ek boş alan** gerekir
-> (Samsung ~3,5 GB, iPhone ~2 GB). Aktarımdan sonra paket dosyası silinebilir.
+Kütüphane paketleri (iki telefonda da aynı):
+
+| Paket | İçerik |
+| --- | --- |
+| `egitim-asistani-kutuphane-kitaplar.tar` | Hazır öğrenilmiş AÖF kitapların (Kitaplarım'a ve Bilgi Bankası'na eklenir) ve MEB Açık Öğretim Lisesi / Ortaokulu kitapları |
+| `egitim-asistani-kutuphane-vikipedi.tar.001`, `.002`, … | Türkçe Vikipedi (genel kültür) |
+
+> Bir paketi açarken telefonda paketin kendisi kadar **ek boş alan** gerekir.
+> Aktarımdan sonra paket dosyaları silinebilir; uygulama bunu sorar.
 
 ---
 
@@ -56,6 +64,23 @@ ister. Bunu ücretsiz **Sideloadly** yapar.
 > bir iPhone'u bağlayıp Sideloadly ile aynı `.ipa`'yı yeniden yükle
 > (Sideloadly bilgisayar açıkken Wi-Fi üzerinden kendiliğinden de
 > yenileyebilir). Yenilemek kitapları, öğrenilenleri ve modelleri **silmez**.
+
+---
+
+## Kütüphane paketleri (iki telefonda da)
+
+Model paketi kurulduktan sonra:
+
+- **Samsung:** paket dosyalarını İndirilenler'e al → uygulamada **Ayarlar →
+  Kütüphaneler → Kütüphane paketi kur** → bir paketin **bütün parçalarını**
+  birlikte seç. Diğer paket için aynısını tekrarla.
+- **iPhone:** paket dosyalarını model paketi gibi iTunes / Apple Aygıtları ile
+  **Eğitim Asistanı** klasörüne sürükle → **Ayarlar → Kütüphaneler →
+  Kopyaladığın kütüphane paketlerini kur** (hepsi sırayla kurulur).
+
+Kurulunca asistan önce senin kitaplarında arar; orada yoksa MEB kitaplarında,
+sonra Vikipedi'de arar ve cevabın altında kaynağı gösterir (ör. *Vikipedi ·
+Yunus Emre*). Bir kütüphaneyi Ayarlar'dan kapatabilir ya da kaldırabilirsin.
 
 ---
 

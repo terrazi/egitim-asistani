@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -232,6 +233,7 @@ def meb_kur() -> None:
     out.mkdir(parents=True, exist_ok=True)
     builder = kh.Builder(out / "kutuphane.sqlite")
     report = []
+    pdf_lock = threading.Lock()
 
     def work(i_item):
         i, item = i_item
@@ -240,7 +242,8 @@ def meb_kur() -> None:
         p = OUT / f"gecici_{i}.pdf"
         try:
             p.write_bytes(fetch(_quote(item["url"]), timeout=900))
-            pages = kh.pdf_pages(str(p))
+            with pdf_lock:  # PDFium iş parçacığı güvenli değil: indirme paralel, okuma sırayla
+                pages = kh.pdf_pages(str(p))
         finally:
             if p.exists():
                 p.unlink()
