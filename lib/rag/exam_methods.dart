@@ -47,6 +47,15 @@ const Set<String> _connectors = {
   'in case', 'even if', 'whether', 'meanwhile', 'accordingly', 'rather than', 'as if', 'as though', 'given that',
 };
 
+const Set<String> _functionWords = {
+  'which', 'whose', 'where', 'that', 'what', 'whom', 'who', 'when', 'whereby', 'whatever', 'whichever', 'whoever',
+  'why', 'how', 'whether', 'much', 'many', 'few', 'a few', 'little', 'a little', 'any', 'some', 'each', 'every',
+  'either', 'neither', 'both', 'all', 'none', 'no', 'the', 'a', 'an', 'in', 'on', 'at', 'by', 'with', 'for', 'of', 'to',
+  'from', 'into', 'onto', 'upon', 'about', 'against', 'through', 'over', 'under', 'within', 'without', 'among',
+  'between', 'during', 'towards', 'toward', 'beyond', 'throughout', 'it', 'there', 'one', 'ones', 'other', 'others',
+  'another', 'such', 'so', 'too', 'enough', 'as', 'than', 'than that', 'whom', 'more', 'most', 'less', 'least',
+};
+
 final RegExp _aux = RegExp(
   r"\b(would|will|had|has|have|been|being|was|were|is|are|am|do|does|did|could|should|might|must|can|may|shall)\b|\bto \w+|\w+ing\b|\w+ed\b",
   caseSensitive: false,
@@ -67,7 +76,7 @@ ExamType examType(ParsedQuestion q, ExamDomain domain) {
           .hasMatch(f)) {
         return ExamType.mathCounting;
       }
-      if (RegExp(r'ucgen|\baci|kenar|yaricap|\bcap|daire|cember|\bkare(nin|si)?\b|dikdortgen|\balan|\bcevre|hacim|\bkup|prizma|silindir|kosegen|hipotenus')
+      if (RegExp(r'ucgen|\baci(si|sinin|lari|larinin|nin|ya|yi)?\b|kenar|yaricap|\bcap|daire|cember|\bkare(nin|si)?\b|dikdortgen|\balan|\bcevre|hacim|\bkup|prizma|silindir|kosegen|hipotenus')
           .hasMatch(f)) {
         return ExamType.mathGeometry;
       }
@@ -123,7 +132,7 @@ ExamType examType(ParsedQuestion q, ExamDomain domain) {
     return ExamType.enDialogue;
   }
   final avgOpt = opts.isEmpty ? 0 : opts.map(_words).reduce((a, b) => a + b) / opts.length;
-  if (RegExp(r'complete the (paragraph|passage)|missing sentence|fill in the blank in the (paragraph|passage)|bos birakilan yere')
+  if (RegExp(r'complete[sd]? the (paragraph|passage)|missing sentence|fill in the blank in the (paragraph|passage)|bos birakilan yere')
           .hasMatch('$low $folded') &&
       avgOpt >= 5) {
     return ExamType.enParagraphCompletion;
@@ -137,14 +146,16 @@ ExamType examType(ParsedQuestion q, ExamDomain domain) {
       _words(stem) > 45) {
     return ExamType.enReading;
   }
-  if (hasBlank && avgOpt >= 4) return ExamType.enSentenceCompletion;
-  if (hasBlank && opts.isNotEmpty && avgOpt <= 5 && opts.where(_aux.hasMatch).length >= 3 && avgOpt > 1.4) {
-    return ExamType.enGrammar;
-  }
-  if (hasBlank && opts.isNotEmpty && avgOpt <= 2.5) {
-    // "for / to", "at / in" gibi edat çiftleri dil bilgisidir.
-    if (opts.every((o) => o.contains('/'))) return ExamType.enGrammar;
-    return ExamType.enVocabulary;
+  if (hasBlank && opts.isNotEmpty) {
+    // "had arrived / were", "to / of": iki boşluklu sorular dil bilgisidir.
+    if (opts.where((o) => o.contains('/')).length >= opts.length - 1) return ExamType.enGrammar;
+    // which / whose / where, much / few, edatlar: dil bilgisi.
+    if (opts.every((o) => _functionWords.contains(o.toLowerCase().replaceAll(RegExp(r'[,.;]'), '').trim()))) {
+      return ExamType.enGrammar;
+    }
+    if (avgOpt < 4.5 && opts.where(_aux.hasMatch).length >= 3 && avgOpt > 1.4) return ExamType.enGrammar;
+    if (avgOpt <= 3.5) return ExamType.enVocabulary;
+    return ExamType.enSentenceCompletion;
   }
   if (hasBlank && englishOpts >= 3) return ExamType.enSentenceCompletion;
   return ExamType.enOther;
@@ -293,8 +304,8 @@ YÖNTEM (yüzde, kâr-zarar, faiz, karışım):
 1. Yüzde a artış ×(1 + a/100), yüzde a azalış ×(1 − a/100). Art arda değişimler çarpılır, toplanmaz.
 2. Kâr = satış − maliyet; kâr ve zarar yüzdesi maliyet üzerinden hesaplanır. Basit faiz = anapara*oran*süre/100.
 3. Karışımda madde miktarı = karışım miktarı*yüzde/100; karıştırınca madde miktarları ve toplam miktarlar ayrı ayrı toplanır.
-Örnek: Bir ürünün fiyatı önce %20 artırılıp sonra %20 indiriliyor; son fiyat 480 TL ise ilk fiyat:
-DENKLEM: x*(1 + 20/100)*(1 - 20/100) = 480  (sonuç 500)''',
+Örnek: Maliyeti 250 TL olan bir ürün %40 kârla satılıyor; satış fiyatı:
+DENKLEM: x = 250*(1 + 40/100)  (sonuç 350)''',
       ExamType.math => '''
 YÖNTEM (sayı ve denklem problemleri):
 1. Sorunun istediğine x de; diğer bilinmeyenleri x cinsinden yaz.

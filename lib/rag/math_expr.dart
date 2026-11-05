@@ -129,7 +129,7 @@ class _Parser {
         _i++;
         final a = left, b = _unary();
         left = c == '*' ? (x) => a(x) * b(x) : (x) => a(x) / b(x);
-      } else if (c != null && (c == '(' || c == 'x' || _digit(c) || _letter(c) || c == '|')) {
+      } else if (c != null && (c == '(' || c == 'x' || _digit(c) || _letter(c))) {
         // "3x", "3(x+1)", "(x+1)(x-1)", "x(x+2)"
         final a = left, b = _power();
         left = (x) => a(x) * b(x);

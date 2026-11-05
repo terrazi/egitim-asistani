@@ -59,7 +59,10 @@ void main() {
       'ales-mantik': ExamType.logic,
     };
     final wrong = <String>[];
-    for (final line in File('deneme/sinav/sorular.jsonl').readAsLinesSync().where((l) => l.trim().isNotEmpty)) {
+    for (final line in [
+      ...File('deneme/sinav/sorular.jsonl').readAsLinesSync(),
+      ...File('deneme/sinav2/sorular.jsonl').readAsLinesSync(),
+    ].where((l) => l.trim().isNotEmpty)) {
       final item = jsonDecode(line) as Map<String, dynamic>;
       final q = parseQuestion(item['soru'] as String);
       final tur = item['tur'] as String;
@@ -97,7 +100,9 @@ void main() {
   });
 
   test('her yöntem ve örnek dolu; örnekler deneme sorularından alınmadı', () {
-    final questions = File('deneme/sinav/sorular.jsonl').readAsStringSync().toLowerCase();
+    final questions = [
+      for (final f in ['deneme/sinav/sorular.jsonl', 'deneme/sinav2/sorular.jsonl']) File(f).readAsStringSync().toLowerCase(),
+    ].join('\n');
     for (final t in ExamType.values) {
       final m = examMethod(t);
       if (t == ExamType.enOther) continue;
