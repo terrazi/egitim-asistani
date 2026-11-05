@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../audio/stt_service.dart';
+import '../audio/barge_in.dart';
+import '../audio/interrupt.dart';
 import '../rag/answerer.dart';
 import '../rag/llm_engine.dart';
 import '../rag/question_parser.dart';
@@ -40,6 +44,12 @@ class _AskScreenState extends State<AskScreen> {
   _Phase _phase = _Phase.idle;
   bool _alive = true;
 
+  // Söz kesme: asistan konuşurken kullanıcı araya girerse okuma bekletilir.
+  BargeInMonitor? _barge;
+  bool _bargeBusy = false;
+  _Phase _phaseBeforeBarge = _Phase.idle;
+  int _askToken = 0;
+
   AppServices get s => widget.services;
   bool get _conversation => s.settings.conversationMode;
 
@@ -47,6 +57,77 @@ class _AskScreenState extends State<AskScreen> {
   void initState() {
     super.initState();
     _warmUp();
+    s.tts?.speaking.addListener(_onSpeakingChanged);
+  }
+
+  bool get _bargeEnabled => _conversation && s.settings.bargeIn && s.stt != null && s.tts != null;
+
+  /// Asistan konuşmaya başlayınca mikrofon "söz kesme" için dinlenir.
+  void _onSpeakingChanged() {
+    final speaking = s.tts?.speaking.value ?? false;
+    if (speaking) {
+      if (_bargeEnabled && !_bargeBusy && _phase != _Phase.listening && _phase != _Phase.decoding) {
+        unawaited(_watchBargeIn());
+      }
+    } else if (!_bargeBusy) {
+      unawaited(_barge?.stop());
+    }
+  }
+
+  Future<void> _watchBargeIn() async {
+    if (_barge?.running ?? false) return;
+    final mic = await s.resolveMic();
+    final b = _barge ??= BargeInMonitor(device: mic?.device);
+    final path = await b.watch(onSpeechStart: () {
+      _bargeBusy = true;
+      _phaseBeforeBarge = _phase;
+      unawaited(s.tts?.hold());
+      if (mounted) setState(() => _phase = _Phase.listening);
+    });
+    if (!_bargeBusy) return; // kimse konuşmadı, okuma kendiliğinden bitti
+    if (path == null) {
+      await _handleInterrupt(''); // çok kısa ses: gürültü
+      return;
+    }
+    if (mounted) setState(() => _phase = _Phase.decoding);
+    final r = await s.stt!.recognizeWav(path);
+    await _handleInterrupt(r.outcome == SttOutcome.text ? r.text : '');
+  }
+
+  /// Araya girilince söylenene göre: devam et / dur / yeni soru.
+  Future<void> _handleInterrupt(String text) async {
+    final tts = s.tts;
+    _bargeBusy = false;
+    if (tts == null || !mounted) return;
+    final intent = classifyInterrupt(text);
+    final echo = text.isNotEmpty && looksLikeEcho(text, tts.heldSentences.take(2).toList());
+    if (intent == InterruptIntent.bos || echo || intent == InterruptIntent.devam) {
+      setState(() => _phase = _phaseBeforeBarge);
+      tts.resumeHeld();
+      if (_phase == _Phase.idle) unawaited(_afterSpeechListen());
+      return;
+    }
+    if (intent == InterruptIntent.dur) {
+      setState(() => _phase = _phaseBeforeBarge);
+      _snack('Durdum. "Kaldığın yerden devam et" dersen sürdürürüm.');
+      return; // okuma bekletilmiş olarak kalır
+    }
+    // Yeni bir soru ya da söz: eski okuma bırakılır, yenisi cevaplanır.
+    tts.dropHeld();
+    _cancelAll();
+    setState(() => _phase = _Phase.idle);
+    _text.text = text;
+    await _ask(text, fromVoice: true);
+  }
+
+  /// Sohbet modu: okuma bitince kullanıcıyı yeniden dinle.
+  Future<void> _afterSpeechListen() async {
+    final tts = s.tts;
+    if (tts == null) return;
+    await tts.whenIdle();
+    if (!_alive || !mounted || !_conversation || tts.isHeld || _bargeBusy || _phase != _Phase.idle) return;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (_alive && mounted && _phase == _Phase.idle && !tts.isHeld && !_bargeBusy) await _listen(auto: true);
   }
 
   /// Modeller ekran açılınca arka planda yüklenir; ilk cevap hızlanır.
@@ -65,6 +146,8 @@ class _AskScreenState extends State<AskScreen> {
   @override
   void dispose() {
     _alive = false;
+    s.tts?.speaking.removeListener(_onSpeakingChanged);
+    unawaited(_barge?.dispose());
     s.answerer.cancel();
     s.solver.cancel();
     s.stopSpeaking();
@@ -83,8 +166,12 @@ class _AskScreenState extends State<AskScreen> {
       _snack(s.modelProblem ?? 'Sesli soru için model paketi gerekli (Ayarlar > Model paketi).');
       return;
     }
-    await s.stopSpeaking();
-    _cancelAll();
+    // Okuma "dur" ile bekletildiyse korunur: kullanıcı "devam et" diyebilir.
+    if (!(s.tts?.isHeld ?? false)) {
+      await s.stopSpeaking();
+      _cancelAll();
+    }
+    await _barge?.stop();
     final mic = await s.resolveMic();
     if (!auto && s.settings.micId != null && mic == null) {
       _snack('Seçili mikrofon (${s.settings.micLabel}) takılı değil; telefonun mikrofonu kullanılıyor.');
@@ -138,7 +225,20 @@ class _AskScreenState extends State<AskScreen> {
 
   Future<void> _ask(String question, {bool fromVoice = false}) async {
     final q = question.trim();
-    if (q.isEmpty || _phase == _Phase.thinking) return;
+    if (q.isEmpty) return;
+    // Bekletilen okuma varken "devam et" / "dur" komutları.
+    final held = s.tts;
+    if (held != null && held.isHeld) {
+      final intent = classifyInterrupt(q);
+      if (intent == InterruptIntent.devam) {
+        held.resumeHeld();
+        if (fromVoice) unawaited(_afterSpeechListen());
+        return;
+      }
+      if (intent == InterruptIntent.dur || intent == InterruptIntent.bos) return;
+    }
+    if (_phase == _Phase.thinking) return;
+    final token = ++_askToken;
     await s.stopSpeaking();
     _cancelAll();
     // Test sorusu mu (şıklı, öncüllü, doğru/yanlış)? Öyleyse çözücüye gider.
@@ -189,23 +289,23 @@ class _AskScreenState extends State<AskScreen> {
       setState(() {
         ex.answer = a;
         ex.done = true;
-        _phase = _Phase.idle;
+        if (token == _askToken) {
+          if (_bargeBusy) {
+            _phaseBeforeBarge = _Phase.idle;
+          } else {
+            _phase = _Phase.idle;
+          }
+        }
       });
       _scrollToEnd();
     } catch (e) {
-      if (mounted) setState(() => _phase = _Phase.idle);
+      if (mounted && token == _askToken && !_bargeBusy) setState(() => _phase = _Phase.idle);
       _snack('Cevap üretilemedi: $e');
       return;
     }
 
     // Sohbet modu: cevap okununca kendiliğinden yeniden dinle.
-    if (fromVoice && _conversation && tts != null) {
-      await tts.whenIdle();
-      if (_alive && mounted && _phase == _Phase.idle && _conversation) {
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        if (_alive && mounted && _phase == _Phase.idle) await _listen(auto: true);
-      }
-    }
+    if (fromVoice && _conversation && tts != null) await _afterSpeechListen();
   }
 
   Future<void> _fromCamera() async {

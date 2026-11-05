@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:egitim_asistani/audio/speech_text.dart';
 import 'package:egitim_asistani/core/tar_extract.dart';
+import 'package:egitim_asistani/audio/interrupt.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -63,6 +64,25 @@ void main() {
       } finally {
         out.deleteSync(recursive: true);
       }
+    });
+  });
+
+  group('Söz kesme', () {
+    test('devam, dur ve yeni soru ayırt edilir', () {
+      expect(classifyInterrupt('Kaldığın yerden devam et'), InterruptIntent.devam);
+      expect(classifyInterrupt('devam'), InterruptIntent.devam);
+      expect(classifyInterrupt('Tamam, anlatmaya devam edebilirsin.'), InterruptIntent.devam);
+      expect(classifyInterrupt('Dur.'), InterruptIntent.dur);
+      expect(classifyInterrupt('bir dakika'), InterruptIntent.dur);
+      expect(classifyInterrupt('Fotosentezin devamı nedir?'), InterruptIntent.yeniSoru);
+      expect(classifyInterrupt('Peki mitoz nerede görülür?'), InterruptIntent.yeniSoru);
+      expect(classifyInterrupt('  '), InterruptIntent.bos);
+    });
+
+    test('asistanın kendi sesinin yankısı söz kesme sayılmaz', () {
+      const spoken = ['Fotosentez yeşil bitkilerin besin üretme sürecidir.', 'Kloroplastta gerçekleşir.'];
+      expect(looksLikeEcho('fotosentez yeşil bitkilerin besin', spoken), isTrue);
+      expect(looksLikeEcho('mitoz nerede görülür', spoken), isFalse);
     });
   });
 }

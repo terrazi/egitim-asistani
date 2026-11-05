@@ -136,6 +136,22 @@ class SttService {
     }
   }
 
+  /// Hazır bir WAV kaydını (ör. söz kesmede kaydedilen) metne çevirir; dosya silinir.
+  Future<SttResult> recognizeWav(String wavPath) async {
+    try {
+      final worker = await _ensureReady();
+      final raw = await worker.call('recognize', wavPath);
+      if (releaseAfterUse) unawaited(_releaseWorker());
+      final text = cleanTranscript('${raw ?? ''}');
+      return text.isEmpty ? const SttResult.silence() : SttResult.recognized(text);
+    } catch (e) {
+      return SttResult.failed('Konuşma tanınamadı: $e');
+    } finally {
+      final f = File(wavPath);
+      if (await f.exists()) await f.delete(); // ham ses saklanmaz
+    }
+  }
+
   /// Ses seviyesine bakarak konuşmanın bitişini bekler. Gürültü tabanı
   /// sürekli ölçülür; böylece sessiz odada da gürültülü sınıfta da çalışır.
   /// Dönüş: konuşma algılandı mı?

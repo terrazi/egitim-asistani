@@ -97,6 +97,14 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Söz kesme: sohbet modunda asistan konuşurken kullanıcı araya girerse
+  /// okuma durur ve dinlenir ("devam et" denirse kaldığı yerden sürer).
+  bool get bargeIn => _p.getBool('bargeIn') ?? true;
+  Future<void> setBargeIn(bool v) async {
+    await _p.setBool('bargeIn', v);
+    notifyListeners();
+  }
+
   /// Sohbet modu: cevap okunduktan sonra kendiliğinden yeniden dinle.
   bool get conversationMode => _p.getBool('conversationMode') ?? false;
   Future<void> setConversationMode(bool v) async {

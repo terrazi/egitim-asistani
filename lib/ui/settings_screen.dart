@@ -216,6 +216,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Konuşurken sözümü kesebileyim'),
+            subtitle: const Text('Sohbet modunda asistan konuşurken sen konuşmaya başlarsan susar ve seni dinler. '
+                '"Kaldığın yerden devam et" dersen sürdürür; başka bir şey sorarsan yeni soruyu cevaplar. '
+                'Hoparlörde de çalışır; kulaklıkla en iyi sonucu verir.'),
+            value: st.bargeIn,
+            onChanged: (v) async {
+              await st.setBargeIn(v);
+              if (mounted) setState(() {});
+            },
+          ),
           OutlinedButton.icon(
             onPressed: _testOutput,
             icon: const Icon(Icons.volume_up_outlined),

@@ -95,9 +95,58 @@ class TtsService {
     await whenIdle();
   }
 
+  // ---- söz kesme (kullanıcı araya girince okuma bekletilir) ----
+  final List<String> _held = [];
+  bool _holding = false;
+  String? _playing;
+  String? _prefetched;
+
+  /// Okuma kullanıcı araya girdiği için bekletiliyor mu?
+  bool get isHeld => _holding;
+
+  /// Bekletilen (henüz okunmamış) cümleler; yankı denetimi için.
+  List<String> get heldSentences => List.unmodifiable(_held);
+
+  /// Okumayı hemen keser ama kaldığı yeri saklar: yarıda kalan cümle başa
+  /// alınır, kuyruktakiler korunur. Bu sırada gelen yeni cümleler de saklanır.
+  Future<void> hold() async {
+    if (_holding) return;
+    final playing = _playing, prefetched = _prefetched;
+    final rest = <String>[if (playing != null) playing, if (prefetched != null) prefetched, ..._queue];
+    _holding = true;
+    _held
+      ..clear()
+      ..addAll(rest);
+    await _halt();
+  }
+
+  /// "Kaldığın yerden devam et": bekletilen cümleler okunmaya devam eder.
+  void resumeHeld() {
+    if (!_holding) return;
+    _holding = false;
+    final items = List<String>.of(_held);
+    _held.clear();
+    _addChunks(items);
+  }
+
+  /// Kullanıcı yeni bir şey söyledi: bekletilen okuma atılır.
+  void dropHeld() {
+    _holding = false;
+    _held.clear();
+  }
+
   /// Metni kuyruğun sonuna ekler (öncekini kesmez).
   void enqueue(String text) {
     final parts = speechChunks(text);
+    if (parts.isEmpty) return;
+    if (_holding) {
+      _held.addAll(parts);
+      return;
+    }
+    _addChunks(parts);
+  }
+
+  void _addChunks(List<String> parts) {
     if (parts.isEmpty) return;
     _queue.addAll(parts);
     if (_activeGeneration != _generation) {
@@ -117,14 +166,30 @@ class TtsService {
     try {
       final worker = await _ensureReady();
       final deviceId = await outputDeviceId();
+      String? nextText;
       while (gen == _generation) {
-        final current = next ?? (_queue.isEmpty ? null : _synth(worker, _queue.removeAt(0)));
+        String? curText;
+        Future<_Pcm?>? current;
+        if (next != null) {
+          current = next;
+          curText = nextText;
+        } else if (_queue.isNotEmpty) {
+          curText = _queue.removeAt(0);
+          current = _synth(worker, curText);
+        }
         next = null;
+        nextText = null;
+        _prefetched = null;
         if (current == null) break;
+        _playing = curText;
         final pcm = await current;
         if (gen != _generation) break;
         // Bu cümle çalarken bir sonrakini hazırla.
-        if (_queue.isNotEmpty) next = _synth(worker, _queue.removeAt(0));
+        if (_queue.isNotEmpty) {
+          nextText = _queue.removeAt(0);
+          _prefetched = nextText;
+          next = _synth(worker, nextText);
+        }
         if (pcm != null) await SystemChannel.playPcm(pcm.bytes, pcm.sampleRate, deviceId);
       }
     } catch (e) {
@@ -134,6 +199,8 @@ class TtsService {
       next?.ignore();
       if (_activeGeneration == gen) {
         _activeGeneration = null;
+        _playing = null;
+        _prefetched = null;
         speaking.value = false;
         final idle = _idle;
         _idle = null;
@@ -155,8 +222,15 @@ class TtsService {
     return _Pcm(bytes, r[1] as int);
   }
 
-  /// Okumayı hemen durdurur ve kuyruğu boşaltır.
+  /// Okumayı hemen durdurur ve kuyruğu boşaltır (bekletilen okuma da atılır).
   Future<void> stop() async {
+    dropHeld();
+    await _halt();
+  }
+
+  Future<void> _halt() async {
+    _playing = null;
+    _prefetched = null;
     _generation++;
     _queue.clear();
     _activeGeneration = null;
