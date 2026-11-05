@@ -276,6 +276,7 @@ YÖNTEM (sayılar, bölünebilme, EBOB-EKOK):
 1. "Eşit ve en büyük parçalara ayırma" → ebob; "birlikte yeniden, en az kaç günde bir" → ekok.
 2. a'nın b ile bölümünden kalan mod(a,b). "Bölüm q, kalan r" ise bölünen = bölen*q + r.
 3. İki basamaklı ab sayısı 10a + b; üç basamaklı abc sayısı 100a + 10b + c. Rakamlar 0-9 arasıdır, ilk basamak 0 olamaz.
+4. Bölen sayısı: sayıyı asal çarpanlarına ayır (n = 2^a * 3^b * 5^c); pozitif bölen sayısı (a+1)*(b+1)*(c+1). Asal bölenler yalnızca 2, 3, 5 gibi asal çarpanlardır.
 Örnek: 24 m ve 36 m'lik iki ip eşit ve olabildiğince uzun parçalara ayrılıyor; toplam parça sayısı:
 DENKLEM: x = 24/ebob(24,36) + 36/ebob(24,36)  (sonuç 5)''',
       ExamType.mathOperation => '''
@@ -308,7 +309,8 @@ YÖNTEM (yüzde, kâr-zarar, faiz, karışım):
 DENKLEM: x = 250*(1 + 40/100)  (sonuç 350)''',
       ExamType.math => '''
 YÖNTEM (sayı ve denklem problemleri):
-1. Sorunun istediğine x de; diğer bilinmeyenleri x cinsinden yaz.
+1. En kolay bilinmeyene x de; öteki bilinmeyenleri x cinsinden yaz. Sorulan değer x değilse İSTENEN satırına x cinsinden yaz.
+   İki denklem verilmişse (a + b = 12, a − b = 2) birinden b'yi x cinsinden çek (b = 12 − x), ötekine koy.
 2. Yaş farkı hiç değişmez; t yıl sonra herkes t yaş büyür. Ortalama = toplam / adet. Kümelerde s(A∪B) = s(A) + s(B) − s(A∩B).
 3. Bulduğun değeri soruya yerleştirip kontrol et.''',
       ExamType.book => '''

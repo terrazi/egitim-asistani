@@ -30,6 +30,20 @@ class Equation {
     }
   }
 
+  /// Tek bir ifade ("x + 4", "C(5,2)/C(9,2)"); ayrıştırılamazsa null.
+  static double Function(double x)? expression(String input) {
+    var t = input.trim();
+    final eq = t.indexOf('=');
+    if (eq >= 0) t = t.substring(eq + 1); // "x = ..." yazıldıysa sağ taraf
+    t = _normalize(t);
+    if (t.trim().isEmpty) return null;
+    try {
+      return _Parser(t).parseAll();
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// [x] denklemi sağlıyor mu (yuvarlama payıyla)?
   bool satisfiedBy(double x) {
     final l = _lhs(x), r = _rhs(x);

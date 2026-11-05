@@ -625,8 +625,9 @@ Rules:
   static const String mathSystemPrompt = '''
 Sen dikkatli bir matematik öğretmenisin. Soruyu adım adım çözer, her işlemi kontrol edersin.
 Kurallar:
-- Sorunun istediği değere x de ve soruyu yalnızca x içeren tek bir denkleme çevir.
-- Birden çok bilinmeyen varsa önce onları bul; denklemde x dışında harf kullanma.
+- En kolay bilinmeyene x de; öteki bilinmeyenleri x cinsinden yaz (a + b = 12 ise b = 12 - x). Soruyu yalnızca x içeren tek bir denkleme çevir.
+- İSTENEN satırına sorunun asıl sorduğu değeri x cinsinden yaz (ör. büyük olan x + 4 ise İSTENEN: x + 4; sorulan x'in kendisiyse İSTENEN: x).
+- Denklem gerekmiyorsa (doğrudan hesap) DENKLEM: x = (hesap) yaz.
 - Denklemde yalnızca sayılar, x, + - * / ^ ( ) ve = kullan. Yüzdeleri 40/100 gibi yaz.
 - Kalıplar: ardışık sayılar x, x+1, x+2; ardışık çift ya da tek sayılar x, x+2, x+4 (en büyüğü istenirse x-4, x-2, x).
   Yüzde a artış: ×(1 + a/100), yüzde a indirim: ×(1 - a/100); kâr satış - maliyet. Birlikte iş: 1/a + 1/b = 1/x.
@@ -635,10 +636,16 @@ Kurallar:
 - Kısa yaz. Madde işareti ve kalın yazı kullanma.
 - Gerekirse şu işlevleri kullan: C(n,k) kombinasyon, P(n,k) permütasyon, n! faktöriyel, sqrt(a) karekök, pi,
   ebob(a,b), ekok(a,b), mod(a,b) kalan, |a| mutlak değer.
-Örnek: "Tanesi 4 TL olan kalemlerden ve tanesi 7 TL olan defterlerden toplam 10 tane alınıp 49 TL ödenmiştir. Kaç kalem alınmıştır?"
+Örnek 1: "Tanesi 4 TL olan kalemlerden ve tanesi 7 TL olan defterlerden toplam 10 tane alınıp 49 TL ödenmiştir. Kaç kalem alınmıştır?"
 BİLİNMEYEN: x = alınan kalem sayısı
 DENKLEM: 4*x + 7*(10 - x) = 49
-SONUÇ: 7''';
+İSTENEN: x
+SONUÇ: 7
+Örnek 2: "İki kardeşten büyüğü küçüğünden 4 yaş büyüktür. Yaşları toplamı 30 olduğuna göre büyük kardeş kaç yaşındadır?"
+BİLİNMEYEN: x = küçük kardeşin yaşı
+DENKLEM: x + (x + 4) = 30
+İSTENEN: x + 4
+SONUÇ: 17''';
 
   static const String logicSystemPrompt = '''
 Sen dikkatli bir mantık öğretmenisin. Verilen koşulları tek tek uygular, olası bütün yerleşimleri kontrol edersin.
@@ -707,11 +714,12 @@ Kurallar:
         b.writeln();
         if (domain == ExamDomain.matematik) {
           _writeMethod(b, q, domain);
-          b.writeln('Sorunun istediği değere x de. Soruyu x içeren tek bir denkleme çevir, denklemi çöz ve sonucu '
-              'seçeneklerle karşılaştır. Şu biçimde yaz:');
-          b.writeln('BİLİNMEYEN: x = (sorunun istediği değer)');
+          b.writeln('En kolay bilinmeyene x de ve soruyu x içeren tek bir denkleme çevir. Sorunun asıl istediği değeri '
+              'x cinsinden yaz, hesapla ve seçeneklerle karşılaştır. Şu biçimde yaz:');
+          b.writeln('BİLİNMEYEN: x = (x neyi gösteriyor)');
           b.writeln('DENKLEM: (x içeren denklem)');
-          b.writeln("SONUÇ: (x'in değeri)");
+          b.writeln('İSTENEN: (sorunun istediği değer, x cinsinden)');
+          b.writeln('SONUÇ: (istenen değer)');
           b.writeln('CEVAP: harf');
           return b.toString().trim();
         } else {
@@ -1129,10 +1137,24 @@ Kurallar:
     final unknown = line('BİLİNMEYEN')?.replaceFirst(RegExp(r'^x\s*=\s*'), '');
     final eqText = line('DENKLEM');
     final resText = line('SONUÇ');
+    final wantText = line('İSTENEN');
     final eq = eqText == null ? null : Equation.parse(eqText);
+    // İstenen değer x'in kendisi değilse (ör. "x + 4"), kökten kod hesaplar.
+    final want = wantText == null || RegExp(r'^\(?\s*x\s*\)?$').hasMatch(wantText.replaceFirst(RegExp(r'^.*=\s*'), ''))
+        ? null
+        : Equation.expression(wantText);
     final values = {for (final o in q.options) o.letter: parseNumber(o.text)};
     String? letter;
-    if (eq != null) {
+    double? wanted;
+    if (eq != null && want != null) {
+      final x = eq.solve();
+      final v = x == null ? null : want(x);
+      if (v != null && v.isFinite) {
+        wanted = v;
+        letter = optionForValue(v, q.options) ?? nearestOption(v, q.options);
+      }
+    }
+    if (eq != null && letter == null && want == null) {
       final sat = [for (final e in values.entries) if (e.value != null && eq.satisfiedBy(e.value!)) e.key];
       if (sat.length == 1) letter = sat.first;
       if (letter == null) {
@@ -1155,7 +1177,7 @@ Kurallar:
           label: o.letter,
           text: o.text,
           fits: letter == null ? null : o.letter == letter,
-          reason: eq == null || values[o.letter] == null
+          reason: eq == null || values[o.letter] == null || want != null
               ? ''
               : eq.satisfiedBy(values[o.letter]!)
                   ? 'x = ${o.text} denklemi sağlıyor.'
@@ -1163,9 +1185,13 @@ Kurallar:
         ),
     ];
     final chosen = letter == null ? null : q.option(letter);
-    final explanation = eq != null && chosen != null && eq.satisfiedBy(values[letter] ?? double.nan)
-        ? '${unknown ?? 'x'} x olsun: ${eq.text}. Bu denklemi sağlayan değer ${chosen.text}.'
-        : (eqText != null ? 'Denklem: $eqText. ' : '') + (resText != null ? 'Sonuç: $resText.' : '');
+    String fmt(double v) =>
+        (v - v.roundToDouble()).abs() < 1e-9 ? v.round().toString() : v.toStringAsFixed(2).replaceAll('.', ',');
+    final explanation = eq != null && chosen != null && wanted != null
+        ? '${unknown ?? 'x'} x olsun: ${eq.text}. Buradan x = ${fmt(eq.solve()!)}; istenen ${wantText!.trim()} = ${fmt(wanted)}.'
+        : eq != null && chosen != null && want == null && eq.satisfiedBy(values[letter] ?? double.nan)
+            ? '${unknown ?? 'x'} x olsun: ${eq.text}. Bu denklemi sağlayan değer ${chosen.text}.'
+            : (eqText != null ? 'Denklem: $eqText. ' : '') + (resText != null ? 'Sonuç: $resText.' : '');
     return current.copyWith(answer: letter, options: options, explanation: explanation.trim());
   }
 
@@ -1191,10 +1217,13 @@ Kurallar:
   /// Sayısal soruların biçim kuralı: bilinmeyen, denklem (yalnızca sayı, x ve
   /// işlem işaretleri), sonuç ve cevap harfi.
   static String buildMathGrammar(List<String> answerLetters) => [
-        'root ::= unk eq res ans',
+        'root ::= unk eq want res ans',
         r'unk ::= "BİLİNMEYEN: x = " [^\n]{2,80} "\n"',
         r'eq ::= "DENKLEM: " side "=" side "\n"',
-        r'side ::= [-0-9xX+*/()., ^%]{1,90}',
+        r'want ::= "İSTENEN: " side "\n"',
+        // Yalnızca sayılar, x, işlemler ve tanınan işlev adları (y gibi ikinci bilinmeyen yazılamaz).
+        r'side ::= tok+',
+        r'tok ::= [-0-9xX+*/()., ^%!|;√π] | "C(" | "P(" | "sqrt(" | "ebob(" | "ekok(" | "mod(" | "pi"',
         r'res ::= "SONUÇ: " [^\n]{1,60} "\n"',
         'ans ::= "CEVAP: " (${answerLetters.map((l) => '"$l"').join(' | ')})',
       ].join('\n');

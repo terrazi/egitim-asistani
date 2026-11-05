@@ -170,6 +170,24 @@ void main() {
       expect(llm.turns!.last.text, contains('BİLİNMEYEN: x ='));
     });
 
+    test('matematik: istenen değer x cinsinden yazılırsa kod hesaplar (ardışık sayıların en büyüğü)', () async {
+      final llm = _Llm('BİLİNMEYEN: x = en küçük çift sayı\nDENKLEM: x + (x + 2) + (x + 4) = 78\nİSTENEN: x + 4\n'
+          'SONUÇ: 24\nCEVAP: A');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final a = await solver.solve(parseQuestion('Ardışık üç çift sayının toplamı 78\'dir. Bu sayıların en büyüğü kaçtır?\n'
+          'A) 24\nB) 28\nC) 26\nD) 30\nE) 32'));
+      expect(a.solution!.answer, 'B');
+      expect(a.solution!.explanation, contains('x = 24'));
+      expect(a.solution!.explanation, contains('= 28'));
+      expect(llm.grammar, contains('want ::= "İSTENEN: "'));
+      expect(llm.grammar, contains('"C("'));
+      // Sayma: doğrudan hesap
+      solver.llm = _Llm('BİLİNMEYEN: x = olasılık\nDENKLEM: x = C(3,2)/C(8,2)\nİSTENEN: x\nSONUÇ: 3/28\nCEVAP: C');
+      final b = await solver.solve(parseQuestion('Bir torbada 3 kırmızı ve 5 mavi top vardır. Rastgele çekilen 2 topun '
+          'ikisinin de kırmızı olma olasılığı kaçtır?\nA) 1/8\nB) 1/4\nC) 3/8\nD) 3/28\nE) 5/14'));
+      expect(b.solution!.answer, 'D');
+    });
+
     test('matematik: doğrusal olmayan denklem (iş problemi) ve harfle yazılan sonuç', () async {
       final solver = QuestionSolver(
           store: store, retriever: retriever, llm: _Llm('BİLİNMEYEN: x = gün\nDENKLEM: 1/12 + 1/6 = 1/x\nSONUÇ: 6\nCEVAP: A'));
