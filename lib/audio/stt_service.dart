@@ -246,7 +246,11 @@ bool plausibleTrOrEn(String text) {
   final t = text.trim();
   if (t.isEmpty) return true;
   if (RegExp(r"[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]", unicode: true).hasMatch(t)) return false;
-  if (RegExp('[çğıöşüÇĞİÖŞÜ]').hasMatch(t)) return !RegExp('[əƏäÄñÑßẞ]').hasMatch(t);
+  // Türkçede ve İngilizcede olmayan harfler (Azerice ə, Almanca ä/ß, İspanyolca ñ/é…)
+  if (RegExp(r'[^\x00-\x7FçğıöşüâîûÇĞİÖŞÜÂÎÛ]').hasMatch(t.replaceAll(RegExp(r'[\p{N}\p{P}\p{S}\s]', unicode: true), ''))) {
+    return false;
+  }
+  if (RegExp('[çğıöşüÇĞİÖŞÜ]').hasMatch(t)) return true;
   return t.split(RegExp(r'\s+')).length < 3 || isEnglishSentence(t);
 }
 
