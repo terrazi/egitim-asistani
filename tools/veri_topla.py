@@ -185,6 +185,94 @@ def meb_sayfa() -> None:
     upload(paths)
 
 
+_LANG = re.compile(r"almanca|fransızca|fransizca|ingilizce|İngilizce|yabancı dil|arapça|rusça|ispanyolca|italyanca", re.I)
+
+
+def parse_meb(h: str, base: str = "http://aokul.gov.tr/Kitaplar/") -> list[dict]:
+    """Kitap sayfasındaki (ders başlığı, PDF bağlantısı) çiftleri, sayfadaki sırayla."""
+    ev = []
+    for m in re.finditer(r'<h3 class="baslik"><a href="">([^<]+)</a></h3>', h):
+        ev.append((m.start(), "baslik", html.unescape(m.group(1)).strip()))
+    for m in re.finditer(r"""<a href=['"]([^'"]+\.pdf)['"]""", h, re.I):
+        ev.append((m.start(), "pdf", html.unescape(m.group(1)).strip()))
+    ev.sort()
+    out, title = [], None
+    for _, kind, v in ev:
+        if kind == "baslik":
+            title = re.sub(r"\s+PDF$", "", v).strip()
+        else:
+            out.append({"baslik": title or "", "url": urllib.parse.urljoin(base, v)})
+    return out
+
+
+def _quote(url: str) -> str:
+    p = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit((p.scheme, p.netloc, urllib.parse.quote(p.path), p.query, p.fragment))
+
+
+def meb_kur() -> None:
+    """MEB kitaplarını indirir, telefondaki PDF motoruyla (PDFium) okur ve
+    kütüphane veritabanını burada kurar; yalnızca sonuç yüklenir."""
+    sys.path.insert(0, str(Path(__file__).parent))
+    import kutuphane_hazirla as kh  # noqa: PLC0415
+
+    books: dict[str, dict] = {}
+    for t, level in ((1, "Açık Öğretim Ortaokulu"), (2, "Açık Öğretim Lisesi")):
+        for it in parse_meb(fetch(f"http://aokul.gov.tr/Kitaplar/Kitaplar.aspx?type={t}").decode("utf-8", "replace")):
+            if _LANG.search(it["baslik"]) or _LANG.search(it["url"]):
+                continue
+            key = urllib.parse.unquote(it["url"].rsplit("/", 1)[-1]).lower()
+            b = books.setdefault(key, {"url": it["url"], "titles": [], "level": level})
+            short = re.sub(r"\s*\(.*?\)", "", it["baslik"]).strip()
+            if short and short not in b["titles"]:
+                b["titles"].append(short)
+    items = list(books.values())
+    summary(f"## MEB kitapları\n\n- {len(items)} benzersiz kitap (yabancı dil kitapları hariç)")
+    out = OUT / "meb"
+    out.mkdir(parents=True, exist_ok=True)
+    builder = kh.Builder(out / "kutuphane.sqlite")
+    report = []
+
+    def work(i_item):
+        i, item = i_item
+        title = " / ".join(item["titles"][:2]) or item["url"].rsplit("/", 1)[-1]
+        title = f"{title} ({item['level']})"
+        p = OUT / f"gecici_{i}.pdf"
+        try:
+            p.write_bytes(fetch(_quote(item["url"]), timeout=900))
+            pages = kh.pdf_pages(str(p))
+        finally:
+            if p.exists():
+                p.unlink()
+        chunks, info = kh.book_chunks(pages, title)
+        return title, item["url"], chunks, info, len(pages)
+
+    with cf.ThreadPoolExecutor(4) as ex:
+        futs = {ex.submit(work, (i, it)): it for i, it in enumerate(items)}
+        for f in cf.as_completed(futs):
+            try:
+                title, url, chunks, info, npages = f.result()
+            except Exception as e:  # noqa: BLE001
+                report.append(f"HATA | {futs[f]['url']} | {e}")
+                continue
+            if chunks is None:
+                report.append(f"ATLANDI | {title} | {info}")
+                continue
+            builder.add_document(title, "meb:" + url.rsplit("/", 1)[-1], chunks, pages=npages)
+            report.append(f"TAMAM | {title} | {info}")
+            print(report[-1], flush=True)
+    builder.finish()
+    kh.meb_manifest(out, time.strftime("%Y-%m-%d"), builder.doc_id, builder.chunk_id)
+    (out / "rapor.txt").write_text("\n".join(sorted(report)), encoding="utf-8")
+    ok = sum(1 for r in report if r.startswith("TAMAM"))
+    summary(f"- kurulan: {ok}, atlanan/hata: {len(report) - ok}, veritabanı {(out / 'kutuphane.sqlite').stat().st_size / 1e6:.0f} MB\n")
+    for r in sorted(report):
+        summary(f"- {r}")
+    for n in ("kutuphane.sqlite", "kutuphane.json", "rapor.txt"):
+        (out / n).rename(OUT / f"meb-{n}")
+    upload([OUT / "meb-kutuphane.sqlite", OUT / "meb-kutuphane.json", OUT / "meb-rapor.txt"])
+
+
 # ---------------------------------------------------------------- Vikipedi
 
 def vikipedi_indir() -> None:
@@ -202,4 +290,4 @@ def vikipedi_indir() -> None:
 
 
 if __name__ == "__main__":
-    {"meb-kesif": meb_kesif, "meb-sayfa": meb_sayfa, "meb-indir": meb_indir, "vikipedi-indir": vikipedi_indir}[sys.argv[1]]()
+    {"meb-kesif": meb_kesif, "meb-sayfa": meb_sayfa, "meb-kur": meb_kur, "meb-indir": meb_indir, "vikipedi-indir": vikipedi_indir}[sys.argv[1]]()

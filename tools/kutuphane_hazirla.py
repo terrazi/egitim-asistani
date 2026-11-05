@@ -212,21 +212,36 @@ def vikipedi(args) -> None:
 # ------------------------------------------------------------------ MEB
 
 def pdf_pages(path: str) -> list[str]:
-    """Telefondaki pdfrx ile aynı yol: PDFium, karakter karakter (FPDFText_GetUnicode)."""
+    """Telefondaki okuyucuyla aynı motor (PDFium). Heceleme işaretleri (U+0002 /
+    U+FFFE) tr_clean_invisible ile temizlenir; iki yol aynı metni verir."""
     import pypdfium2 as pdfium
-    import pypdfium2.raw as raw
 
     pdf = pdfium.PdfDocument(path)
     pages = []
     for i in range(len(pdf)):
         page = pdf[i]
         tp = page.get_textpage()
-        n = tp.count_chars()
-        pages.append("".join(chr(raw.FPDFText_GetUnicode(tp, k)) for k in range(n)))
+        pages.append(tp.get_text_range())
         tp.close()
         page.close()
     pdf.close()
     return pages
+
+
+def book_chunks(pages: list[str], title: str) -> tuple[list[tuple[int, str, str]] | None, str]:
+    """Kitabın parçaları ve kısa rapor; okunamayan (taranmış / bozuk yazı tipli) kitapta None."""
+    empty = sum(1 for p in pages if len(p.strip()) < 30)
+    tr = sum(len(re.findall("[ğışçöüĞİŞÇÖÜ]", p)) for p in pages)
+    letters = sum(len(re.findall(r"[A-Za-zğışçöüĞİŞÇÖÜ]", p)) for p in pages) or 1
+    info = f"sayfa={len(pages)} boş={empty} türkçe_oranı={tr / letters:.3f}"
+    # Yazı tipi kodlaması bozuk PDF'lerde Türkçe harf oranı çok düşük olur.
+    if (letters > 5000 and tr / letters < 0.01) or empty > len(pages) * 0.5:
+        return None, info
+    chunks = []
+    for i, p in enumerate(pages):
+        for c in page_chunks(p):
+            chunks.append((i + 1, title, c))
+    return chunks, f"{info} parça={len(chunks)}"
 
 
 _HYPHEN_BREAK = re.compile(r"(\w)-\s*\n\s*(\w)")
@@ -270,22 +285,19 @@ def meb(args) -> None:
         except Exception as e:  # noqa: BLE001
             report.append((name, "HATA", str(e)))
             continue
-        empty = sum(1 for p in pages if len(p.strip()) < 30)
-        tr = sum(len(re.findall("[ğışçöüĞİŞÇÖÜ]", p)) for p in pages)
-        letters = sum(len(re.findall(r"[A-Za-zğışçöüĞİŞÇÖÜ]", p)) for p in pages) or 1
-        # Yazı tipi kodlaması bozuk PDF'lerde Türkçe harf oranı çok düşük olur.
-        broken = letters > 5000 and tr / letters < 0.01
-        if broken or empty > len(pages) * 0.5:
-            report.append((name, "ATLANDI", f"sayfa={len(pages)} boş={empty} türkçe_oranı={tr / letters:.3f}"))
+        chunks, info = book_chunks(pages, title)
+        if chunks is None:
+            report.append((name, "ATLANDI", info))
             continue
-        chunks = []
-        for i, p in enumerate(pages):
-            for c in page_chunks(p):
-                chunks.append((i + 1, title, c))
         b.add_document(title, f"meb:{name}", chunks, pages=len(pages))
-        report.append((name, "TAMAM", f"{title} · sayfa={len(pages)} boş={empty} parça={len(chunks)}"))
+        report.append((name, "TAMAM", f"{title} · {info}"))
         print(report[-1], flush=True)
     b.finish()
+    meb_manifest(out, args.tarih, b.doc_id, b.chunk_id)
+    (out / "rapor.txt").write_text("\n".join(" | ".join(r) for r in report), encoding="utf-8")
+
+
+def meb_manifest(out: Path, tarih: str, books: int, chunks: int) -> None:
     write_manifest(
         out,
         tur="kutuphane",
@@ -295,11 +307,10 @@ def meb(args) -> None:
         oncelik=2,
         aciklama="Açık Öğretim Lisesi ve Açık Öğretim Ortaokulu ders kitapları",
         lisans="Millî Eğitim Bakanlığı · yalnızca kişisel kullanım",
-        tarih=args.tarih,
-        belge=b.doc_id,
-        parca=b.chunk_id,
+        tarih=tarih,
+        belge=books,
+        parca=chunks,
     )
-    (out / "rapor.txt").write_text("\n".join(" | ".join(r) for r in report), encoding="utf-8")
 
 
 # ------------------------------------------------------------------ paket

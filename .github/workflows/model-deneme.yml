@@ -132,6 +132,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - name: PDF motoru (PDFium)
+        run: pip install --quiet pypdfium2
       - name: Topla
         run: python3 tools/veri_topla.py "${{ inputs.veri }}"
 
