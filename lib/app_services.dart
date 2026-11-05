@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
 import 'ai/llama_engines.dart';
@@ -17,6 +18,7 @@ import 'core/system_channel.dart';
 import 'rag/answerer.dart';
 import 'rag/doc_ingest.dart';
 import 'rag/embedder.dart';
+import 'rag/example_bank.dart';
 import 'rag/index_store.dart';
 import 'rag/library.dart';
 import 'rag/retriever.dart';
@@ -205,6 +207,11 @@ class AppServices {
     );
     services.answerer.dictionary = () => services.dictionary;
     services.solver.dictionary = () => services.dictionary;
+    try {
+      services.solver.examples = ExampleBank.parse(await rootBundle.loadString('assets/ornekler/ornekler.jsonl'));
+    } catch (e) {
+      debugPrint('Örnek bankası yüklenemedi: $e');
+    }
     return services;
   }
 

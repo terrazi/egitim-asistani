@@ -15,6 +15,7 @@ import 'dart:io';
 import 'package:egitim_asistani/ai/llama_engines.dart';
 import 'package:egitim_asistani/camera/ocr_service.dart';
 import 'package:egitim_asistani/rag/doc_ingest.dart';
+import 'package:egitim_asistani/rag/example_bank.dart';
 import 'package:egitim_asistani/rag/index_store.dart';
 import 'package:egitim_asistani/rag/question_parser.dart';
 import 'package:egitim_asistani/rag/retriever.dart';
@@ -109,6 +110,13 @@ void main() {
 
     // 2) Sorular
     final solver = QuestionSolver(store: store, retriever: Retriever(store, embedder), llm: llm);
+    // Telefondaki gibi çözümlü örnek bankası; ölçülen soruya çok benzeyen örnekler atlanır (ölçüm şişmesin).
+    final bankFile = File('assets/ornekler/ornekler.jsonl');
+    if (bankFile.existsSync()) {
+      solver.examples = ExampleBank.parse(bankFile.readAsStringSync())..maxSimilarity = 0.45;
+      report.writeln('- Çözümlü örnek bankası: ${solver.examples!.items.length} örnek (ölçülen soruya %45\'ten çok '
+          'benzeyenler atlanır)');
+    }
     // Telefondaki gibi İngilizce–Türkçe sözlük (kitaplar paketinde gelir): kelime sorularında şık tanımları.
     final dictGz = File('deneme/sozluk/kutuphane.sqlite.gz');
     if (dictGz.existsSync()) {

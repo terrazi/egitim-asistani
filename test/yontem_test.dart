@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:egitim_asistani/rag/embedder.dart';
+import 'package:egitim_asistani/rag/example_bank.dart';
 import 'package:egitim_asistani/rag/exam_domain.dart';
 import 'package:egitim_asistani/rag/exam_methods.dart';
 import 'package:egitim_asistani/rag/exam_topics.dart';
 import 'package:egitim_asistani/rag/index_store.dart';
 import 'package:egitim_asistani/rag/llm_engine.dart';
+import 'package:egitim_asistani/rag/math_expr.dart';
 import 'package:egitim_asistani/rag/mistakes.dart';
 import 'package:egitim_asistani/rag/question_parser.dart';
 import 'package:egitim_asistani/rag/retriever.dart';
@@ -277,5 +279,56 @@ void main() {
         'D) with / for\nE) from / by'), 'prepositions');
     expect(topic('The plan failed; ----, the team did not give up.\nA) nevertheless\nB) therefore\nC) for instance\n'
         'D) similarly\nE) moreover'), 'connectors');
+  });
+
+  group('çözümlü örnek bankası', () {
+    final bank = ExampleBank.parse(File('assets/ornekler/ornekler.jsonl').readAsStringSync());
+
+    test('bankadaki her sayısal çözüm uygulamanın hesaplayıcısıyla doğrulanır', () {
+      expect(bank.items.length, greaterThan(250));
+      var checked = 0;
+      for (final it in bank.items.where((i) => i.type.name.startsWith('math'))) {
+        String? line(String k) => RegExp('$k:\\s*([^\\n]+)').firstMatch(it.solution)?.group(1)?.trim();
+        final eq = Equation.parse(line('DENKLEM')!);
+        expect(eq, isNotNull, reason: it.solution);
+        final want = Equation.expression(line('İSTENEN')!);
+        expect(want, isNotNull, reason: it.solution);
+        final x = eq!.solve();
+        expect(x, isNotNull, reason: it.solution);
+        final v = want!(x!);
+        final expected = parseNumber(line('SONUÇ')!);
+        expect(expected, isNotNull, reason: it.solution);
+        expect(v, closeTo(expected!, 1e-6 * (1 + expected.abs())), reason: '${it.question}\n${it.solution}');
+        checked++;
+      }
+      expect(checked, greaterThan(200));
+      for (final t in [ExamType.logic, ExamType.enVocabulary, ExamType.enGrammar, ExamType.trMainIdea]) {
+        expect(bank.items.where((i) => i.type == t), isNotEmpty, reason: t.name);
+      }
+    });
+
+    test('en benzer örnek seçilir; ölçümde çok benzeyenler atlanır', () {
+      final q = parseQuestion('Bir havuzu A musluğu 10 saatte dolduruyor, B musluğu dolu havuzu 15 saatte boşaltıyor. İkisi '
+          'birlikte açılırsa boş havuz kaç saatte dolar?\nA) 20\nB) 25\nC) 30\nD) 35\nE) 40');
+      final type = examType(q, detectDomain(q));
+      expect(type, ExamType.mathRates);
+      final best = bank.best(q, type)!;
+      expect(best.question, contains('havuz'));
+      expect(best.solution, contains('DENKLEM: 1/'));
+      final strict = ExampleBank(bank.items)..maxSimilarity = 0.45;
+      final other = strict.best(q, type);
+      expect(other == null || jaccard(similarityStems(q.stem), other.stems) < 0.45, isTrue);
+    });
+
+    test('sayısal soruda benzer çözüm modele gösterilir', () async {
+      final store = IndexStore.open(':memory:');
+      final llm = _Seq(['BİLİNMEYEN: x = süre\nDENKLEM: 1/10 - 1/15 = 1/x\nİSTENEN: x\nSONUÇ: 30\nCEVAP: C']);
+      final solver = QuestionSolver(store: store, retriever: Retriever(store, HashingEmbedder()), llm: llm)..examples = bank;
+      final a = await solver.solve(parseQuestion('Bir havuzu A musluğu 10 saatte dolduruyor, B musluğu dolu havuzu 15 saatte '
+          'boşaltıyor. İkisi birlikte açılırsa boş havuz kaç saatte dolar?\nA) 20\nB) 25\nC) 30\nD) 35\nE) 40'));
+      expect(a.solution!.answer, 'C');
+      expect(llm.prompts.first, contains('ÇÖZÜMLÜ BENZER ÖRNEK'));
+      store.dispose();
+    });
   });
 }

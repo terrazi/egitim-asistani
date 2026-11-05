@@ -18,6 +18,7 @@ import '../core/thermal_guard.dart';
 import '../core/turkish_text.dart';
 import 'answerer.dart';
 import 'dictionary.dart';
+import 'example_bank.dart';
 import 'exam_domain.dart';
 import 'exam_methods.dart';
 import 'exam_topics.dart';
@@ -220,6 +221,9 @@ class QuestionSolver {
   /// İngilizce–Türkçe sözlük kütüphanesi (kuruluysa): kelime sorularında
   /// seçeneklerin tanımları modele ipucu olarak verilir.
   IndexStore? Function() dictionary = () => null;
+
+  /// Çözümlü örnek bankası (uygulamayla gelir).
+  ExampleBank? examples;
 
   /// Denemelerde modelin ham çıktısını görmek için (uygulamada kullanılmaz).
   static void Function(String raw)? debugOutput;
@@ -743,7 +747,7 @@ Kurallar:
           }
           b.writeln('Her seçenek için bir satır yaz: önce $basis kısa gerekçe, sonra | işareti ve kararın '
               '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı. Son satıra CEVAP: harf yaz:');
-          if (domain == ExamDomain.mantik) b.writeln('SONUÇ: cevap');
+          if (domain == ExamDomain.mantik) b.writeln('SONUÇ: (bulduğun cevap, ör. bir kişinin adı)');
         }
         for (final o in q.options) {
           b.writeln('${o.letter}) ${lineHead(o.text)}: kısa gerekçe | DOĞRU ya da YANLIŞ');
@@ -770,6 +774,12 @@ Kurallar:
         ..writeln();
     }
     if (domain == ExamDomain.kitap) return; // kitap sorularında düzeltmeler zaten kanıt olarak aranıyor
+    final example = examples?.best(q, type);
+    if (example != null) {
+      b
+        ..writeln(ExampleBank.lesson(example, english: domain == ExamDomain.ingilizce))
+        ..writeln();
+    }
     try {
       final past = similarMistake(store, q, type);
       if (past != null) {
@@ -1004,7 +1014,7 @@ Kurallar:
       // bütçe bağlam penceresine göre motor tarafından kısılır.
       // Hız için düşünme kısa tutulur; "derin düşün" açıksa bütçe büyür.
       thinkBudget: switch (domain) {
-        ExamDomain.matematik => deep ? 1400 : 384,
+        ExamDomain.matematik => deep ? 1400 : 512,
         ExamDomain.mantik => deep ? 1400 : 640,
         _ => deep ? 640 : 0,
       },
@@ -1065,6 +1075,7 @@ Kurallar:
         // Mantık: kararlar tek bir seçeneği göstermiyorsa modelin "SONUÇ:" satırındaki
         // cevap, seçenek metniyle eşlenir.
         final result = isLogic ? RegExp(r'SONUÇ:\s*([^\n]+)').firstMatch(out)?.group(1) : null;
+        // (Model biçim satırındaki yer tutucuyu kopyaladıysa sonuç sayılmaz.)
         final textLetter = result == null ? null : optionForText(result, q.options);
         // Kararsızlık: birden çok aday, hiç aday yok ya da gerekçesi kararıyla çelişen
         // seçenek var → adaylar ikinci turda (düşünerek) yeniden karşılaştırılır.
@@ -1073,7 +1084,11 @@ Kurallar:
             if (v.fits == !target && reasonLeaning(v.reason) == target) v.label,
         ];
         if (isMc && run == _run && textLetter == null && (cands.length != 1 || suspects.isNotEmpty)) {
-          final among = cands.isEmpty && suspects.isEmpty ? letters : {...cands, ...suspects}.toList()..sort();
+          // Adaylara modelin CEVAP satırındaki harf de katılır (etiketler yanlış olsa da cevap doğru olabilir).
+          final among = cands.isEmpty && suspects.isEmpty
+              ? letters
+              : {...cands, ...suspects, if (modelAnswer != null && q.option(modelAnswer) != null) modelAnswer}.toList()
+            ..sort();
           if (among.length > 1) {
             final r = await _runoff(run, engine, q, ev, domain, among,
                 {for (final v in verdicts) v.label: v.reason}, onPartial, current, out, deep: deep);
@@ -1330,7 +1345,7 @@ Kurallar:
     r'eq ::= "DENKLEM: " side "=" side "\n"',
     r'want ::= "İSTENEN: " side "\n"',
     // Yalnızca sayılar, x, işlemler ve tanınan işlev adları (y gibi ikinci bilinmeyen yazılamaz).
-    r'side ::= tok+',
+    r'side ::= tok{1,70}',
     r'tok ::= [-0-9xX+*/()., ^%!|;√π] | "C(" | "P(" | "sqrt(" | "ebob(" | "ekok(" | "mod(" | "pi"',
   ];
 
