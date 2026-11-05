@@ -56,6 +56,39 @@ def asr(d: Path, lang: str) -> so.OfflineRecognizer:
                                              num_threads=2)
 
 
+def phonemes(text: str, voice: str) -> list[list[int]]:
+    """Uygulamadaki gibi: piper-phonemize (espeak-ng) → cümle başına kod noktaları."""
+    from piper_phonemize import phonemize_espeak
+    return [[ord(p) for p in sent] for sent in phonemize_espeak(text, voice) if sent]
+
+
+def generate(engine: so.OfflineTts, text: str, voice: str):
+    """sherpa-onnx 2.x: Piper sesine sesletim kod noktaları verilir (telefondaki
+    generateWithConfig(phonemeCodepoints: …) çağrısının aynısı)."""
+    cps = phonemes(text, voice)
+    cls = getattr(so, "GenerationConfig", None) or getattr(so, "OfflineTtsGenerationConfig", None)
+    if cls is None:
+        sys.exit("GenerationConfig yok: " + ", ".join(n for n in dir(so) if "Config" in n))
+    gc = cls()
+    fields = [n for n in dir(gc) if not n.startswith("_")]
+    for name, value in (("sid", 0), ("speed", 1.0), ("silence_scale", 0.2)):
+        if name in fields:
+            setattr(gc, name, value)
+    ph = [n for n in fields if "phoneme" in n]
+    if not ph:
+        sys.exit("GenerationConfig alanları: " + ", ".join(fields))
+    setattr(gc, ph[0], cps)
+    errors = []
+    for call in (lambda: engine.generate("", gc), lambda: engine.generate(text="", config=gc),
+                 lambda: engine.generate_with_config("", gc)):
+        try:
+            return call()
+        except Exception as e:  # noqa: BLE001
+            errors.append(str(e)[:200])
+    sys.exit("generate çağrılamadı: " + " / ".join(errors) + " · yöntemler: " +
+             ", ".join(n for n in dir(engine) if not n.startswith("_")))
+
+
 def words(s: str) -> list[str]:
     return re.findall(r"\w+", s.lower().replace("İ", "i").replace("I", "ı"))
 
@@ -70,14 +103,17 @@ def main() -> None:
     en_dir = fetch("vits-piper-en_US-ljspeech-medium", "tts-models")
     w_dir = fetch("sherpa-onnx-whisper-base", "asr-models")
     voices = {"tr": tts(tr_dir, "tr_TR-fahrettin-medium"), "en": tts(en_dir, "en_US-ljspeech-medium")}
+    espeak = {"tr": "tr", "en": "en-us"}
     recs = {lang: asr(w_dir, lang) for lang in ("tr", "en", "")}
 
     rows, fails = [], 0
     for lang, sents in (("tr", TR), ("en", EN)):
         for s in sents:
             t0 = time.time()
-            a = voices[lang].generate(s, sid=0, speed=1.0)
+            a = generate(voices[lang], s, espeak[lang])
             synth = time.time() - t0
+            if not len(a.samples):
+                sys.exit(f"Ses üretilemedi: {s}")
             secs = len(a.samples) / a.sample_rate
             for rl, rec in recs.items():
                 st = rec.create_stream()

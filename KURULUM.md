@@ -2,8 +2,9 @@
 
 Uygulama tamamen **telefonda ve internetsiz** çalışır. Her telefona üç şey
 kurulur: **uygulama**, bir kez aktarılan **yapay zeka model paketi** (Türkçe
-konuşma tanıma, Türkçe ses, dil modeli ve anlam araması) ve isteğe bağlı
-**kütüphane paketleri** (hazır öğrenilmiş kitaplar, MEB kitapları, Vikipedi).
+konuşma tanıma, Türkçe ve İngilizce ses, dil modeli ve anlam araması) ve isteğe bağlı
+**kütüphane paketleri** (hazır öğrenilmiş kitaplar, MEB kitapları,
+İngilizce–Türkçe sözlük, Vikipedi).
 
 | Telefon | Uygulama | Model paketi |
 | --- | --- | --- |
@@ -14,8 +15,8 @@ Kütüphane paketleri (iki telefonda da aynı):
 
 | Paket | İçerik |
 | --- | --- |
-| `egitim-asistani-kutuphane-kitaplar.tar` | Hazır öğrenilmiş AÖF kitapların (Kitaplarım'a ve Bilgi Bankası'na eklenir) ve MEB Açık Öğretim Lisesi / Ortaokulu kitapları |
-| `egitim-asistani-kutuphane-vikipedi.tar.001`, `.002`, … | Türkçe Vikipedi (genel kültür) |
+| `egitim-asistani-kutuphane-kitaplar.tar` (~160 MB) | Hazır öğrenilmiş 8 AÖF kitabın (Kitaplarım'a ve Bilgi Bankası'na eklenir), MEB Açık Öğretim Lisesi / Ortaokulu kitapları (90 kitap) ve İngilizce–Türkçe sözlük (235 bin madde) |
+| `egitim-asistani-kutuphane-vikipedi.tar` (~1 GB) | Türkçe Vikipedi (422 bin maddenin giriş bölümleri; genel kültür) |
 
 > Bir paketi açarken telefonda paketin kendisi kadar **ek boş alan** gerekir.
 > Aktarımdan sonra paket dosyaları silinebilir; uygulama bunu sorar.
@@ -80,7 +81,10 @@ Model paketi kurulduktan sonra:
 
 Kurulunca asistan önce senin kitaplarında arar; orada yoksa MEB kitaplarında,
 sonra Vikipedi'de arar ve cevabın altında kaynağı gösterir (ör. *Vikipedi ·
-Yunus Emre*). Bir kütüphaneyi Ayarlar'dan kapatabilir ya da kaldırabilirsin.
+Yunus Emre*). Sözlük genel aramaya karışmaz: *"meticulous ne demek?"*,
+*"undermine kelimesinin anlamı nedir?"* gibi sorularda ve İngilizce kelime
+sorularında kullanılır. Bir kütüphaneyi Ayarlar'dan kapatabilir ya da
+kaldırabilirsin.
 
 ---
 
@@ -110,6 +114,16 @@ oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
   tek tek değerlendirir (✓ uyar / ✗ uymaz ve gerekçesi) ve *"Cevap ce şıkkı: …
   çünkü …"* diye söyler. "…değildir", "…söylenemez" gibi olumsuz sorularda uymayan
   şıkkı seçer. Öncüllü (I, II, III) ve doğru/yanlış soruları da çözer.
+- **Sınav soruları (YDS / YÖKDİL / ALES):** İngilizce soruları (kelime, dil
+  bilgisi, cümle tamamlama, çeviri, paragraf) asistan kendiliğinden tanır ve
+  kitaplarda aramadan İngilizce yönergeyle çözer; kelime sorularında şıkların
+  sözlük tanımlarını da kullanır. ALES sayısal sorularında önce hesaplar
+  (*"SONUÇ: 660"*) ve sonucu şıklarla eşler; sözel mantık ve paragraf
+  sorularında yalnızca verilen bilgilere dayanır. Bu sorularda **Ayarlar →
+  Soru çözerken derin düşün** açıkken sonuç daha isabetlidir.
+- **Kelime anlamı:** *"precipitate ne demek?"* → sözlükteki Türkçe anlamlar,
+  İngilizce tanım ve eş anlamlılar (Türkçe anlamı sesli okunur). İngilizce
+  cümleler İngilizce sesle okunur.
 - **Cevap yanlışsa:** cevabın altındaki **Yanlış, düzelt** ile doğru şıkkı seç
   (istersen nedenini yaz). Asistan bunu öğrenir: aynı soru tekrar sorulursa —
   şıkların sırası değişse bile — öğrettiğin cevabı verir; benzer sorularda da bu
@@ -118,7 +132,8 @@ oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
   **Bilgi öğret** ile kendin bilgi ekleyebilirsin.
 - **Sesli okuma:** Kitaplarım'da bir kitaba dokun; bir paragrafa dokununca
   oradan itibaren okunur.
-- **Ayarlar:** mikrofon (telefon / USB / kablolu / Bluetooth), ses çıkışı
+- **Ayarlar:** mikrofon (telefon / USB / kablolu / Bluetooth), **konuşma dili**
+  (Türkçe / İngilizce / Otomatik — İngilizce soruları sesle soracaksan), ses çıkışı
   (hoparlör / kulaklık / Bluetooth / USB), kamera (telefon / USB / Wi-Fi),
   okuma hızı, cevap uzunluğu, yapay zeka seçenekleri (*Soru çözerken derin
   düşün*: zor sorularda daha isabetli ama 2-4 kat yavaş). **Mikrofonu dene** ve

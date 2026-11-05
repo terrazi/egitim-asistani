@@ -28,7 +28,16 @@ Telefonda, internetsiz çalışan Türkçe yapay zeka ders asistanı:
   seçeneklerle eşlenir. Yapay zeka cevabı kitaptaki güçlü bir tanımla
   çelişirse uyarı verilir. İsteğe bağlı **derin düşünme** zor sorularda daha
   isabetlidir.
-- **Konuşma:** Türkçe konuşma tanıma (Whisper) ve Türkçe ses (Piper) uygulamanın
+- **Sınav modülü:** soru türü kendiliğinden tanınır (YDS/YÖKDİL İngilizce, ALES
+  sayısal, sözel mantık, paragraf, ders kitabı). Beceri sorularında kitaplarda
+  aranmaz; her tür kendi yönergesiyle çözülür (sayısalda "SONUÇ:" satırı
+  şıklarla kodla eşlenir, İngilizce kelime sorularında şıkların sözlük
+  tanımları modele verilir).
+- **Kütüphaneler:** hazır öğrenilmiş AÖF kitapları, MEB Açık Öğretim kitapları,
+  Türkçe Vikipedi ve İngilizce–Türkçe sözlük ayrı paketler hâlinde kurulur;
+  sorgu başına 1–70 ms'de aranır, kaynak her cevabın altında yazar.
+- **Konuşma:** konuşma tanıma (Whisper; Türkçe / İngilizce / otomatik) ve
+  Türkçe + İngilizce ses (Piper; cümlenin diline göre seçilir) uygulamanın
   içindedir. Cevap üretilirken biten her cümle hemen seslendirilir. Sohbet
   modunda cevap bitince asistan yeniden dinler (elleri serbest).
 - **Cihazlar:** mikrofon (dahili/kablolu/USB/Bluetooth), ses çıkışı
@@ -112,7 +121,8 @@ test/            Türkçe metin, parçalama, sorgu düzeltme, arama + yapay zeka
 | Anlam araması | EmbeddingGemma 300M, GGUF Q8_0 | ~0,33 GB | Gemma Kullanım Şartları |
 | Konuşma tanıma | Whisper base (int8) | ~0,15 GB | MIT |
 | Türkçe ses | Piper tr_TR fahrettin | ~0,06 GB | CC0 |
-| Sesletim | espeak-ng (yalnızca Türkçe verisi) | ~1 MB | GPL-3.0 |
+| İngilizce ses | Piper en_US ljspeech | ~0,06 GB | LJ Speech (kamu malı) |
+| Sesletim | espeak-ng (Türkçe ve İngilizce verisi) | ~2 MB | GPL-3.0 |
 
 ## Kendi bilgisayarında derlemek (geliştiriciler için)
 
