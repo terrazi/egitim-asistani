@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   dene:
-    if: inputs.veri != 'ekran' && inputs.veri != 'pdf'
+    if: inputs.veri != 'ekran' && inputs.veri != 'pdf' && !startsWith(inputs.veri, 'meb-') && inputs.veri != 'vikipedi-indir'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -92,6 +92,20 @@ jobs:
           name: deneme-raporu
           path: deneme-raporu.md
           if-no-files-found: ignore
+
+  # Kütüphane kaynaklarını toplama (veri: meb-kesif | meb-indir | vikipedi-indir)
+  topla:
+    if: startsWith(inputs.veri, 'meb-') || inputs.veri == 'vikipedi-indir'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Topla
+        run: python3 tools/veri_topla.py "${{ inputs.veri }}"
 
   # PDF kitapların telefondaki PDF okuyucusuyla okunması (veri: pdf)
   pdf:
