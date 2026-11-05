@@ -37,14 +37,24 @@ Telefonda, internetsiz çalışan Türkçe yapay zeka ders asistanı:
   bölme, cümle sıralama). Her türde modele o türün **çözüm yöntemi** ve kısa,
   **çözülmüş bir örnek** verilir (`lib/rag/exam_methods.dart`). Sayısal sorularda
   model yalnızca denklemi kurar (`DENKLEM: …`), hesabı kod yapar (C(n,k), P(n,k),
-  n!, ebob, ekok, mod, kök, π desteklenir) ve sonucu şıklarla eşler. Model iki
+  n!, ebob, ekok, mod, kök, π, |x|, sin/cos/tan derece desteklenir) ve sonucu
+  şıklarla eşler. Sonuç hiçbir şıkka uymazsa **şıklardan gidilir**: sorulan
+  değer x yapılır, her şık denkleme konup sağlayan şık bulunur. **Sözel
+  mantıkta** model soruyu kısa bir koşul diline çevirir (`KİŞİLER / DEĞERLER /
+  KOŞUL / SORU`; yan yana, aralarında k kişi, "ise", "ancak ve ancak", "veya"),
+  program bütün yerleşimleri dener (`lib/rag/logic_solver.dart`) ve "kesinlikle
+  doğru / olabilir / olamaz / yanlış olabilir" ayrımını bütün senaryolara bakarak
+  yapar; cevap tek değilse "belirlenemez" şıkkına gider. Model iki
   şık arasında kalırsa ya da gerekçesi kararıyla çelişirse adaylar **ikinci
   turda** düşünerek yeniden karşılaştırılır. İngilizce kelime sorularında
   şıkların sözlük tanımları da verilir.
 - **Konu anlatımları ve çözümlü örnekler:** sorunun alt konusu bulunur (ör.
   koşul cümleleri, devrik yapı, edatlar, bağlaç tablosu, anlam ilişkileri,
-  sözel mantık teknikleri) ve kısa konu özeti modele verilir
-  (`lib/rag/exam_topics.dart`). Uygulamayla gelen **çözümlü örnek bankasından**
+  sözel mantık teknikleri) ve kısa konu özeti modele verilir; ALES sayısalda
+  alt konuya göre **formül sayfası** (sayılar ve diziler, özdeşlik ve ikinci
+  derece denklem, üslü-köklü-mutlak değer, oran-ortalama-medyan-kümeler,
+  hız-işçi-havuz, yüzde-kâr-faiz-karışım, sayma-olasılık, fonksiyon, üçgen,
+  dörtgen-çokgen, çember-katı cisim-analitik) eklenir (`lib/rag/exam_topics.dart`). Uygulamayla gelen **çözümlü örnek bankasından**
   (`assets/ornekler/ornekler.jsonl`, `tools/ornek_bankasi.py`: sayısal ve
   mantık örnekleri kodla doğrulanmış) aynı türden en benzer çözüm de gösterilir.
 - **Hata defteri ve alıştırma:** "Yanlış, düzelt" ile seçilen doğru cevabın

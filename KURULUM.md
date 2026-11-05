@@ -114,13 +114,25 @@ oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
   tek tek değerlendirir (✓ uyar / ✗ uymaz ve gerekçesi) ve *"Cevap ce şıkkı: …
   çünkü …"* diye söyler. "…değildir", "…söylenemez" gibi olumsuz sorularda uymayan
   şıkkı seçer. Öncüllü (I, II, III) ve doğru/yanlış soruları da çözer.
-- **Sınav soruları (YDS / YÖKDİL / ALES):** İngilizce soruları (kelime, dil
-  bilgisi, cümle tamamlama, çeviri, paragraf) asistan kendiliğinden tanır ve
-  kitaplarda aramadan İngilizce yönergeyle çözer; kelime sorularında şıkların
-  sözlük tanımlarını da kullanır. ALES sayısal sorularında önce hesaplar
-  (*"SONUÇ: 660"*) ve sonucu şıklarla eşler; sözel mantık ve paragraf
-  sorularında yalnızca verilen bilgilere dayanır. Bu sorularda **Ayarlar →
-  Soru çözerken derin düşün** açıkken sonuç daha isabetlidir.
+- **Sınav soruları (YDS / YÖKDİL / ALES):** asistan sorunun türünü kendisi
+  tanır (YDS/YÖKDİL'de kelime, dil bilgisi, bağlaç, cümle tamamlama, çeviri,
+  paragraf tamamlama, ilgisiz cümle, diyalog, durum, okuma; ALES'te sayısal alt
+  türler, sözel mantık ve paragraf türleri) ve o türün uzman çözüm yöntemini,
+  konu notunu, uygulamayla gelen çözümlü örneklerden en benzerini ve Hata
+  defterindeki benzer hatayı kullanarak çözer; kitaplarda aramaz.
+  - **ALES sayısal:** asistan denklemi kurar, hesabı uygulama yapar (yanlış
+    hesap olmaz) ve sonucu şıklarla eşler. Sorunun konusuna göre formül
+    sayfası (ör. yüzde-kâr-karışım, hız-işçi, sayma-olasılık, üçgen, çember)
+    kullanılır. Bulunan sonuç hiçbir şıkka uymazsa **şıklardan gider**: her
+    şıkkı denkleme koyup sağlayanı seçer.
+  - **Sözel mantık:** asistan bilgileri koşullara çevirir (*"Ahmet = Cansu − 1"*,
+    *"yan yana"*, *"aralarında tam 2 kişi"*, *"A birinciyse B üçüncü"*), uygulama
+    bütün yerleşimleri dener. "Kesinlikle doğrudur" bütün olası yerleşimlerde,
+    "olabilir" en az birinde, "olamaz" hiçbirinde doğru olanı seçer.
+  - **Paragraf ve İngilizce:** yalnızca verilen metne dayanır; kelime
+    sorularında şıkların sözlük anlamları da kullanılır.
+  Bu sorularda **Ayarlar → Soru çözerken derin düşün** açıkken sonuç daha
+  isabetlidir (ama daha yavaştır).
 - **Kelime anlamı:** *"precipitate ne demek?"* → sözlükteki Türkçe anlamlar,
   İngilizce tanım ve eş anlamlılar (Türkçe anlamı sesli okunur). İngilizce
   cümleler İngilizce sesle okunur.
