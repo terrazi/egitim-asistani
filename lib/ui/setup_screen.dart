@@ -12,7 +12,7 @@ enum _Stage { checking, needPack, importing, error }
 
 /// İlk açılış: yapay zeka model paketini (konuşma tanıma, seslendirme, dil
 /// modeli, anlam araması) telefona bir kez aktarır. İnternet kullanmaz;
-/// paket dosyası daha önce indirilmiş veya bilgisayardan kopyalanmış olmalı.
+/// paket dosyası telefona daha önce kopyalanmış olmalı.
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key, required this.services, this.forceReinstall = false});
   final AppServices services;
@@ -113,7 +113,7 @@ class _SetupScreenState extends State<SetupScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Kurulum tamamlandı'),
-        content: Text('Modeller uygulamaya aktarıldı. İndirdiğin paket dosyası artık gerekmiyor. '
+        content: Text('Modeller uygulamaya aktarıldı. Seçtiğin paket dosyası artık gerekmiyor. '
             'Silinirse telefonda ${_mb(total)} yer açılır.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Kalsın')),
@@ -201,7 +201,7 @@ class _SetupScreenState extends State<SetupScreen> {
         const SizedBox(height: 12),
         Text(
           'Paket; Türkçe konuşmayı anlayan, sesli cevap veren, kitaplarını öğrenip soruları çözen yapay zeka '
-          'modellerini içerir. GitHub > Releases sayfasından indirdiğin paketi seç. Paket birkaç parçaysa '
+          'modellerini içerir. Telefonuna kopyaladığın model paketi dosyasını seç. Paket birkaç parçaysa '
           '(.001, .002…) parçaların hepsini birlikte seç.\n\n'
           '${_recommendedPack()}\n\n'
           'Aktarım birkaç dakika sürer ve internet kullanmaz. Bundan sonra uygulama tamamen çevrimdışı çalışır.',
