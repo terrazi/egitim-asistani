@@ -254,6 +254,7 @@ class _AskScreenState extends State<AskScreen> {
     final previous = _items.where((e) => e.done).map((e) => e.question).lastOrNull;
     final history = _history();
     final ex = _Exchange(q, parsed);
+    if (!fromVoice) _text.clear(); // yazılan soru gönderildi
     setState(() {
       _items.add(ex);
       _phase = _Phase.thinking;

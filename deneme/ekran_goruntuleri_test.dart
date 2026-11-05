@@ -8,7 +8,10 @@ import 'package:egitim_asistani/app_services.dart';
 import 'package:egitim_asistani/rag/embedder.dart';
 import 'package:egitim_asistani/rag/llm_engine.dart';
 import 'package:egitim_asistani/ui/app_theme.dart';
+import 'package:egitim_asistani/rag/index_store.dart';
 import 'package:egitim_asistani/ui/main_shell.dart';
+import 'package:egitim_asistani/ui/reader_screen.dart';
+import 'package:egitim_asistani/ui/setup_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -100,7 +103,8 @@ void main() {
     s.index.setMeta('embedder', emb.id);
   });
 
-  Future<void> shot(WidgetTester tester, String name, {int tab = 0, bool dark = false, Future<void> Function()? act}) async {
+  Future<void> shot(WidgetTester tester, String name,
+      {int tab = 0, bool dark = false, Future<void> Function()? act, Widget? home}) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
@@ -109,11 +113,11 @@ void main() {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-      home: MainShell(services: s, initialIndex: tab),
+      home: home ?? MainShell(services: s, initialIndex: tab),
     ));
     await tester.pump(const Duration(milliseconds: 500));
     if (act != null) await act();
-    await expectLater(find.byType(MainShell), matchesGoldenFile('goldens/$name.png'));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
   }
 
   testWidgets('asistan karşılama', (t) => shot(t, '1_asistan'));
@@ -136,6 +140,25 @@ void main() {
       }
       FocusManager.instance.primaryFocus?.unfocus();
       await t.pump(const Duration(milliseconds: 300));
+      await t.drag(find.byType(ListView).first, const Offset(0, 3000));
+      await t.pump(const Duration(milliseconds: 500));
     });
+  });
+  testWidgets('kitaptan cevap', (t) async {
+    s.solver.llm = null;
+    await shot(t, '7_asistan_cevap', act: () async {
+      await t.enterText(find.byType(TextField).first, 'Fuzulî nerede yaşamıştır?');
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      for (var i = 0; i < 15; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('kurulum', (t) => shot(t, '0_kurulum', home: SetupScreen(services: s, forceReinstall: true)));
+  testWidgets('okuyucu', (t) {
+    final doc = s.index.listDocuments().firstWhere((d) => d.path != IndexStore.notesPath);
+    return shot(t, '8_okuyucu', home: ReaderScreen(services: s, document: doc));
   });
 }
