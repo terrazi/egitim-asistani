@@ -59,6 +59,10 @@ jobs:
       - name: Paketleri indir
         run: flutter pub get
 
+      - name: Birim testleri
+        continue-on-error: true
+        run: flutter test
+
       - name: Denemeyi çalıştır
         env:
           MODEL_DIR: ${{ github.workspace }}/.modeller
