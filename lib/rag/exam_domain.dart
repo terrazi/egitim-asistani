@@ -1,0 +1,103 @@
+import '../core/turkish_text.dart';
+import 'question_parser.dart';
+
+/// Sorunun türü: kitap bilgisi mi, yoksa beceri mi (YDS/YÖKDİL İngilizce,
+/// ALES sayısal/mantık/sözel)? Beceri sorularında kitaplarda arama yapılmaz;
+/// her tür kendi yöntemiyle çözülür.
+enum ExamDomain {
+  /// Ders kitabı bilgisi (kitaplarda ve kütüphanelerde aranır).
+  kitap,
+
+  /// İngilizce dil sorusu (kelime, dil bilgisi, çeviri, okuma).
+  ingilizce,
+
+  /// Sayısal soru (problem, işlem, oran, olasılık…).
+  matematik,
+
+  /// Sözel mantık (koşullu yerleştirme, sıralama).
+  mantik,
+
+  /// Yalnızca verilen parçaya/cümleye dayanan Türkçe sözel soru.
+  paragraf,
+}
+
+/// İngilizce işlev kelimeleri (Türkçede de kelime olanlar — on, an, her, can,
+/// at, it — sayılmaz).
+const Set<String> _englishWords = {
+  'the', 'a', 'of', 'to', 'in', 'and', 'is', 'are', 'was', 'were', 'be', 'been', 'that', 'which', 'for', 'with', 'by',
+  'this', 'these', 'their', 'they', 'have', 'has', 'had', 'will', 'would', 'not', 'from', 'or', 'but', 'its', 'could',
+  'should', 'may', 'might', 'than', 'there', 'what', 'who', 'whom', 'whose', 'following', 'passage', 'sentence',
+  'because', 'although', 'however', 'since', 'unless', 'while', 'when', 'into', 'about', 'more', 'most', 'some',
+  'many', 'such', 'only', 'also', 'being', 'does', 'did', 'you', 'she', 'we', 'our', 'your', 'his', 'them', 'after',
+  'before', 'during', 'between', 'despite', "it's", "don't", 'how', 'why', 'where', 'whether',
+};
+
+/// Metindeki kelimelerin ne kadarı İngilizce işlev kelimesi (0..1).
+double englishRatio(String text) {
+  final words = RegExp(r"[A-Za-z']+").allMatches(text).map((m) => m.group(0)!.toLowerCase()).toList();
+  final all = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+  if (all == 0) return 0;
+  return words.where(_englishWords.contains).length / all;
+}
+
+final RegExp _mathCue = RegExp(
+  r'\b(kac|kactir|kacinci|toplam|toplami|carpim|carpimi|fark|farki|oran|orani|yuzde|olasilik|olasiligi|sayi|sayisi|'
+  r'sayinin|bolen|bolenleri|kati|katidir|hiz|hizi|km|tl|yas|yasi|alan|alani|cevre|cevresi|deger|degeri|ortalama|'
+  r'ortalamasi|kar|zarar|indirim|zam|faiz|terim|dizi|denklem|esit|kesir|metre|cm|saat|dakika|gun|isci|havuz)\b',
+);
+final RegExp _paragraphCue = RegExp(
+  r'(bu parcada|bu parcaya gore|bu parcadan|parcada bos birakilan|numaralanmis cumlelerden|dusuncenin akisini|'
+  r'asagidaki cumlelerin hangisinde|cumlesindeki|sozuyle anlatilmak istenen|anlamca en uygun|asil anlatilmak istenen|'
+  r'bu cumle asagidakilerden hangisiyle tamamlanirsa)',
+);
+final RegExp _logicCue = RegExp(r'(bilinenler sunlardir|asagidaki bilgiler|kosullar|kesinlikle dogrudur|kesin olarak)');
+
+ExamDomain detectDomain(ParsedQuestion q) {
+  final stem = q.kind == QuestionKind.oncullu ? '${q.context} ${q.statements.join(' ')} ${q.question}' : q.stem;
+  final options = q.options.map((o) => o.text).where((t) => romanSet(t) == null).join(' ');
+  if (englishRatio(stem) >= 0.12 || (options.isNotEmpty && englishRatio(options) >= 0.18)) return ExamDomain.ingilizce;
+  final folded = trFold(stem);
+  final conditionLines = RegExp(r'^\s*[-•–]\s+\S', multiLine: true).allMatches(q.raw).length;
+  if (_logicCue.hasMatch(folded) || (conditionLines >= 2 && folded.contains('buna gore'))) return ExamDomain.mantik;
+  final numeric = q.options.isNotEmpty && q.options.where((o) => parseNumber(o.text) != null).length >= q.options.length - 1;
+  if (numeric && RegExp(r'\d').hasMatch(stem) && _mathCue.hasMatch(folded)) return ExamDomain.matematik;
+  if (_paragraphCue.hasMatch(folded)) return ExamDomain.paragraf;
+  return ExamDomain.kitap;
+}
+
+/// "660", "660 TL", "%40", "2/5", "3,5", "1.250", "−4", "54 cm²" → sayı; değilse null.
+double? parseNumber(String text) {
+  var s = text.trim().replaceAll('−', '-').replaceAll('–', '-');
+  s = s.replaceAll(RegExp(r'\s*(tl|TL|cm²|cm2|cm|km|kg|m²|m|metre|saat|gün|yıl|yaş|tane|adet|derece|°)\.?$'), '');
+  s = s.replaceAll('%', '').trim();
+  final frac = RegExp(r'^(-?\d+)\s*/\s*(\d+)$').firstMatch(s);
+  if (frac != null) {
+    final d = double.parse(frac.group(2)!);
+    return d == 0 ? null : double.parse(frac.group(1)!) / d;
+  }
+  if (RegExp(r'^-?\d{1,3}(\.\d{3})+$').hasMatch(s)) s = s.replaceAll('.', ''); // binlik ayırıcı
+  s = s.replaceAll(',', '.');
+  if (!RegExp(r'^-?\d+(\.\d+)?$').hasMatch(s)) return null;
+  return double.tryParse(s);
+}
+
+/// Modelin "SONUÇ: …" satırındaki değer (son eşittirden sonraki son sayı).
+double? resultValue(String line) {
+  var s = line;
+  final eq = s.lastIndexOf('=');
+  if (eq >= 0) s = s.substring(eq + 1);
+  final frac = RegExp(r'-?\d+\s*/\s*\d+').allMatches(s).toList();
+  if (frac.isNotEmpty) return parseNumber(frac.last.group(0)!);
+  final nums = RegExp(r'-?\d+(?:[.,]\d+)*').allMatches(s.replaceAll('−', '-')).toList();
+  if (nums.isEmpty) return null;
+  return parseNumber(nums.last.group(0)!);
+}
+
+/// Sonuç değerine eşit tek seçenek varsa harfi.
+String? optionForValue(double value, List<QuestionOption> options) {
+  final hits = [
+    for (final o in options)
+      if (parseNumber(o.text) case final v? when (v - value).abs() <= 1e-6 * (1 + value.abs())) o.letter,
+  ];
+  return hits.length == 1 ? hits.first : null;
+}

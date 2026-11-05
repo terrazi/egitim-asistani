@@ -113,6 +113,7 @@ void main() {
     QuestionSolver.debugOutput = (raw) => lastRaw = raw;
     final lines = File('$dataDir/sorular.jsonl').readAsLinesSync().where((l) => l.trim().isNotEmpty).toList();
     var correct = 0, solved = 0;
+    final byType = <String, List<int>>{}; // tür → [doğru, toplam]
     var totalMs = 0;
     final rows = StringBuffer();
     final wrong = StringBuffer();
@@ -138,6 +139,12 @@ void main() {
       ok = given == key;
       if (given != '?') solved++;
       if (ok) correct++;
+      final tur = item['tur'] as String?;
+      if (tur != null) {
+        final c = byType.putIfAbsent(tur, () => [0, 0]);
+        c[1]++;
+        if (ok) c[0]++;
+      }
       rows.writeln('| ${i + 1} | ${q.kind.name} | $key | $given | ${ok ? '✓' : '✗'} | '
           '${(t.elapsedMilliseconds / 1000).toStringAsFixed(1)} | ${a.lowConfidence ? 'düşük' : ''} |');
       if (!ok) {
@@ -173,6 +180,9 @@ void main() {
           'cevap verilemeyen: ${n - solved}; soru başına ortalama '
           '${n == 0 ? 0 : (totalMs / n / 1000).toStringAsFixed(1)} sn (GitHub makinesi; telefonda farklıdır).')
       ..writeln()
+      ..writeln(byType.isEmpty
+          ? ''
+          : '| Soru türü | Doğru |\n| --- | --- |\n${byType.entries.map((e) => '| ${e.key} | ${e.value[0]}/${e.value[1]} |').join('\n')}\n')
       ..writeln('| # | Tür | Doğru | Verilen | | Süre (sn) | Güven |')
       ..writeln('| - | - | - | - | - | - | - |')
       ..write(rows)

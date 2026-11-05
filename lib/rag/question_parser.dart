@@ -287,6 +287,11 @@ bool isNegativeQuestion(String sentence) {
   // Tırnak içindeki örnek cümle soruyu olumsuz yapmaz:
   // "“… hazz-etmezler.” cümlesi yapısına göre hangisidir?"
   final noQuotes = sentence.replaceAll(RegExp(r'"[^"]*"|“[^”]*”|«[^»]*»'), ' ');
+  // İngilizce: "Which of the following is NOT …", "… EXCEPT …"
+  if (RegExp(r'\b(NOT|EXCEPT|LEAST)\b').hasMatch(noQuotes) ||
+      RegExp(r'which of the following\b[^.?!]*\b(not|except)\b', caseSensitive: false).hasMatch(noQuotes)) {
+    return true;
+  }
   final words = trFold(noQuotes).split(' ').where((w) => w.isNotEmpty).toList();
   if (words.isEmpty) return false;
   // 1) Soru olumsuz bir yüklemle biter: "… değildir?", "… görülmez?", "… söylenemez?"

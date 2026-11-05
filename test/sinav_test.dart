@@ -1,0 +1,147 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:egitim_asistani/rag/embedder.dart';
+import 'package:egitim_asistani/rag/exam_domain.dart';
+import 'package:egitim_asistani/rag/index_store.dart';
+import 'package:egitim_asistani/rag/llm_engine.dart';
+import 'package:egitim_asistani/rag/question_parser.dart';
+import 'package:egitim_asistani/rag/retriever.dart';
+import 'package:egitim_asistani/rag/solver.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _Llm implements LlmEngine {
+  _Llm(this.reply);
+  final String reply;
+  List<ChatTurn>? turns;
+  int think = 0;
+  String? grammar;
+
+  @override
+  String get name => 'Sahte';
+  @override
+  Future<void> warmUp() async {}
+  @override
+  Stream<String> chat(List<ChatTurn> turns,
+      {int maxTokens = 256,
+      double temperature = 0.3,
+      int thinkBudget = 0,
+      void Function(String thought)? onThinking,
+      String? grammar}) async* {
+    this.turns = turns;
+    think = thinkBudget;
+    this.grammar = grammar;
+    for (final w in reply.split(' ')) {
+      yield '$w ';
+    }
+  }
+
+  @override
+  void cancel() {}
+  @override
+  Future<void> release() async {}
+}
+
+List<Map<String, dynamic>> _load(String path) => [
+      for (final l in File(path).readAsLinesSync())
+        if (l.trim().isNotEmpty) jsonDecode(l) as Map<String, dynamic>,
+    ];
+
+void main() {
+  group('Soru türü', () {
+    test('YDS/ALES deneme sorularının türü doğru tanınır', () {
+      final wrong = <String>[];
+      for (final (i, item) in _load('deneme/sinav/sorular.jsonl').indexed) {
+        final tur = item['tur'] as String;
+        final expected = tur.startsWith('ing')
+            ? ExamDomain.ingilizce
+            : tur == 'ales-sayisal'
+                ? ExamDomain.matematik
+                : tur == 'ales-mantik'
+                    ? ExamDomain.mantik
+                    : ExamDomain.paragraf;
+        final got = detectDomain(parseQuestion(item['soru'] as String));
+        if (got != expected) wrong.add('${i + 1} ($tur): $got');
+      }
+      expect(wrong, isEmpty, reason: wrong.join('\n'));
+    });
+
+    test('ders kitabı soruları kitap sorusu olarak kalır (kitaplarda aranır)', () {
+      final wrong = <String>[];
+      for (final (i, item) in _load('deneme/kullanici/sorular.jsonl').indexed) {
+        final got = detectDomain(parseQuestion(item['soru'] as String));
+        if (got != ExamDomain.kitap) wrong.add('${i + 1}: $got');
+      }
+      expect(wrong, isEmpty, reason: wrong.join('\n'));
+    });
+
+    test('sayı okuma ve sonucu seçeneğe eşleme', () {
+      expect(parseNumber('660'), 660);
+      expect(parseNumber('660 TL'), 660);
+      expect(parseNumber('2/5'), 0.4);
+      expect(parseNumber('%40'), 40);
+      expect(parseNumber('3,5'), 3.5);
+      expect(parseNumber('1.250'), 1250);
+      expect(parseNumber('54 cm²'), 54);
+      expect(parseNumber('Fotosentez'), isNull);
+      expect(resultValue('800 × 0,75 × 1,1 = 660 TL'), 660);
+      expect(resultValue('olasılık 4/10 = 2/5'), 0.4);
+      final q = parseQuestion('Soru kaçtır?\nA) 1/5\nB) 2/5\nC) 1/2\nD) 3/5\nE) 2/3');
+      expect(optionForValue(0.4, q.options), 'B');
+      expect(optionForValue(0.7, q.options), isNull);
+    });
+
+    test('İngilizce olumsuz soru sezilir', () {
+      expect(isNegativeQuestion('Which of the following is NOT mentioned in the passage?'), isTrue);
+      expect(isNegativeQuestion('All of the following are true EXCEPT ----.'), isTrue);
+      expect(isNegativeQuestion('According to the passage, which of the following is true?'), isFalse);
+    });
+  });
+
+  group('Beceri soruları', () {
+    late Directory dir;
+    late IndexStore store;
+    late Retriever retriever;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('sinav');
+      store = IndexStore.open('${dir.path}/d.db');
+      retriever = Retriever(store, HashingEmbedder());
+    });
+    tearDown(() {
+      store.dispose();
+      dir.deleteSync(recursive: true);
+    });
+
+    test('matematik: bulunan sonuç seçeneğe eşitse o seçilir; model düşünerek çözer', () async {
+      final llm = _Llm('SONUÇ: 800 × 0,75 × 1,1 = 660\nA) 600: yalnız indirim | YANLIŞ\nB) 640: hesap | DOĞRU\n'
+          'C) 660: sonuç | YANLIŞ\nD) 680: fazla | YANLIŞ\nE) 720: fazla | YANLIŞ\nCEVAP: B');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final a = await solver.solve(parseQuestion('Fiyatı 800 TL olan bir ceket önce %25 indirime, sonra %10 zamma girmiştir. '
+          'Son fiyatı kaç TL\'dir?\nA) 600\nB) 640\nC) 660\nD) 680\nE) 720'));
+      expect(a.solution!.answer, 'C');
+      expect(llm.think, greaterThan(0));
+      expect(llm.grammar, contains('res ::= "SONUÇ: "'));
+      expect(llm.turns!.last.text, isNot(contains('BİLGİLER')));
+      expect(a.sources, isEmpty);
+    });
+
+    test('İngilizce soru İngilizce yönergeyle çözülür, kitaplarda aranmaz', () async {
+      final llm = _Llm('A) alleviated: wrong meaning | YANLIŞ\nB) precipitated: caused by events | DOĞRU\n'
+          'C) refuted: wrong | YANLIŞ\nCEVAP: B');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final a = await solver.solve(parseQuestion('The decision was ---- by a series of unexpected events.\n'
+          'A) alleviated\nB) precipitated\nC) refuted'));
+      expect(a.solution!.answer, 'B');
+      expect(llm.turns!.first.text, contains('YDS and YÖKDİL'));
+      expect(llm.turns!.last.text, startsWith('QUESTION:'));
+      expect(a.note, isNull);
+    });
+
+    test('yapay zeka yoksa beceri sorusunda tahmin yapılmaz, nedeni söylenir', () async {
+      final solver = QuestionSolver(store: store, retriever: retriever);
+      final a = await solver.solve(parseQuestion('x + y = 10 ve x − y = 4 ise x · y kaçtır?\nA) 16\nB) 21\nC) 24'));
+      expect(a.solution!.answer, isNull);
+      expect(a.note, contains('matematik'));
+    });
+  });
+}
