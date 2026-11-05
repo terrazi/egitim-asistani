@@ -85,6 +85,14 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           if gh release download veri-kaynaklari -p "$NAME" -D .indeks 2>/dev/null; then
             echo "INDEKS_HAZIR=$PWD/.indeks/$NAME" >> "$GITHUB_ENV"; echo "hazır dizin bulundu: $NAME"
+            exit 0
+          fi
+          # Arama kodu değişti ama kitapları öğrenme biçimi değişmediyse en son dizin kullanılır.
+          # Öğrenme değiştiyse deneme klasörüne "indeks-yenile" dosyası konur.
+          LATEST=$(gh release view veri-kaynaklari --json assets \
+                   --jq "[.assets[] | select(.name | startswith(\"indeks-${{ inputs.veri }}-\"))] | sort_by(.createdAt) | last | .name // empty" || true)
+          if [ -n "$LATEST" ] && [ ! -f "deneme/${{ inputs.veri }}/indeks-yenile" ] && gh release download veri-kaynaklari -p "$LATEST" -D .indeks; then
+            echo "INDEKS_HAZIR=$PWD/.indeks/$LATEST" >> "$GITHUB_ENV"; echo "en son dizin kullanılıyor: $LATEST"
           else
             mkdir -p .indeks; echo "INDEKS_CIKTI=$PWD/.indeks/$NAME" >> "$GITHUB_ENV"; echo "dizin yeniden hazırlanacak: $NAME"
           fi
