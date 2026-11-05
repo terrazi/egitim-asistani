@@ -30,6 +30,20 @@ final RegExp _denir = RegExp(
 final RegExp _glossary = RegExp(r"^([\p{L}][\p{L}\-’' ]{1,40}?)\s*:\s+(\S.{9,})$", unicode: true);
 final RegExp _askHeading = RegExp(r'^(.{2,50}?)\s+(nedir|ne demektir|nelerdir)\s*\??$', caseSensitive: false);
 
+/// İçindekiler satırı: "Olgunluk Dönemi ........ 23" (nokta dizisi + sayfa no).
+final RegExp _tocLine = RegExp(r'(\.\s?){4,}\s*\d*\s*$|…{2,}\s*\d*\s*$');
+
+/// Tanım değil, olay anlatan fiil çekimleri (geçmiş, gelecek, gereklilik) ve
+/// var/yok cümleleri: "… kurmuştur", "… yapılacaktır", "… belirtilmelidir".
+final RegExp _narrativeEnding = RegExp(r'(mis|mus)(tir|tur)$|(acak|ecek)(tir)?$|(mali|meli)(dir)$|^(vardir|yoktur|vardi|yoktu)$');
+
+/// "… olarak tanımlanmıştır" gibi geçmiş zamanlı tanım cümleleri korunur.
+final RegExp _definingVerb = RegExp(r'tanımlan|adlandırıl|denilmiş|olarak');
+
+/// Virgülden sonra bir-iki kelime içinde yeni bir virgül gelirse bu bir
+/// sayımdır, tanım değil: "Medeniyet, hürriyet, eşitlik gibi temalar …".
+final RegExp _enumerationAfterComma = RegExp(r'^\S+(\s\S+)?,');
+
 /// Sayfalardan kavramları çıkarır. Aynı kavram birden çok kez tanımlanmışsa
 /// en fazla iki tanımı tutulur.
 List<ConceptDraft> extractConcepts(List<PageText> pages) {
@@ -57,12 +71,18 @@ List<ConceptDraft> extractConcepts(List<PageText> pages) {
   for (final p in pages) {
     final text = p.text.replaceAll(_hyphenBreak, '');
     final lines = text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    // İçindekiler sayfasında tanım yoktur; bölüm adları "kavram" sanılmasın.
+    if (lines.where(_tocLine.hasMatch).length >= 3) continue;
 
     // Sözlük satırları ve "… nedir?" başlıkları satır bazında.
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
       final g = _glossary.firstMatch(line);
-      if (g != null && g.group(1)!.split(' ').length <= 4 && !line.contains('?')) {
+      if (g != null &&
+          g.group(1)!.split(' ').length <= 4 &&
+          !line.contains('?') &&
+          !_tocLine.hasMatch(line) &&
+          !line.endsWith(',')) {
         add(g.group(1)!, '${g.group(1)!}: ${g.group(2)!}', p.page, 'sozluk');
         continue;
       }
@@ -105,13 +125,18 @@ List<ConceptDraft> extractConcepts(List<PageText> pages) {
       final lastWord = words.last.toLowerCase();
       final endsWithCopula = _copula.hasMatch(lastWord) || lastWord.startsWith('demek') || s.endsWith('anlamına gelir.');
       if (!endsWithCopula) continue;
+      if (_narrativeEnding.hasMatch(trFold(lastWord)) && !_definingVerb.hasMatch(s)) continue;
 
       // "X, ... dır."  (özne en fazla 5 kelime, büyük harfle başlar)
       final comma = s.indexOf(', ');
       if (comma > 0) {
         final subject = s.substring(0, comma);
         final sw = subject.split(' ');
-        if (sw.length <= 5 && _startsUpper(subject) && _looksLikeSubject(subject)) {
+        final after = s.substring(comma + 2);
+        if (sw.length <= 5 &&
+            _startsUpper(subject) &&
+            _looksLikeSubject(subject) &&
+            !_enumerationAfterComma.hasMatch(after)) {
           add(subject, s, p.page, 'tanim');
           continue;
         }
@@ -180,6 +205,14 @@ const Set<String> _badFirstWord = {
   'bu', 'su', 'o', 'bunlar', 'ancak', 'ayrica', 'ozellikle', 'fakat', 'ama', 'cunku', 'yani', 'ornegin',
   'boylece', 'dolayisiyla', 'oysa', 'halbuki', 'ustelik', 'ote', 'bununla', 'kisacasi', 'once', 'sonra',
   'daha', 'bazen', 'genellikle', 'gunumuzde', 'eskiden', 'her', 'hem', 'ya', 'ise', 'nitekim', 'mesela',
+  // Hitap ve söylem sözleri: "Sevgili öğrenciler, …", "Diğer yandan …", "Bilindiği gibi …"
+  'sevgili', 'degerli', 'diger', 'bunun', 'bunu', 'buna', 'bundan', 'bunlarin', 'bunlardan', 'sunu', 'sunun',
+  'onun', 'onlar', 'onlarin', 'sadece', 'yalnizca', 'bilindigi', 'kitapta', 'kitabin', 'kitabimizda', 'unitede',
+  'ilk', 'birinci', 'ikinci', 'ucuncu', 'dorduncu', 'besinci', 'son', 'sonuc', 'sonucta', 'ayni', 'boyle',
+  'soyle', 'kimi', 'bazi', 'bircok', 'cogu', 'tum', 'butun', 'hic', 'cok', 'en', 'pek', 'iste', 'zira',
+  'hatta', 'yine', 'gene', 'asagida', 'yukarida', 'burada', 'orada', 'simdi', 'artik', 'aslinda', 'elbette',
+  'kuskusuz', 'suphesiz', 'belki', 'tabii', 'boylelikle', 'biz', 'siz', 'ben', 'sen', 'kendi', 'kendisi',
+  'bir', 've', 'ile', 'gibi', 'icin', 'kadar', 'diye', 'sizler', 'bizler', 'ayrintili', 'kisaca',
 };
 
 /// Virgülden önceki kısım gerçekten bir özne (kavram adı) mı? Zarf ve yan

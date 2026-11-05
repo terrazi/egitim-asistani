@@ -129,6 +129,32 @@ void main() {
       expect(foto.definition, startsWith('Fotosentez, yeşil bitkilerin'));
       expect(foto.page, 12);
     });
+
+    test('içindekiler, hitaplar, sayımlar ve olay cümleleri kavram sayılmaz', () {
+      const toc = 'İÇİNDEKİLER\n'
+          'Olgunluk Dönemi: Edebiyat-ı Cedîde Yılları (1896-1901)........ 23\n'
+          'Metin Çözümlemeleri: Şiir.............. 92\n'
+          'HAREZM TÜRKÇESİ GRAMERİ: SES VE ŞEKİL ÖZELLİKLERİ ........ 87\n'
+          'Önsöz ............ 9';
+      const body = 'Sevgili öğrenciler, bu kitap Türk dilinin tarihî dönemlerini anlatan bir kaynaktır.\n'
+          'Türk boyları, tarihin en eski zamanlarından beri üç kıtaya yayılmış ve birçok devlet kurmuştur.\n'
+          'Medeniyet, hürriyet, eşitlik gibi temalar öne çıkan konulardır.\n'
+          'Nesir, duygu ve düşüncelerin ölçü ve uyak kullanılmadan anlatıldığı yazı türüdür.\n'
+          'Mesnevi, her beyti kendi arasında kafiyeli uzun nazım şekli olarak tanımlanmıştır.';
+      final c = extractConcepts([const PageText(5, toc), const PageText(21, body)]);
+      final terms = c.map((x) => x.term).toList();
+      expect(terms, containsAll(['Nesir', 'Mesnevi']));
+      expect(
+          terms.any((t) =>
+              t.contains('Sevgili') ||
+              t.contains('Türk boyları') ||
+              t.contains('Medeniyet') ||
+              t.contains('Olgunluk') ||
+              t.contains('Metin') ||
+              t.contains('HAREZM')),
+          isFalse,
+          reason: '$terms');
+    });
   });
 
   group('Soru çözücü', () {
