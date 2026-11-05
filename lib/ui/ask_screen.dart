@@ -126,11 +126,16 @@ class _AskScreenState extends State<AskScreen> {
   Future<void> _afterSpeechListen() async {
     final tts = s.tts;
     if (tts == null) return;
+    final ticket = ++_autoListenTicket; // yalnızca en son istek dinlemeyi başlatır
     await tts.whenIdle();
+    if (ticket != _autoListenTicket) return;
     if (!_alive || !mounted || !_conversation || tts.isHeld || _bargeBusy || _phase != _Phase.idle) return;
     await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (ticket != _autoListenTicket) return;
     if (_alive && mounted && _phase == _Phase.idle && !tts.isHeld && !_bargeBusy) await _listen(auto: true);
   }
+
+  int _autoListenTicket = 0;
 
   /// Modeller ekran açılınca arka planda yüklenir; ilk cevap hızlanır.
   Future<void> _warmUp() async {
@@ -141,7 +146,7 @@ class _AskScreenState extends State<AskScreen> {
       if (s.settings.aiAnswers && !s.profile.lowMemory) await s.llm?.warmUp();
       await s.semanticEmbedder?.warmUp();
     } catch (e) {
-      _snack('Model yüklenemedi: $e');
+      _snack('Model yüklenemedi: ${friendlyError(e)}');
     }
   }
 
@@ -168,6 +173,18 @@ class _AskScreenState extends State<AskScreen> {
       _snack(s.modelProblem ?? 'Sesli soru için model paketi gerekli (Ayarlar > Model paketi).');
       return;
     }
+    if (_micOpen) return; // zaten dinleniyor
+    _micOpen = true;
+    try {
+      await _listenInner(stt, auto: auto);
+    } finally {
+      _micOpen = false;
+    }
+  }
+
+  bool _micOpen = false;
+
+  Future<void> _listenInner(SttService stt, {required bool auto}) async {
     // Okuma "dur" ile bekletildiyse korunur: kullanıcı "devam et" diyebilir.
     if (!(s.tts?.isHeld ?? false)) {
       await s.stopSpeaking();
@@ -248,7 +265,7 @@ class _AskScreenState extends State<AskScreen> {
     final ai = s.aiReady && s.settings.aiAnswers;
     final canGeneral = ai && (s.settings.generalKnowledge || parsed.isSolvable);
     if (s.index.isEmpty && !canGeneral) {
-      _snack('Önce ana ekrandan bir ders belgesi ekle.');
+      _snack('Önce Kitaplarım sekmesinden bir kitap ekle.');
       return;
     }
     final previous = _items.where((e) => e.done).map((e) => e.question).lastOrNull;
@@ -303,12 +320,12 @@ class _AskScreenState extends State<AskScreen> {
       _scrollToEnd();
     } catch (e) {
       if (mounted && token == _askToken && !_bargeBusy) setState(() => _phase = _Phase.idle);
-      _snack('Cevap üretilemedi: $e');
+      _snack('Cevap üretilemedi: ${friendlyError(e)}');
       return;
     }
 
     // Sohbet modu: cevap okununca kendiliğinden yeniden dinle.
-    if (fromVoice && _conversation && tts != null) await _afterSpeechListen();
+    if (fromVoice && _conversation && tts != null && token == _askToken) await _afterSpeechListen();
   }
 
   Future<void> _fromCamera() async {
@@ -379,7 +396,7 @@ class _AskScreenState extends State<AskScreen> {
       }
       _snack('Öğrendim. Benzer sorularda bu bilgiyi önce kullanacağım.');
     } catch (err) {
-      _snack('Kaydedilemedi: $err');
+      _snack('Kaydedilemedi: ${friendlyError(err)}');
     }
   }
 
@@ -502,7 +519,7 @@ class _AskScreenState extends State<AskScreen> {
               FloatingActionButton(
                 tooltip: _phase == _Phase.listening ? 'Dinlemeyi bitir' : 'Sesli sor',
                 onPressed: switch (_phase) {
-                  _Phase.listening => () => s.stt?.stopListening(),
+                  _Phase.listening => () => _bargeBusy ? _barge?.finishNow() : s.stt?.stopListening(),
                   _Phase.idle => _listen,
                   _Phase.thinking => () {
                       _cancelAll();

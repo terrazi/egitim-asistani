@@ -135,3 +135,13 @@ class InfoStrip extends StatelessWidget {
     );
   }
 }
+
+/// Teknik hata metnini kullanıcıya gösterilebilir hâle getirir (sınıf adı ve
+/// yığın izi atılır, uzun metin kısaltılır).
+String friendlyError(Object e) {
+  var t = '$e'.replaceFirst(RegExp(r'^[A-Za-z_]*(Exception|Error)[A-Za-z_]*(\([^)]*\))?:?\s*'), '');
+  t = t.replaceFirst(RegExp(r'^Bad state:\s*'), '');
+  t = t.split('\n').first.trim();
+  if (t.length > 160) t = '${t.substring(0, 160)}…';
+  return t.isEmpty ? 'beklenmeyen bir hata oluştu' : t;
+}

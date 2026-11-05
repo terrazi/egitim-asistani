@@ -52,7 +52,7 @@ class BargeInMonitor {
 
       final pending = BytesBuilder(copy: false);
       final preRoll = <Uint8List>[]; // son ~0,6 sn
-      final speech = BytesBuilder(copy: false);
+      final speech = _speech = BytesBuilder(copy: false);
       var frames = 0;
       var floor = -60.0; // ortam + yankı tabanı (dB)
       final recent = <bool>[];
@@ -122,10 +122,19 @@ class BargeInMonitor {
   /// Konuşma olmadan dinlemeyi bırakır (okuma kendiliğinden bitti vb.).
   Future<void> stop() => _finish(null);
 
+  /// Kullanıcı "dinlemeyi bitir"e bastı: o ana kadar söylenen işlenir.
+  Future<void> finishNow() {
+    final sp = _speech;
+    return _finish(sp == null || sp.isEmpty ? null : sp.takeBytes());
+  }
+
+  BytesBuilder? _speech;
+
   Future<void> _finish(Uint8List? pcm) async {
     final done = _done;
     if (done == null || done.isCompleted) return;
     _done = null;
+    _speech = null;
     await _sub?.cancel();
     _sub = null;
     try {

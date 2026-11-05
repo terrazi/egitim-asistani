@@ -5,7 +5,7 @@ import '../rag/index_store.dart';
 import 'main_shell.dart';
 import 'widgets.dart';
 
-/// "Öğrendiklerim": kitaplardan çıkarılan kavram ve tanımlar ile kullanıcının
+/// "Bilgi Bankası": kitaplardan çıkarılan kavram ve tanımlar ile kullanıcının
 /// öğrettiği bilgiler. Buradan yeni bilgi öğretilebilir, yanlış öğrenilen
 /// kavram silinebilir.
 class ConceptsScreen extends StatefulWidget {
@@ -103,7 +103,7 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
       _load();
       _snack('Öğrendim. Bu bilgiyi bundan sonra kullanacağım.');
     } catch (e) {
-      _snack('Kaydedilemedi: $e');
+      _snack('Kaydedilemedi: ${friendlyError(e)}');
     }
   }
 

@@ -46,7 +46,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     unawaited(s.indexInBackground());
     try {
       final n = await s.ingestor.learnMissing();
-      if (n > 0) _snack('Eski belgelerinden $n kavram ve tanım öğrenildi (Öğrendiklerim).');
+      if (n > 0) _snack('Eski belgelerinden $n kavram ve tanım öğrenildi (Bilgi Bankası).');
     } catch (_) {}
   }
 
@@ -81,7 +81,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       picked = await SystemChannel.pickDocument();
     } catch (e) {
-      _snack('Dosya seçilemedi: $e');
+      _snack('Dosya seçilemedi: ${friendlyError(e)}');
     } finally {
       _picking = false;
     }

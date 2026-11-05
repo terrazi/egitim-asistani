@@ -81,7 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await tts.speak('Merhaba! Ses bu çıkıştan geliyor. Okuma hızı uygunsa böyle kalabilir.');
     } catch (e) {
-      _snack('Seslendirme hatası: $e');
+      _snack('Seslendirme hatası: ${friendlyError(e)}');
     }
   }
 

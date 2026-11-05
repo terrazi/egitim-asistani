@@ -74,7 +74,7 @@ oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
 - **Sohbet modu** (Asistan ekranında sağ üstteki konuşma balonu): cevap
   okununca asistan seni kendiliğinden yeniden dinler; elleri serbest
   konuşursun. "Peki neden?" gibi devam soruları önceki konuyla anlaşılır.
-- **Sözünü kesme:** asistan konuşurken sen konuşmaya başlarsan susar ve
+- **Sözünü kesme:** sohbet modunda asistan konuşurken sen konuşmaya başlarsan susar ve
   seni dinler. *"Kaldığın yerden devam et"* dersen anlatmayı sürdürür; başka
   bir şey sorarsan yeni soruna cevap verir. *"Dur"*, *"yeter"* dersen bekler.
   (Ayarlar → *Konuşurken sözümü kesebileyim*.) Kulaklıkla en iyi çalışır.

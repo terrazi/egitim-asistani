@@ -69,7 +69,7 @@ class _SetupScreenState extends State<SetupScreen> {
     try {
       parts = await SystemChannel.pickModelPack();
     } catch (e) {
-      _fail('Dosya seçici açılamadı: $e');
+      _fail('Dosya seçici açılamadı: ${_clean(e)}');
       return;
     }
     if (parts == null || parts.isEmpty || !mounted) return;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_services.dart';
 import '../camera/camera_source.dart';
 import '../camera/frame_gate.dart';
+import 'widgets.dart';
 
 /// Ayarlarda seçili kamerayı açar; "Bak ve oku" ile en net kareyi seçip
 /// telefonda OCR yapar. Okunan metni çağıran ekrana döndürür.
@@ -32,7 +33,7 @@ class _CameraScreenState extends State<CameraScreen> {
     try {
       await _source.open();
     } catch (e) {
-      _error = '$e';
+      _error = friendlyError(e);
     }
     if (mounted) setState(() => _opening = false);
   }
@@ -58,7 +59,7 @@ class _CameraScreenState extends State<CameraScreen> {
         _error = (_text ?? '').trim().isEmpty ? 'Görüntüde okunabilir yazı bulunamadı.' : null;
       }
     } catch (e) {
-      _error = 'Okuma hatası: $e';
+      _error = 'Okuma hatası: ${friendlyError(e)}';
     }
     if (mounted) setState(() => _reading = false);
   }

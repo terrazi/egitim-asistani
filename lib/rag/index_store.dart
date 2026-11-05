@@ -436,7 +436,7 @@ class IndexStore {
     return out.take(limit).toList();
   }
 
-  /// Kavram listesi (Öğrendiklerim ekranı); [query] verilirse ad veya tanımda arar.
+  /// Kavram listesi (Bilgi Bankası ekranı); [query] verilirse ad veya tanımda arar.
   List<ConceptRow> listConcepts({String query = '', int limit = 300}) {
     final q = trContentTokens(query).map(trStem).toList();
     final rows = q.isEmpty
