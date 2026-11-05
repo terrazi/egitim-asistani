@@ -51,7 +51,7 @@ class Retriever {
     final followUp = previousQuestion != null && trContentTokens(question).length < 3;
     final corrector = _correctorFor(store.vocabulary());
     final mainTokens = corrector.correctTokens(trTokens(question));
-    final prevTokens = followUp ? corrector.correctTokens(trTokens(previousQuestion!)) : const <String>[];
+    final prevTokens = followUp ? corrector.correctTokens(trTokens(previousQuestion)) : const <String>[];
     final query = [...prevTokens, ...mainTokens].join(' ');
     final changed = followUp || mainTokens.join(' ') != trTokens(question).join(' ');
 

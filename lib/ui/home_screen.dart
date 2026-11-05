@@ -7,14 +7,16 @@ import '../app_services.dart';
 import '../core/system_channel.dart';
 import '../rag/doc_ingest.dart';
 import '../rag/index_store.dart';
-import 'ask_screen.dart';
-import 'concepts_screen.dart';
+import 'main_shell.dart';
 import 'reader_screen.dart';
-import 'settings_screen.dart';
+import 'widgets.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.services});
+  const HomeScreen({super.key, required this.services, this.onOpenAssistant});
   final AppServices services;
+
+  /// Alt menüde Asistan bölümüne geçer.
+  final VoidCallback? onOpenAssistant;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -31,7 +33,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    MainShell.tab.addListener(_onTab);
     _learnOld();
+  }
+
+  void _onTab() {
+    if (MainShell.tab.value == 1 && mounted) _refresh();
   }
 
   /// Önceki sürümde eklenmiş belgelerden kavram ve tanımları öğrenir.
@@ -45,6 +52,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _releaseTimer?.cancel();
+    MainShell.tab.removeListener(_onTab);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -141,115 +149,123 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ready = _docs.where((d) => d.status == 'ready').length;
+    final books = _docs.where((d) => d.path != IndexStore.notesPath).toList();
+    final ready = books.where((d) => d.status == 'ready').length;
+    final concepts = s.index.conceptCount();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Belgelerim'),
-        actions: [
-          IconButton(
-            tooltip: 'Öğrendiklerim',
-            icon: const Icon(Icons.psychology_outlined),
-            onPressed: () async {
-              await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ConceptsScreen(services: s)));
-              _refresh();
-            },
-          ),
-          IconButton(
-            tooltip: 'Ayarlar',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () async {
-              await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsScreen(services: s)));
-              if (mounted) setState(() {});
-            },
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Kitaplarım')),
       body: Column(
         children: [
           if (s.modelProblem != null)
-            MaterialBanner(
-              content: Text(s.modelProblem!),
-              leading: const Icon(Icons.info_outline),
-              actions: [
-                TextButton(onPressed: () => setState(() => s.modelProblem = null), child: const Text('Tamam')),
-              ],
+            InfoStrip(
+              icon: Icons.info_outline,
+              text: s.modelProblem!,
+              onClose: () => setState(() => s.modelProblem = null),
             ),
           if (s.needsReindex)
-            MaterialBanner(
-              content: const Text('Yapay zeka anlam araması kuruldu. Eski belgelerin de anlamına göre aranabilmesi '
-                  'için bir kez yeniden dizinle (birkaç dakika sürebilir).'),
-              leading: const Icon(Icons.auto_awesome),
-              actions: [TextButton(onPressed: _reindex, child: const Text('Şimdi dizinle'))],
+            InfoStrip(
+              icon: Icons.auto_awesome,
+              text: 'Yapay zeka anlam araması kuruldu. Eski kitapların da anlamına göre aranabilmesi için '
+                  'bir kez yeniden dizinle (birkaç dakika sürebilir).',
+              action: TextButton(onPressed: _reindex, child: const Text('Şimdi dizinle')),
             ),
           Expanded(
             child: _docs.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.menu_book_outlined, size: 56, color: theme.colorScheme.outline),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'Henüz belge yok.\nDers kitabı veya notlarını (PDF, Word, metin) ekle; '
-                            'hepsi telefonda kalır, internete gönderilmez.',
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
+                ? EmptyState(
+                    icon: Icons.library_books_outlined,
+                    title: 'Henüz kitap yok',
+                    message: 'Ders kitabı veya notlarını (PDF, Word, metin) ekle. Asistan onları okur, içindeki '
+                        'tanım ve kavramları öğrenir; soruları bunlara göre cevaplar. Her şey telefonda kalır.',
+                    action: FilledButton.icon(
+                      onPressed: _addDocument,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Kitap ekle'),
                     ),
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.only(bottom: 96),
-                    itemCount: _docs.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (_, i) {
-                      final d = _docs[i];
-                      return ListTile(
-                        leading: Icon(_iconFor(d), color: d.status == 'error' ? theme.colorScheme.error : null),
-                        title: Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        subtitle: Text(switch (d.status) {
-                          _ when d.path == IndexStore.notesPath => 'Öğrettiğin bilgiler ve düzeltmeler',
-                          'ready' => '${d.pages} sayfa · hazır · ${s.index.conceptCount(docId: d.id)} kavram',
-                          'error' => 'Okunamadı — silip tekrar dene',
-                          _ => 'Yarım kaldı — silip tekrar ekle',
-                        }),
-                        onTap: d.status == 'ready'
-                            ? () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute<void>(builder: (_) => ReaderScreen(services: s, document: d)),
-                                )
-                            : null,
-                        trailing: IconButton(
-                          tooltip: 'Sil',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _delete(d),
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                    children: [
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Row(children: [
+                            _Stat(value: '$ready', label: 'kitap'),
+                            _Stat(value: '$concepts', label: 'öğrenilen kavram'),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: FilledButton.tonalIcon(
+                                  onPressed: widget.onOpenAssistant,
+                                  icon: const Icon(Icons.forum_outlined),
+                                  label: const Text('Soru sor'),
+                                ),
+                              ),
+                            ),
+                          ]),
                         ),
-                      );
-                    },
+                      ),
+                      const SizedBox(height: 16),
+                      for (final d in _docs) ...[
+                        Card(child: _docTile(theme, d)),
+                        const SizedBox(height: 8),
+                      ],
+                    ],
                   ),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addDocument,
-        icon: const Icon(Icons.add),
-        label: const Text('Belge ekle'),
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-            icon: Icon(s.speechReady ? Icons.forum_outlined : Icons.keyboard),
-            label: Text(ready == 0 && !s.aiReady ? 'Soru sor (önce belge ekle)' : 'Asistanla konuş'),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => AskScreen(services: s)),
+      floatingActionButton: _docs.isEmpty
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _addDocument,
+              icon: const Icon(Icons.add),
+              label: const Text('Kitap ekle'),
             ),
-          ),
-        ),
+    );
+  }
+
+  Widget _docTile(ThemeData theme, DocumentRow d) {
+    final notes = d.path == IndexStore.notesPath;
+    return ListTile(
+      leading: IconBadge(icon: _iconFor(d)),
+      title: Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
+      subtitle: Text(switch (d.status) {
+        _ when notes => 'Öğrettiğin bilgiler ve düzeltmeler',
+        'ready' => '${d.pages} sayfa · ${s.index.conceptCount(docId: d.id)} kavram öğrenildi',
+        'error' => 'Okunamadı — silip tekrar dene',
+        _ => 'Yarım kaldı — silip tekrar ekle',
+      }),
+      onTap: d.status == 'ready'
+          ? () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => ReaderScreen(services: s, document: d)),
+              )
+          : null,
+      trailing: IconButton(
+        tooltip: 'Sil',
+        icon: Icon(Icons.delete_outline, color: theme.colorScheme.onSurfaceVariant),
+        onPressed: () => _delete(d),
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label});
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value, style: theme.textTheme.headlineSmall?.copyWith(color: theme.colorScheme.primary)),
+          Text(label, style: theme.textTheme.bodySmall),
+        ],
       ),
     );
   }

@@ -1,0 +1,141 @@
+// Arayüzün ekran görüntülerini üretir (GitHub'da "Ekran görüntüleri" iş akışı):
+//   flutter test --update-goldens deneme/ekran_goruntuleri_test.dart
+// Çıktı: deneme/goldens/*.png
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:egitim_asistani/app_services.dart';
+import 'package:egitim_asistani/rag/embedder.dart';
+import 'package:egitim_asistani/rag/llm_engine.dart';
+import 'package:egitim_asistani/ui/app_theme.dart';
+import 'package:egitim_asistani/ui/main_shell.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeLlm implements LlmEngine {
+  _FakeLlm(this.reply);
+  final String reply;
+  @override
+  String get name => 'Qwen3.5 4B';
+  @override
+  Future<void> warmUp() async {}
+  @override
+  Stream<String> chat(List<ChatTurn> turns,
+      {int maxTokens = 256,
+      double temperature = 0.3,
+      int thinkBudget = 0,
+      void Function(String thought)? onThinking,
+      String? grammar}) async* {
+    for (final w in reply.split(' ')) {
+      yield '$w ';
+    }
+  }
+
+  @override
+  void cancel() {}
+  @override
+  Future<void> release() async {}
+}
+
+Future<void> _fonts() async {
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '';
+  final dir = '$root/bin/cache/artifacts/material_fonts';
+  Future<ByteData> load(String f) async => ByteData.view((await File('$dir/$f').readAsBytes()).buffer);
+  final roboto = FontLoader('Roboto');
+  for (final f in ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'Roboto-Light.ttf', 'Roboto-Black.ttf']) {
+    if (File('$dir/$f').existsSync()) roboto.addFont(load(f));
+  }
+  await roboto.load();
+  final icons = FontLoader('MaterialIcons')..addFont(load('MaterialIcons-Regular.otf'));
+  await icons.load();
+}
+
+const _xvi = '''XVI. YÜZYIL TÜRK EDEBİYATI
+Fuzulî, hayatı boyunca Bağdat ve Kerbela çevresinde yaşamış büyük bir divan şairidir. Leyla vü Mecnun mesnevisi ile tanınır.
+Bakî, İstanbul'da bir müezzin çocuğu olarak dünyaya gelmiş ve Kanunî'nin en gözde şairi olmuştur.
+Lamiî Çelebi, Camî'nin eserlerini Türkçeye çevirdiği için Camî-i Rûm diye tanınır.''';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late AppServices s;
+
+  setUpAll(() async {
+    await _fonts();
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    m.setMockMethodCallHandler(const MethodChannel('com.llfbandit.record/messages'),
+        (c) async => c.method == 'listInputDevices' ? <Object>[] : (c.method == 'hasPermission' ? true : null));
+    m.setMockMethodCallHandler(const MethodChannel('egitim/system'), (c) async {
+      return switch (c.method) {
+        'totalRamMb' => 8192,
+        'freeStorageMb' => 41000,
+        'cpuCores' => 10,
+        'thermalLoad' => 0.2,
+        'listOutputs' => <Object>[],
+        _ => null,
+      };
+    });
+    SharedPreferences.setMockInitialValues({'conversationMode': true});
+    s = await AppServices.createAt(Directory.systemTemp.createTempSync('ekran').path);
+
+    final emb = HashingEmbedder();
+    for (final (title, pages) in [
+      ('XVI. Yüzyıl Türk Edebiyatı', 183),
+      ('II. Abdülhamit Dönemi Türk Edebiyatı', 191),
+      ('Çağdaş Türk Yazı Dilleri I', 206),
+    ]) {
+      final id = s.index.addDocument(title, '/kitap.pdf');
+      s.index.addChunks(id, [
+        (page: 12, heading: 'Giriş', text: _xvi, vector: await emb.embedDocument(title: 'Giriş', text: _xvi)),
+      ]);
+      s.index.setConcepts(id, [
+        (term: 'Fuzulî', definition: 'Fuzulî, Bağdat ve Kerbela çevresinde yaşamış divan şairidir.', page: 72, kind: 'tanim'),
+        (term: 'Bakî', definition: 'Bakî, Kanunî devrinin sultanü\'ş-şuarası olan divan şairidir.', page: 72, kind: 'tanim'),
+        (term: 'Camî-i Rûm', definition: 'Lamiî Çelebi\'nin Camî çevirileri nedeniyle aldığı unvandır.', page: 112, kind: 'tanim'),
+      ]);
+      s.index.setDocumentStatus(id, 'ready', pages: pages);
+      s.index.setMeta('kavram_$id', '3');
+    }
+    s.index.setMeta('embedder', emb.id);
+  });
+
+  Future<void> shot(WidgetTester tester, String name, {int tab = 0, bool dark = false, Future<void> Function()? act}) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      home: MainShell(services: s, initialIndex: tab),
+    ));
+    await tester.pump(const Duration(milliseconds: 500));
+    if (act != null) await act();
+    await expectLater(find.byType(MainShell), matchesGoldenFile('goldens/$name.png'));
+  }
+
+  testWidgets('asistan karşılama', (t) => shot(t, '1_asistan'));
+  testWidgets('kitaplar', (t) => shot(t, '3_kitaplarim', tab: 1));
+  testWidgets('bilgi bankası', (t) => shot(t, '4_bilgi_bankasi', tab: 2));
+  testWidgets('ayarlar', (t) => shot(t, '5_ayarlar', tab: 3));
+  testWidgets('kitaplar gece', (t) => shot(t, '6_kitaplarim_gece', tab: 1, dark: true));
+  testWidgets('soru çözümü', (t) async {
+    s.solver.llm = _FakeLlm('A) Bakî: YANLIŞ - Bakî İstanbul\'da doğmuş, Kanunî\'nin şairidir.\n'
+        'B) Fuzulî: DOĞRU - Bağdat ve Kerbela çevresinde yaşamış, Leyla vü Mecnun\'u yazmıştır.\n'
+        'C) Lamiî Çelebi: YANLIŞ - Bursalıdır, Camî-i Rûm diye tanınır.\n'
+        'D) Hayalî: YANLIŞ - Leyla vü Mecnun mesnevisi ona ait değildir.\nCEVAP: B');
+    await shot(t, '2_asistan_cozum', act: () async {
+      await t.enterText(find.byType(TextField).first,
+          'Hayatı boyunca Bağdat ve Kerbela çevresinde yaşayan, Leyla vü Mecnun mesnevisiyle tanınan şair hangisidir?\n'
+          'A) Bakî\nB) Fuzulî\nC) Lamiî Çelebi\nD) Hayalî');
+      await t.testTextInput.receiveAction(TextInputAction.send);
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+}

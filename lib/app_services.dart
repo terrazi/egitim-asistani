@@ -59,9 +59,15 @@ class AppServices {
   String? modelWarning;
 
   static Future<AppServices> create() async {
+    final docsDir = await getApplicationDocumentsDirectory();
+    return createAt(docsDir.path);
+  }
+
+  /// [dir] klasöründe kurulur (uygulama belgeler klasörü; testlerde geçici klasör).
+  static Future<AppServices> createAt(String dir) async {
     final settings = await SettingsStore.load();
     final profile = await DeviceProfile.detect();
-    final docsDir = await getApplicationDocumentsDirectory();
+    final docsDir = Directory(dir);
     final index = IndexStore.open('${docsDir.path}/indeks.sqlite');
     final embedder = SwitchableEmbedder(HashingEmbedder());
 

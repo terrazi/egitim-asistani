@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../rag/index_store.dart';
+import 'main_shell.dart';
+import 'widgets.dart';
 
 /// "Öğrendiklerim": kitaplardan çıkarılan kavram ve tanımlar ile kullanıcının
 /// öğrettiği bilgiler. Buradan yeni bilgi öğretilebilir, yanlış öğrenilen
@@ -24,11 +26,17 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
   @override
   void initState() {
     super.initState();
+    MainShell.tab.addListener(_onTab);
     _load();
+  }
+
+  void _onTab() {
+    if (MainShell.tab.value == 2 && mounted) _load();
   }
 
   @override
   void dispose() {
+    MainShell.tab.removeListener(_onTab);
     _search.dispose();
     super.dispose();
   }
@@ -58,7 +66,6 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
                 decoration: const InputDecoration(
                   labelText: 'Kavram (isteğe bağlı)',
                   hintText: 'ör. Fotosentez',
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),
@@ -69,7 +76,6 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
                 decoration: const InputDecoration(
                   labelText: 'Bilgi / tanım',
                   hintText: 'ör. Yeşil bitkilerin ışık enerjisiyle besin üretmesidir.',
-                  border: OutlineInputBorder(),
                 ),
               ),
             ],
@@ -159,7 +165,7 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Öğrendiklerim')),
+      appBar: AppBar(title: const Text('Bilgi Bankası')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _teach,
         icon: const Icon(Icons.add_comment_outlined),
@@ -174,8 +180,6 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
                 hintText: 'Kavram veya tanımda ara…',
-                border: const OutlineInputBorder(),
-                isDense: true,
                 suffixIcon: _search.text.isEmpty
                     ? null
                     : IconButton(
@@ -203,29 +207,32 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
           ),
           Expanded(
             child: _items.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        _total == 0
-                            ? 'Belge eklediğinde içindeki tanımlar ("… denir", "… nedir?", "Kavram: tanım" gibi) '
-                                'kendiliğinden öğrenilir. "Bilgi öğret" ile kendin de ekleyebilirsin.'
-                            : 'Aramaya uyan kavram yok.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                ? EmptyState(
+                    icon: Icons.psychology_outlined,
+                    title: _total == 0 ? 'Bilgi bankası boş' : 'Sonuç yok',
+                    message: _total == 0
+                        ? 'Kitap eklediğinde içindeki tanımlar ("… denir", "… nedir?", "Kavram: tanım" gibi) '
+                            'kendiliğinden öğrenilir. "Bilgi öğret" ile kendin de ekleyebilirsin.'
+                        : 'Aramaya uyan kavram yok.',
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.only(bottom: 96),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                     itemCount: _items.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (_, i) {
                       final c = _items[i];
-                      return ListTile(
-                        leading: Icon(c.kind == 'ogretilen' ? Icons.school : Icons.menu_book_outlined),
-                        title: Text(c.term),
-                        subtitle: Text(c.definition, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        onTap: () => _open(c),
+                      return Card(
+                        child: ListTile(
+                          leading: IconBadge(icon: c.kind == 'ogretilen' ? Icons.school : Icons.menu_book_outlined),
+                          title: Text(c.term, style: Theme.of(context).textTheme.titleMedium),
+                          subtitle: Text(
+                            '${c.definition}\n${_origin(c)}',
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          isThreeLine: true,
+                          onTap: () => _open(c),
+                        ),
                       );
                     },
                   ),

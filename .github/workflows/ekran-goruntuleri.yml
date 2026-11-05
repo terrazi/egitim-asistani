@@ -1,0 +1,32 @@
+# Arayüzün ekran görüntülerini üretir (telefon boyutunda, açık ve gece tema).
+name: Ekran görüntüleri
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  goruntu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.x
+          cache: true
+      - run: flutter pub get
+      - name: Birim testleri
+        continue-on-error: true
+        run: flutter test
+      - name: Ekran görüntülerini üret
+        run: flutter test --update-goldens deneme/ekran_goruntuleri_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ekran-goruntuleri
+          path: deneme/goldens/*.png
+          if-no-files-found: warn

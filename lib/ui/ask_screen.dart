@@ -7,10 +7,12 @@ import '../audio/stt_service.dart';
 import '../audio/barge_in.dart';
 import '../audio/interrupt.dart';
 import '../rag/answerer.dart';
+import '../rag/index_store.dart';
 import '../rag/llm_engine.dart';
 import '../rag/question_parser.dart';
 import '../rag/solver.dart';
 import 'camera_screen.dart';
+import 'widgets.dart';
 
 enum _Phase { idle, listening, decoding, thinking }
 
@@ -446,7 +448,13 @@ class _AskScreenState extends State<AskScreen> {
         controller: _scroll,
         padding: const EdgeInsets.all(16),
         children: [
-          if (_items.isEmpty && !busy) _Intro(services: s),
+          if (_items.isEmpty && !busy)
+            _Intro(
+              services: s,
+              onExample: (t) => setState(() => _text.text = t),
+              onListen: s.speechReady ? _listen : null,
+              onCamera: _fromCamera,
+            ),
           for (final e in _items) ...[
             _QuestionBubble(text: e.question),
             if (e.answer != null)
@@ -480,7 +488,6 @@ class _AskScreenState extends State<AskScreen> {
                   maxLines: 5,
                   decoration: InputDecoration(
                     hintText: 'Yazarak sor…',
-                    border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       tooltip: 'Gönder',
                       icon: const Icon(Icons.send),
@@ -518,35 +525,97 @@ class _AskScreenState extends State<AskScreen> {
 }
 
 class _Intro extends StatelessWidget {
-  const _Intro({required this.services});
+  const _Intro({required this.services, required this.onExample, this.onListen, this.onCamera});
   final AppServices services;
+  final void Function(String text) onExample;
+  final VoidCallback? onListen;
+  final VoidCallback? onCamera;
 
   @override
   Widget build(BuildContext context) {
     final s = services;
-    final lines = <String>[
-      if (s.speechReady) 'Mikrofona dokun ve sorunu söyle; sustuğunda dinleme biter.' else 'Sorunu yaz.',
-      'Kameradan kitaptaki soruyu da okutabilirsin.',
-      'Test sorusu sorabilirsin: soruyu şıklarıyla yaz, kameradan okut ya da söyle ("a şıkkı …, be şıkkı …"). '
-          'Her şıkkı kitaplarından öğrendiklerine göre tek tek değerlendirip cevaplar.',
-      if (s.aiReady)
-        'Yapay zeka (${s.llm!.name}) cevabı belgelerine dayanarak açıklar; kaynak ve sayfa gösterilir.'
-      else
-        'Cevaplar belgelerinden alıntıdır. Yapay zeka açıklaması için model paketini kur.',
-      if (s.speechReady) 'Sağ üstteki sohbet simgesiyle elleri serbest sohbet modunu aç.',
+    final theme = Theme.of(context);
+    final books = s.index.listDocuments().where((d) => d.status == 'ready' && d.path != IndexStore.notesPath).length;
+    final chips = <(IconData, String, bool)>[
+      (Icons.auto_awesome, s.aiReady ? 'Yapay zeka: ${s.llm!.name}' : 'Yapay zeka kurulu değil', s.aiReady),
+      (Icons.record_voice_over_outlined, s.speechReady ? 'Sesli konuşma hazır' : 'Ses kurulu değil', s.speechReady),
+      (Icons.library_books_outlined, '$books kitap', books > 0),
     ];
     return Padding(
-      padding: const EdgeInsets.only(top: 32),
+      padding: const EdgeInsets.only(top: 8),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.forum_outlined, size: 48, color: Theme.of(context).colorScheme.primary),
+          Text('Merhaba!', style: theme.textTheme.headlineSmall),
+          const SizedBox(height: 4),
+          Text(
+            'Kitaplarından öğrendiklerimle sorularını cevaplar, test sorularını şık şık çözerim.',
+            style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
           const SizedBox(height: 12),
-          for (final l in lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(l, textAlign: TextAlign.center),
-            ),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (icon, label, ok) in chips)
+              Chip(
+                avatar: Icon(icon, size: 18, color: ok ? theme.colorScheme.primary : theme.colorScheme.error),
+                label: Text(label),
+                visualDensity: VisualDensity.compact,
+              ),
+          ]),
+          const SizedBox(height: 20),
+          Text('Neler yapabilirim?', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          _Suggestion(
+            icon: Icons.mic_none,
+            title: 'Sesli sor',
+            text: 'Mikrofona dokun ve sorunu söyle; sustuğunda dinleme biter. Sağ üstteki sohbet simgesiyle '
+                'elleri serbest konuşabilir, konuşurken sözümü kesebilirsin.',
+            onTap: onListen,
+          ),
+          _Suggestion(
+            icon: Icons.quiz_outlined,
+            title: 'Test sorusu çöz',
+            text: 'Soruyu şıklarıyla yaz ya da söyle ("a şıkkı …, be şıkkı …"). Her şıkkı tek tek değerlendiririm.',
+            onTap: () => onExample('Aşağıdakilerden hangisi …?\nA) \nB) \nC) \nD) \nE) '),
+          ),
+          _Suggestion(
+            icon: Icons.photo_camera_outlined,
+            title: 'Kameradan okut',
+            text: 'Kitaptaki soruyu kameraya göster; okuyup çözerim.',
+            onTap: onCamera,
+          ),
+          _Suggestion(
+            icon: Icons.menu_book_outlined,
+            title: 'Kitaptan sor',
+            text: 'Örneğin: "Edebiyat-ı Cedide nedir?" Cevabın altında kaynak kitap ve sayfa yazar.',
+            onTap: () => onExample('Edebiyat-ı Cedide nedir?'),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _Suggestion extends StatelessWidget {
+  const _Suggestion({required this.icon, required this.title, required this.text, this.onTap});
+  final IconData icon;
+  final String title;
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          onTap: onTap,
+          leading: IconBadge(icon: icon),
+          title: Text(title, style: theme.textTheme.titleMedium),
+          subtitle: Text(text),
+          trailing: onTap == null ? null : Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
+        ),
       ),
     );
   }
@@ -562,13 +631,18 @@ class _QuestionBubble extends StatelessWidget {
     return Align(
       alignment: Alignment.centerRight,
       child: Container(
-        margin: const EdgeInsets.only(left: 48, bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        margin: const EdgeInsets.only(left: 48, bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: theme.colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular(16),
+          color: theme.colorScheme.primary,
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(18),
+            topRight: Radius.circular(18),
+            bottomLeft: Radius.circular(18),
+            bottomRight: Radius.circular(4),
+          ),
         ),
-        child: Text(text, style: TextStyle(color: theme.colorScheme.onPrimaryContainer)),
+        child: Text(text, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onPrimary)),
       ),
     );
   }
@@ -947,7 +1021,6 @@ class _CorrectionDialogState extends State<_CorrectionDialog> {
               decoration: InputDecoration(
                 labelText: hasOptions ? 'Neden? (isteğe bağlı)' : 'Doğru cevap / açıklama',
                 hintText: hasOptions ? 'ör. Tanımdaki "ışık enerjisi" fotosentezi gösterir.' : null,
-                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 8),

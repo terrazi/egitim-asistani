@@ -3,6 +3,7 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 
 import 'app_services.dart';
+import 'ui/app_theme.dart';
 import 'ui/setup_screen.dart';
 
 Future<void> main() async {
@@ -20,18 +21,12 @@ class EgitimAsistaniApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF2F5D8A);
     return MaterialApp(
       title: 'Eğitim Asistanı',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: seed),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: ThemeMode.system,
       home: SetupScreen(services: services),
     );
   }

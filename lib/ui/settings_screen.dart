@@ -12,6 +12,7 @@ import '../camera/uvc_camera_source.dart';
 import '../rag/answerer.dart';
 import 'camera_screen.dart';
 import 'setup_screen.dart';
+import 'widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.services});
@@ -128,10 +129,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [IconButton(tooltip: 'Cihazları yenile', onPressed: _loadDevices, icon: const Icon(Icons.refresh))],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        children: _grouped([
           // ------------------------------------------------ Mikrofon
-          const _Header('Mikrofon', icon: Icons.mic_none),
+          const _Header('Mikrofon', icon: Icons.mic_none, subtitle: 'Sesli soru ve söz kesme için kullanılır'),
           DropdownButton<String?>(
             isExpanded: true,
             value: micKnown ? st.micId : null,
@@ -167,7 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           // ------------------------------------------------ Ses çıkışı
-          const _Header('Ses çıkışı', icon: Icons.headphones_outlined),
+          const _Header('Ses ve okuma', icon: Icons.headphones_outlined, subtitle: 'Cevapların okunacağı hoparlör veya kulaklık'),
           if (Platform.isAndroid) ...[
             DropdownButton<String?>(
               isExpanded: true,
@@ -235,7 +236,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           // ------------------------------------------------ Kamera
-          const _Header('Kamera', icon: Icons.photo_camera_outlined),
+          const _Header('Kamera', icon: Icons.photo_camera_outlined, subtitle: 'Kitaptaki soruyu okutmak için'),
           DropdownButton<CameraKind>(
             isExpanded: true,
             value: cam.kind,
@@ -279,7 +280,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               keyboardType: TextInputType.url,
               autocorrect: false,
               decoration: InputDecoration(
-                border: const OutlineInputBorder(),
                 labelText: cam.kind == CameraKind.rtsp ? 'RTSP adresi' : 'Tek kare (JPEG) adresi',
                 hintText: cam.kind == CameraKind.rtsp ? 'rtsp://192.168.1.50:554/stream1' : 'http://192.168.4.1/capture',
               ),
@@ -308,7 +308,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           // ------------------------------------------------ Yapay zeka
-          const _Header('Yapay zeka', icon: Icons.auto_awesome_outlined),
+          const _Header('Yapay zeka', icon: Icons.auto_awesome_outlined, subtitle: 'Cevaplama ve soru çözme davranışı'),
           if (s.aiReady) ...[
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -366,7 +366,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Text('Yapay zeka dil modeli kurulu değil. Aşağıdan model paketini kur.'),
 
           // ------------------------------------------------ Model paketi
-          const _Header('Model paketi (telefonda)', icon: Icons.inventory_2_outlined),
+          const _Header('Model paketi', icon: Icons.inventory_2_outlined, subtitle: 'Telefona kurulu yapay zeka modelleri'),
           if (s.models != null) ...[
             _info('Konuşma tanıma', 'Whisper ${s.models!.whisperSize} (Türkçe)'),
             _info('Seslendirme', 'Piper · ${s.models!.voiceName} · ${s.models!.voiceLicense}'),
@@ -390,14 +390,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           // ------------------------------------------------ Cihaz
-          const _Header('Cihaz', icon: Icons.phone_android),
+          const _Header('Hakkında', icon: Icons.info_outline, subtitle: 'Eğitim Asistanı 0.5 · telefon bilgisi ve gizlilik'),
           Text(s.profile.summary),
           const SizedBox(height: 4),
           const Text('Tüm işlemler telefonda yapılır. Doküman, ses ve görüntü internete gönderilmez.'),
           const SizedBox(height: 32),
-        ],
+        ]),
       ),
     );
+  }
+
+  /// Başlıklardan (_Header) bölünen ayarları ayrı kartlara yerleştirir.
+  List<Widget> _grouped(List<Widget> items) {
+    final out = <Widget>[];
+    _Header? head;
+    var group = <Widget>[];
+    void flush() {
+      final h = head;
+      if (h != null) {
+        out
+          ..add(SectionCard(icon: h.icon, title: h.title, subtitle: h.subtitle, children: group))
+          ..add(const SizedBox(height: 16));
+      } else {
+        out.addAll(group);
+      }
+      group = <Widget>[];
+    }
+
+    for (final w in items) {
+      if (w is _Header) {
+        flush();
+        head = w;
+      } else {
+        group.add(w);
+      }
+    }
+    flush();
+    return out;
   }
 
   bool _kindAvailable(CameraKind k) {
@@ -417,10 +446,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
 }
 
+/// Ayar bölümü başlığı (kartlara bölmek için işaret olarak da kullanılır).
 class _Header extends StatelessWidget {
-  const _Header(this.title, {required this.icon});
+  const _Header(this.title, {required this.icon, this.subtitle});
   final String title;
   final IconData icon;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) => Padding(
