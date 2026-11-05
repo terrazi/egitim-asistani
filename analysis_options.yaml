@@ -1,0 +1,11 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - .model_indirme/**
+
+linter:
+  rules:
+    curly_braces_in_flow_control_structures: false
+    avoid_print: true

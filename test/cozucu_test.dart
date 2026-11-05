@@ -1,0 +1,283 @@
+import 'dart:typed_data';
+
+import 'package:egitim_asistani/rag/answerer.dart';
+import 'package:egitim_asistani/rag/chunker.dart';
+import 'package:egitim_asistani/rag/concepts.dart';
+import 'package:egitim_asistani/rag/embedder.dart';
+import 'package:egitim_asistani/rag/index_store.dart';
+import 'package:egitim_asistani/rag/llm_engine.dart';
+import 'package:egitim_asistani/rag/question_parser.dart';
+import 'package:egitim_asistani/rag/retriever.dart';
+import 'package:egitim_asistani/rag/solver.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Hazır cevabı kelime kelime "üreten" sahte dil modeli.
+class FakeLlm implements LlmEngine {
+  FakeLlm(this.reply);
+  final String reply;
+  List<ChatTurn>? lastTurns;
+
+  @override
+  String get name => 'Sahte model';
+
+  @override
+  Future<void> warmUp() async {}
+
+  @override
+  Stream<String> chat(
+    List<ChatTurn> turns, {
+    int maxTokens = 256,
+    double temperature = 0.3,
+    int thinkBudget = 0,
+    void Function(String thought)? onThinking,
+  }) async* {
+    lastTurns = turns;
+    for (final w in reply.split(' ')) {
+      yield '$w ';
+    }
+  }
+
+  @override
+  void cancel() {}
+
+  @override
+  Future<void> release() async {}
+}
+
+const _page12 = '''ÜNİTE 3 FOTOSENTEZ
+Fotosentez, yeşil bitkilerin güneş ışığını kullanarak karbondioksit ve sudan besin ürettiği süreçtir. Bu süreç kloroplastlarda gerçekleşir ve sonunda oksijen açığa çıkar.
+Canlıların besin üretme sürecine fotosentez denir. Hücrenin dışını saran ince zara hücre zarı denir.
+Osmanlı Devleti'nde, tımar sistemi uygulanmıştır.
+Bu nedenle, fotosentez önemlidir.
+Mitoz ise vücut hücrelerinde görülen bölünmedir.
+Kloroplast: Fotosentezin gerçekleştiği organeldir.
+Kazanımlar: Öğrenci fotosentezi açıklar.''';
+
+const _page14 = '''Solunum nedir?
+Solunum, besinlerin parçalanarak enerji elde edilmesidir. Solunum mitokondride gerçekleşir.
+Hücre zarı seçici geçirgendir. Hücre zarı, madde alışverişini kontrol eder.''';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Soru çözümleme', () {
+    test('alt alta seçenekler', () {
+      final q = parseQuestion('Yeşil bitkilerin ışık enerjisiyle besin üretmesine ne denir?\n'
+          'A) Solunum\nB) Fotosentez\nC) Boşaltım\nD) Sindirim\nE) Dolaşım');
+      expect(q.kind, QuestionKind.coktanSecmeli);
+      expect(q.options.map((o) => o.letter).join(), 'ABCDE');
+      expect(q.option('B')!.text, 'Fotosentez');
+      expect(q.negative, isFalse);
+    });
+
+    test('tek satırda küçük harfli seçenekler ve olumsuz soru', () {
+      final q = parseQuestion('Aşağıdakilerden hangisi fotosentezin özelliklerinden biri değildir? '
+          'a) Kloroplastta gerçekleşir b) Işık enerjisi gerekir c) Oksijen açığa çıkar d) Mitokondride gerçekleşir');
+      expect(q.options.length, 4);
+      expect(q.option('D')!.text, 'Mitokondride gerçekleşir');
+      expect(q.negative, isTrue);
+    });
+
+    test('sesli sorulan seçenekler ("be şıkkı")', () {
+      final q = parseQuestion('Yukarıdaki tanım hangisine aittir a şıkkı mitoz be şıkkı mayoz ce şıkkı fotosentez de şıkkı solunum');
+      expect(q.kind, QuestionKind.coktanSecmeli);
+      expect(q.options.map((o) => o.text).toList(), ['mitoz', 'mayoz', 'fotosentez', 'solunum']);
+    });
+
+    test('öncüllü soru', () {
+      final q = parseQuestion('Fotosentez ile ilgili,\nI. Kloroplastta gerçekleşir.\nII. Oksijen tüketilir.\n'
+          'III. Işık enerjisi kullanılır.\nifadelerinden hangileri doğrudur?\n'
+          'A) Yalnız I\nB) Yalnız II\nC) I ve III\nD) II ve III\nE) I, II ve III');
+      expect(q.kind, QuestionKind.oncullu);
+      expect(q.statements.length, 3);
+      expect(q.optionStatements(q.option('C')!), {1, 3});
+      expect(q.question, contains('hangileri'));
+    });
+
+    test('doğru/yanlış ve açık uçlu soru', () {
+      final tf = parseQuestion('Fotosentez kloroplastta gerçekleşir. Doğru mu yanlış mı?');
+      expect(tf.kind, QuestionKind.dogruYanlis);
+      expect(tf.statements.single, contains('kloroplastta'));
+      expect(parseQuestion('Fotosentez nedir?').kind, QuestionKind.acik);
+    });
+
+    test('sonraki soru numarası son seçeneğe karışmaz', () {
+      final q = parseQuestion('Hangisi Atatürk ilkelerinden biri değildir?\nA) Cumhuriyetçilik\nB) Halkçılık\n'
+          'C) Laiklik\nD) Saltanatçılık\nE) Milliyetçilik\n\n5. Sonraki soru metni');
+      expect(q.option('E')!.text, 'Milliyetçilik');
+      expect(q.negative, isTrue);
+    });
+
+    test('olumsuzluk sezgisi', () {
+      expect(isNegativeQuestion('Hangisi ile ulaşılamaz?'), isTrue);
+      expect(isNegativeQuestion('Hangisinde görülmez?'), isTrue);
+      expect(isNegativeQuestion('Hangisi doğrudur?'), isFalse);
+    });
+  });
+
+  group('Kitaptan öğrenme (kavramlar)', () {
+    test('tanım kalıpları yakalanır, başlık ve zarflar karışmaz', () {
+      final c = extractConcepts([const PageText(12, _page12), const PageText(14, _page14)]);
+      final terms = c.map((x) => x.term.toLowerCase()).toSet();
+      expect(terms, containsAll(['fotosentez', 'hücre zarı', 'mitoz', 'kloroplast', 'solunum']));
+      expect(terms.any((t) => t.contains('osmanlı') || t.contains('nedenle') || t.contains('kazanım')), isFalse);
+      final foto = c.firstWhere((x) => x.term == 'Fotosentez');
+      expect(foto.definition, startsWith('Fotosentez, yeşil bitkilerin'));
+      expect(foto.page, 12);
+    });
+  });
+
+  group('Soru çözücü', () {
+    late IndexStore store;
+    late Retriever retriever;
+    late DocumentPagesFixture fx;
+
+    setUp(() async {
+      store = IndexStore.open(':memory:');
+      final embedder = HashingEmbedder();
+      fx = await DocumentPagesFixture.load(store, embedder);
+      retriever = Retriever(store, embedder);
+    });
+
+    tearDown(() => store.dispose());
+
+    const defQuestion = 'Yeşil bitkilerin ışık enerjisini kullanarak karbondioksit ve sudan besin üretmesine ne denir?\n'
+        'A) Solunum\nB) Fotosentez\nC) Boşaltım\nD) Sindirim';
+
+    test('tanım sorusu: tanım bilgi bankasından bulunur (yapay zekasız)', () async {
+      expect(fx.concepts, greaterThan(3));
+      final solver = QuestionSolver(store: store, retriever: retriever);
+      final a = await solver.solve(parseQuestion(defQuestion));
+      expect(a.mode, AnswerMode.cozum);
+      expect(a.solution!.answer, 'B');
+      expect(a.lowConfidence, isTrue); // yapay zekasız tahmin
+      expect(a.sources, isNotEmpty);
+    });
+
+    test('yapay zeka her şıkkı değerlendirir; cevap değerlendirmeden seçilir', () async {
+      final llm = FakeLlm('A) YANLIŞ - Solunum besini parçalar.\nB) DOĞRU - Tanım fotosentezi anlatıyor [1].\n'
+          'C) YANLIŞ - Boşaltım atık atmaktır.\nD) YANLIŞ - Sindirim besinleri parçalar.\nCEVAP: B');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final spoken = <String>[];
+      final a = await solver.solve(parseQuestion(defQuestion), onSpeak: spoken.add);
+      final s = a.solution!;
+      expect(s.byAi, isTrue);
+      expect(s.answer, 'B');
+      expect(s.options.where((v) => v.fits == false).length, 3);
+      expect(s.explanation, contains('fotosentez'));
+      expect(spoken.single, startsWith('Cevap be şıkkı'));
+      // İstemde kitaptaki tanım ve seçenekler bulunur.
+      final prompt = llm.lastTurns!.last.text;
+      expect(prompt, contains('yeşil bitkilerin'));
+      expect(prompt, contains('B) Fotosentez'));
+    });
+
+    test('olumsuz soruda uymayan şık seçilir (model son harfi karıştırsa da)', () async {
+      final llm = FakeLlm('A) DOĞRU - kloroplastta olur.\nB) DOĞRU - ışık gerekir.\nC) DOĞRU - oksijen çıkar.\n'
+          'D) YANLIŞ - fotosentez mitokondride değil kloroplastta olur.\nCEVAP: A');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final a = await solver.solve(parseQuestion('Aşağıdakilerden hangisi fotosentezin özelliklerinden biri değildir?\n'
+          'A) Kloroplastta gerçekleşir\nB) Işık enerjisi gerekir\nC) Oksijen açığa çıkar\nD) Mitokondride gerçekleşir'));
+      expect(a.solution!.answer, 'D');
+      expect(a.speechText, contains('uymayan'));
+    });
+
+    test('öncüllü soruda doğru öncül kümesi seçenekle eşlenir', () async {
+      final llm = FakeLlm('I) DOĞRU - kloroplastta olur.\nII) YANLIŞ - oksijen üretilir.\nIII) DOĞRU - ışık kullanılır.\nCEVAP: E');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
+      final a = await solver.solve(parseQuestion('Fotosentez ile ilgili,\nI. Kloroplastta gerçekleşir.\n'
+          'II. Oksijen tüketilir.\nIII. Işık enerjisi kullanılır.\nifadelerinden hangileri doğrudur?\n'
+          'A) Yalnız I\nB) Yalnız II\nC) I ve III\nD) II ve III\nE) I, II ve III'));
+      expect(a.solution!.answer, 'C');
+    });
+
+    test('doğru/yanlış sorusu kitaptan doğrulanır (yapay zekasız)', () async {
+      final solver = QuestionSolver(store: store, retriever: retriever);
+      final a = await solver.solve(parseQuestion('Fotosentez kloroplastlarda gerçekleşir. Doğru mu yanlış mı?'));
+      expect(a.solution!.statements.single.fits, isTrue);
+    });
+
+    test('düzeltmeden öğrenir: aynı soru öğretilen cevapla gelir', () async {
+      final q = parseQuestion('Hangisi bir organeldir?\nA) Doku\nB) Kloroplast\nC) Organ');
+      store.addChunks(store.notesDocumentId(), [
+        (
+          page: 1,
+          heading: 'Düzeltme',
+          text: QuestionSolver.noteFor(q, 'B', explanation: 'Kloroplast hücredeki bir organeldir.'),
+          vector: Float32List(HashingEmbedder().dim),
+        ),
+      ]);
+      // Seçeneklerin sırası değişse bile metne göre bulunur.
+      final shuffled = parseQuestion('Hangisi bir organeldir?\nA) Kloroplast\nB) Organ\nC) Doku');
+      final solver = QuestionSolver(store: store, retriever: retriever, llm: FakeLlm('CEVAP: C'));
+      final a = await solver.solve(shuffled);
+      expect(a.solution!.fromNotes, isTrue);
+      expect(a.solution!.answer, 'A');
+      expect(a.solution!.explanation, contains('organel'));
+    });
+
+    test('tanım sorusu ("nedir") bilgi bankasındaki tanımla cevaplanır', () async {
+      final answerer = Answerer(retriever: retriever);
+      final a = await answerer.answer('Mitoz nedir?');
+      expect(a.mode, AnswerMode.alinti);
+      expect(a.quote, contains('vücut hücrelerinde'));
+    });
+  });
+
+  group('Model çıktısı ayrıştırma', () {
+    test('kalın yazılı, tek satırlık değerlendirme', () {
+      final v = QuestionSolver.parseVerdicts(
+          '**A)** **Doğru** – kloroplastta. **B)** Doğru – ışık. **C)** Doğru. **D)** Yanlış – mitokondri değil. Cevap: D şıkkı',
+          ['A', 'B', 'C', 'D']);
+      expect(v['A']!.fits, isTrue);
+      expect(v['D']!.fits, isFalse);
+      expect(v['D']!.reason, contains('mitokondri'));
+    });
+
+    test('seçenekler önce aynen yazılsa da karar okunur', () {
+      final v = QuestionSolver.parseVerdicts('A) Solunum\nB) Fotosentez\n\nA) YANLIŞ - x\nB) DOĞRU - y\nCEVAP: B', ['A', 'B']);
+      expect(v['A']!.fits, isFalse);
+      expect(v['B']!.fits, isTrue);
+    });
+
+    test('şablon kopyalanırsa karar yok sayılır; "uygun değil" olumsuzdur', () {
+      expect(QuestionSolver.verdictOf('DOĞRU ya da YANLIŞ - kısa gerekçe').fits, isNull);
+      expect(QuestionSolver.verdictOf('Uygun değil, çünkü …').fits, isFalse);
+      expect(QuestionSolver.verdictOf('YANLIŞ: oksijen üretilir').reason, 'oksijen üretilir');
+    });
+
+    test('son cevap harfi', () {
+      expect(QuestionSolver.finalLetter('…\nCEVAP: C'), 'C');
+      expect(QuestionSolver.finalLetter('Doğru cevap B şıkkıdır.'), 'B');
+      expect(QuestionSolver.finalLetter('Cevap bulunamadı'), isNull);
+    });
+  });
+}
+
+/// Örnek ders kitabı: iki sayfa parçalara bölünür, dizine ve bilgi
+/// bankasına yazılır (uygulamadaki belge ekleme hattı gibi).
+class DocumentPagesFixture {
+  DocumentPagesFixture(this.concepts);
+  final int concepts;
+
+  static Future<DocumentPagesFixture> load(IndexStore store, Embedder embedder) async {
+    final pages = [const PageText(12, _page12), const PageText(14, _page14)];
+    final docId = store.addDocument('Biyoloji 9', '/yok.pdf');
+    final items = <({int page, String heading, String text, Float32List vector})>[];
+    for (final d in chunkPages(pages)) {
+      items.add((
+        page: d.page,
+        heading: d.heading,
+        text: d.text,
+        vector: await embedder.embedDocument(title: d.heading, text: d.text),
+      ));
+    }
+    store.addChunks(docId, items);
+    final concepts = extractConcepts(pages);
+    store.setConcepts(docId, [
+      for (final c in concepts) (term: c.term, definition: c.definition, page: c.page, kind: c.kind),
+    ]);
+    store.setDocumentStatus(docId, 'ready', pages: 14);
+    return DocumentPagesFixture(store.conceptCount());
+  }
+}

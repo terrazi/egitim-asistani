@@ -1,0 +1,323 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:llamadart/llamadart.dart' as llama;
+
+import '../rag/embedder.dart';
+import '../rag/llm_engine.dart';
+
+/// llama.cpp (llamadart) ile telefonda çalışan dil modeli (GGUF).
+///
+/// llamadart yerel çağrıları ayrı bir isolate'te yürütür; üretim sürerken
+/// arayüz donmaz. Model ilk kullanımda yüklenir ve [release] ile bırakılır.
+class LlamaLlmEngine implements LlmEngine {
+  LlamaLlmEngine({
+    required this.modelPath,
+    required this.displayName,
+    this.contextSize = 4096,
+    this.threads = 4,
+  });
+
+  final String modelPath;
+  final String displayName;
+  final int contextSize;
+  final int threads;
+
+  llama.LlamaEngine? _engine;
+  Future<llama.LlamaEngine>? _loading;
+
+  @override
+  String get name => displayName;
+
+  Future<llama.LlamaEngine> _ensure() {
+    final e = _engine;
+    if (e != null) return Future.value(e);
+    return _loading ??= _load();
+  }
+
+  Future<llama.LlamaEngine> _load() async {
+    final engine = llama.LlamaEngine(llama.LlamaBackend());
+    try {
+      await engine.setModel(
+        llama.LlamaModel(llama.ModelSource.path(modelPath)),
+        params: llama.ModelParams(
+          contextSize: contextSize,
+          device: llama.ComputeDevice.cpu,
+          numberOfThreads: threads,
+          numberOfThreadsBatch: threads,
+        ),
+      );
+      _engine = engine;
+      return engine;
+    } catch (_) {
+      await engine.dispose();
+      rethrow;
+    } finally {
+      _loading = null;
+    }
+  }
+
+  @override
+  Future<void> warmUp() => _ensure();
+
+  bool _cancelled = false;
+
+  @override
+  Stream<String> chat(
+    List<ChatTurn> turns, {
+    int maxTokens = 256,
+    double temperature = 0.3,
+    int thinkBudget = 0,
+    void Function(String thought)? onThinking,
+  }) async* {
+    final engine = await _ensure();
+    _cancelled = false;
+    final messages = [
+      for (final t in turns)
+        llama.LlamaChatMessage.fromText(
+          role: switch (t.role) {
+            TurnRole.system => llama.LlamaChatRole.system,
+            TurnRole.user => llama.LlamaChatRole.user,
+            TurnRole.assistant => llama.LlamaChatRole.assistant,
+          },
+          text: t.text,
+        ),
+    ];
+
+    // Düşük sıcaklık = biçimli çıktı (soru çözücünün "A) DOĞRU - …" satırları):
+    // tekrar cezası aynı kelimelerin satır satır tekrarını bozacağından kapatılır.
+    final penalty = temperature < 0.25 ? 1.0 : 1.1;
+
+    if (thinkBudget > 0) {
+      // Derin düşünme: Qwen3.5 model kartındaki düşünme ayarları. Düşünme
+      // bütçesi dolunca llama.cpp düşünmeyi kapatıp cevaba geçirir.
+      var produced = false;
+      try {
+        final stream = engine.create(
+          messages,
+          params: llama.GenerationParams(
+            maxTokens: maxTokens + thinkBudget,
+            temp: 0.6,
+            topK: 20,
+            topP: 0.95,
+            penalty: penalty == 1.0 ? 1.0 : 1.05,
+            thinkingBudget: llama.ThinkingBudget(
+              maxTokens: thinkBudget,
+              startTag: '<think>',
+              endTag: '</think>',
+              forcedMessage: '\nYeterince düşündüm, şimdi cevabı yazıyorum.\n',
+            ),
+          ),
+          enableThinking: true,
+        );
+        final filter = _ThinkFilter(onThinking);
+        await for (final chunk in stream) {
+          final thought = chunk.thinking;
+          if (thought.isNotEmpty) onThinking?.call(thought);
+          final text = filter.add(chunk.text);
+          if (text.isNotEmpty) {
+            produced = true;
+            yield text;
+          }
+        }
+        final rest = filter.flush();
+        if (rest.isNotEmpty) {
+          produced = true;
+          yield rest;
+        }
+      } catch (_) {
+        if (produced) rethrow;
+      }
+      if (produced || _cancelled) return;
+      // Düşünme desteklenmedi veya bütçe cevabı yemedi: normal üretim.
+    }
+
+    final stream = engine.create(
+      messages,
+      params: llama.GenerationParams(
+        maxTokens: maxTokens,
+        temp: temperature,
+        topK: 40,
+        topP: 0.9,
+        penalty: penalty,
+      ),
+      enableThinking: false, // "düşünme" çıktısı yok: daha hızlı, doğrudan cevap
+    );
+    final filter = _ThinkFilter(onThinking);
+    await for (final chunk in stream) {
+      final text = filter.add(chunk.text);
+      if (text.isNotEmpty) yield text;
+    }
+    final rest = filter.flush();
+    if (rest.isNotEmpty) yield rest;
+  }
+
+  @override
+  void cancel() {
+    _cancelled = true;
+    try {
+      _engine?.cancelGeneration();
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> release() async {
+    final e = _engine;
+    _engine = null;
+    if (e == null) return;
+    cancel();
+    try {
+      await e.dispose();
+    } catch (_) {}
+  }
+}
+
+/// EmbeddingGemma ile anlam araması: "Bitkiler besinini nasıl üretir?"
+/// sorusu "fotosentez" geçen paragrafı da bulur. Vektörler 256 boyuta
+/// kısaltılır (Matryoshka), indeks küçük ve hızlı kalır.
+class LlamaEmbedder implements Embedder {
+  LlamaEmbedder({required this.modelPath, this.dims = 256, this.threads = 2});
+
+  final String modelPath;
+  final int dims;
+  final int threads;
+
+  /// Belge metni bu uzunlukta kesilir (modelin bağlam penceresine sığsın).
+  static const int maxChars = 1600;
+
+  llama.LlamaEngine? _engine;
+  Future<llama.LlamaEngine>? _loading;
+
+  @override
+  String get id => 'embeddinggemma-$dims';
+
+  @override
+  int get dim => dims;
+
+  @override
+  double get strongMatchThreshold => 0.42;
+
+  Future<llama.LlamaEngine> _ensure() {
+    final e = _engine;
+    if (e != null) return Future.value(e);
+    return _loading ??= _load();
+  }
+
+  Future<llama.LlamaEngine> _load() async {
+    final engine = llama.LlamaEngine(llama.LlamaBackend());
+    try {
+      await engine.setModel(
+        llama.LlamaModel(llama.ModelSource.path(modelPath)),
+        params: llama.ModelParams(
+          contextSize: 1024,
+          batchSize: 1024,
+          microBatchSize: 1024,
+          device: llama.ComputeDevice.cpu,
+          numberOfThreads: threads,
+          numberOfThreadsBatch: threads,
+        ),
+      );
+      _engine = engine;
+      return engine;
+    } catch (_) {
+      await engine.dispose();
+      rethrow;
+    } finally {
+      _loading = null;
+    }
+  }
+
+  Future<void> warmUp() => _ensure();
+
+  @override
+  Future<Float32List> embedDocument({required String title, required String text}) {
+    final t = title.trim().isEmpty ? 'none' : title.trim();
+    final body = text.length > maxChars ? text.substring(0, maxChars) : text;
+    return _embed('title: $t | text: $body');
+  }
+
+  @override
+  Future<Float32List> embedQuery(String query) => _embed('task: search result | query: $query');
+
+  Future<Float32List> _embed(String input) async {
+    final engine = await _ensure();
+    final v = await engine.embed(input, normalize: true);
+    final n = math.min(dims, v.length);
+    final out = Float32List(n);
+    var norm = 0.0;
+    for (var i = 0; i < n; i++) {
+      out[i] = v[i];
+      norm += v[i] * v[i];
+    }
+    norm = math.sqrt(norm);
+    if (norm > 0) {
+      for (var i = 0; i < n; i++) {
+        out[i] = out[i] / norm;
+      }
+    }
+    return out;
+  }
+
+  Future<void> release() async {
+    final e = _engine;
+    _engine = null;
+    if (e == null) return;
+    try {
+      await e.dispose();
+    } catch (_) {}
+  }
+}
+
+/// Sohbet şablonu düşünme bölümünü ayıramazsa `<think>…</think>` metni
+/// cevaba karışabilir; bu süzgeç onu ayıklar (parçalar token token gelir).
+class _ThinkFilter {
+  _ThinkFilter(this.onThinking);
+  final void Function(String thought)? onThinking;
+  bool _inside = false;
+  String _pending = '';
+
+  String add(String piece) {
+    if (piece.isEmpty) return '';
+    var s = _pending + piece;
+    _pending = '';
+    final out = StringBuffer();
+    while (s.isNotEmpty) {
+      final tag = _inside ? '</think>' : '<think>';
+      final i = s.indexOf(tag);
+      if (i < 0) {
+        // Etiketin yarısı bu parçanın sonunda olabilir: bir sonrakine sakla.
+        var keep = 0;
+        for (var k = tag.length - 1; k > 0; k--) {
+          if (s.endsWith(tag.substring(0, k))) {
+            keep = k;
+            break;
+          }
+        }
+        final body = s.substring(0, s.length - keep);
+        _pending = s.substring(s.length - keep);
+        if (_inside) {
+          if (body.isNotEmpty) onThinking?.call(body);
+        } else {
+          out.write(body);
+        }
+        break;
+      }
+      final body = s.substring(0, i);
+      if (_inside) {
+        if (body.isNotEmpty) onThinking?.call(body);
+      } else {
+        out.write(body);
+      }
+      _inside = !_inside;
+      s = s.substring(i + tag.length);
+    }
+    return out.toString();
+  }
+
+  /// Üretim bitince bekleyen (etiket olmadığı anlaşılan) metin.
+  String flush() {
+    final rest = _inside ? '' : _pending;
+    _pending = '';
+    return rest;
+  }
+}

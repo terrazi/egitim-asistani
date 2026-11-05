@@ -1,0 +1,120 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:path_provider/path_provider.dart';
+
+import 'system_channel.dart';
+import 'tar_extract.dart';
+
+/// Telefona bir kez aktarılan model paketi (konuşma tanıma, seslendirme,
+/// dil modeli, anlam arama modeli). Paket uygulama klasöründe açılır;
+/// sonra hiçbir işlem internet kullanmaz.
+class ModelPack {
+  ModelPack(this.dir, this.manifest);
+
+  static const int supportedVersion = 2;
+
+  final String dir;
+  final Map<String, dynamic> manifest;
+
+  // --- dosya yolları
+  String get ttsModel => '$dir/tts.onnx';
+  String get ttsTokens => '$dir/tts-tokens.txt';
+  String get espeakDir => '$dir/espeak-ng-data';
+  String get asrEncoder => '$dir/asr-encoder.onnx';
+  String get asrDecoder => '$dir/asr-decoder.onnx';
+  String get asrTokens => '$dir/asr-tokens.txt';
+  String get llmModel => '$dir/llm.gguf';
+  String get embedModel => '$dir/embed.gguf';
+
+  Map<String, dynamic> _section(String key) =>
+      (manifest[key] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+
+  bool get hasLlm => manifest['llm'] is Map;
+  bool get hasEmbed => manifest['embed'] is Map;
+
+  String get voiceName => (_section('tts')['voice'] as String?) ?? '?';
+  String get voiceLicense => (_section('tts')['license'] as String?) ?? '';
+  String get espeakVoice => (_section('tts')['espeakVoice'] as String?) ?? 'tr';
+  String get whisperSize => (_section('asr')['size'] as String?) ?? '?';
+  String get llmName => (_section('llm')['name'] as String?) ?? '';
+  int get llmContext => (_section('llm')['contextSize'] as num?)?.toInt() ?? 4096;
+  String get embedName => (_section('embed')['name'] as String?) ?? '';
+  int get embedDims => (_section('embed')['dims'] as num?)?.toInt() ?? 256;
+
+  static List<({String name, int bytes, String label})> files(Map<String, dynamic> manifest) => [
+        for (final f in (manifest['files'] as List? ?? const []))
+          if (f is Map)
+            (
+              name: '${f['name']}',
+              bytes: (f['bytes'] as num?)?.toInt() ?? 0,
+              label: (f['label'] as String?) ?? '${f['name']}',
+            ),
+      ];
+
+  int get totalMb => (files(manifest).fold<int>(0, (s, f) => s + f.bytes) / (1024 * 1024)).round();
+
+  // ------------------------------------------------------------------ kurulum
+
+  static Future<String> installDir() async =>
+      '${(await getApplicationSupportDirectory()).path}/modeller';
+
+  /// Kurulu ve eksiksiz paket varsa döndürür.
+  static Future<ModelPack?> installed() async {
+    final dir = await installDir();
+    final marker = File('$dir/manifest.json');
+    if (!await marker.exists()) return null;
+    try {
+      final manifest = jsonDecode(await marker.readAsString()) as Map<String, dynamic>;
+      if (!_compatible(manifest)) return null;
+      for (final f in files(manifest)) {
+        if (f.name.endsWith('/')) {
+          if (!await Directory('$dir/${f.name}').exists()) return null;
+          continue;
+        }
+        final file = File('$dir/${f.name}');
+        if (!await file.exists() || await file.length() != f.bytes) return null;
+      }
+      return ModelPack(dir, manifest);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _compatible(Map<String, dynamic> manifest) =>
+      (manifest['packVersion'] as num?)?.toInt() == supportedVersion;
+
+  /// Eski kurulumu siler (yeniden kurulumdan önce).
+  static Future<void> removeInstalled() async {
+    final dir = Directory(await installDir());
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+
+  /// Seçilen paket dosyalarını açar. Android'de akış hâlinde yerel kodla
+  /// (kopya yok); diğer platformlarda dosya yollarıyla Dart'ta açılır.
+  static Future<ModelPack> importParts(List<PickedFile> parts) async {
+    final dir = await installDir();
+    await Directory(dir).create(recursive: true);
+    if (Platform.isAndroid) {
+      await SystemChannel.importModelPack([for (final p in parts) p.uri], dir);
+    } else {
+      final paths = [for (final p in parts) p.uri.startsWith('file://') ? Uri.parse(p.uri).toFilePath() : p.uri]
+        ..sort();
+      await Isolate.run(() => extractTarFiles(paths, dir));
+    }
+    final pack = await installed();
+    if (pack != null) return pack;
+
+    // Neden kurulamadığını açıkla.
+    final marker = File('$dir/manifest.json');
+    if (!await marker.exists()) throw StateError('Seçilen dosya bir model paketi değil.');
+    final manifest = jsonDecode(await marker.readAsString()) as Map<String, dynamic>;
+    if (!_compatible(manifest)) {
+      throw StateError('Model paketi bu uygulama sürümüyle uyumlu değil. '
+          'Aynı derlemeden çıkan paketi kullan.');
+    }
+    throw StateError('Paketteki bazı dosyalar eksik. Paket birden çok parçaysa '
+        'parçaların hepsini birlikte seç.');
+  }
+}

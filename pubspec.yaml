@@ -1,0 +1,57 @@
+name: egitim_asistani
+description: "Çevrimdışı Türkçe yapay zeka ders asistanı: belgelerden kaynaklı açıklama, sesli sohbet, kamera ile okuma, harici mikrofon/kulaklık/kamera desteği."
+publish_to: "none"
+version: 0.4.0+4
+
+environment:
+  sdk: ">=3.10.7 <4.0.0"
+
+# Paket sürümleri Kasım 2026'da kaynak kodlarından doğrulandı.
+# Derleme dosyası (.github/workflows/apk-derle.yml) Flutter 3.47 kullanır.
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # --- Yapay zeka (tamamen telefonda, internet yok) ---
+  llamadart: ^0.17.5            # llama.cpp: dil modeli (Qwen3.5) ve anlam araması (EmbeddingGemma)
+  sherpa_onnx: 2.0.1            # Whisper konuşma tanıma + Piper seslendirme (ONNX)
+  piper_phonemize: ^1.5.9       # Türkçe metni sese dönüştürmeden önce sesletim (espeak-ng)
+  record: ">=6.1.0 <8.0.0"      # mikrofon kaydı + giriş cihazı seçimi (USB, Bluetooth, kablolu)
+
+  # --- Belgeler, OCR, arama indeksi ---
+  pdfrx: ^2.0.0                 # PDFium: sayfa metni ve taranmış sayfa görüntüsü
+  archive: ^4.0.7               # Word (.docx) dosyalarını açmak için
+  google_mlkit_text_recognition: ">=0.15.0 <0.18.0"   # cihaz içi OCR (Latin + Türkçe harfler)
+  sqlite3: ^3.0.0               # FTS5 tam metin arama (SQLite pakete dahil)
+
+  # --- Kamera ---
+  camera: ">=0.11.0 <0.13.0"    # telefonun ön/arka (ve destekliyse harici) kamerası
+  flutter_ffi_uvc: ^1.1.2       # Android USB-C (UVC) kamera
+  media_kit: ">=1.1.11 <2.0.0"  # Wi-Fi kamera (RTSP)
+  media_kit_video: ">=1.2.5 <3.0.0"
+  media_kit_libs_video: ^1.0.5
+  image: ^4.3.0                 # kare netliği, küçültme, JPEG
+
+  # --- Genel ---
+  path_provider: ^2.1.5
+  shared_preferences: ^2.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+# llamadart yalnızca llama.cpp çalışma zamanını ve işlemci (CPU) modüllerini
+# paketlesin: APK küçük kalır. Android'de tüm işlemci varyantları (dotprod,
+# i8mm, SVE...) gelir; telefon en hızlısını kendisi seçer.
+hooks:
+  user_defines:
+    llamadart:
+      llamadart_native_runtimes: [llama_cpp]
+      llamadart_native_backends:
+        platforms:
+          android-arm64: [cpu]
+          linux-x64: [cpu]
+
+flutter:
+  uses-material-design: true

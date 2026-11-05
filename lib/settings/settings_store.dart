@@ -1,0 +1,123 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../camera/camera_source.dart';
+import '../rag/answerer.dart' show AnswerLength;
+
+/// Kullanıcının cihaz ve kullanım seçimleri (telefonda kalıcı).
+class SettingsStore extends ChangeNotifier {
+  SettingsStore._(this._p);
+
+  final SharedPreferences _p;
+
+  static Future<SettingsStore> load() async =>
+      SettingsStore._(await SharedPreferences.getInstance());
+
+  // ----------------------------------------------------------- mikrofon
+
+  /// Seçili mikrofonun kimliği; null = telefonun kendi mikrofonu.
+  String? get micId => _p.getString('micId');
+  String? get micLabel => _p.getString('micLabel');
+
+  Future<void> setMic(String? id, String? label) async {
+    if (id == null) {
+      await _p.remove('micId');
+      await _p.remove('micLabel');
+    } else {
+      await _p.setString('micId', id);
+      await _p.setString('micLabel', label ?? id);
+    }
+    notifyListeners();
+  }
+
+  // ----------------------------------------------------------- ses çıkışı
+
+  /// Seçili çıkışın anahtarı ("tür|ad"); null = otomatik.
+  String? get outputKey => _p.getString('outputKey');
+  String? get outputLabel => _p.getString('outputLabel');
+
+  Future<void> setOutput(String? key, String? label) async {
+    if (key == null) {
+      await _p.remove('outputKey');
+      await _p.remove('outputLabel');
+    } else {
+      await _p.setString('outputKey', key);
+      await _p.setString('outputLabel', label ?? key);
+    }
+    notifyListeners();
+  }
+
+  /// Okuma hızı: 1.0 normal, 0.7 yavaş, 1.4 hızlı.
+  double get speechSpeed => _p.getDouble('speechSpeed') ?? 1.0;
+  Future<void> setSpeechSpeed(double v) async {
+    await _p.setDouble('speechSpeed', v);
+    notifyListeners();
+  }
+
+  /// Cevap gelince otomatik sesli oku.
+  bool get autoSpeak => _p.getBool('autoSpeak') ?? true;
+  Future<void> setAutoSpeak(bool v) async {
+    await _p.setBool('autoSpeak', v);
+    notifyListeners();
+  }
+
+  // ----------------------------------------------------------- yapay zeka
+
+  /// Yapay zeka dokümana dayanarak açıklasın (kapalıysa yalnızca alıntı).
+  bool get aiAnswers => _p.getBool('aiAnswers') ?? true;
+  Future<void> setAiAnswers(bool v) async {
+    await _p.setBool('aiAnswers', v);
+    notifyListeners();
+  }
+
+  /// Dokümanda yoksa genel bilgiyle (etiketli) cevaplasın.
+  bool get generalKnowledge => _p.getBool('generalKnowledge') ?? true;
+  Future<void> setGeneralKnowledge(bool v) async {
+    await _p.setBool('generalKnowledge', v);
+    notifyListeners();
+  }
+
+  AnswerLength get answerLength {
+    final name = _p.getString('answerLength');
+    return AnswerLength.values.where((l) => l.name == name).firstOrNull ?? AnswerLength.normal;
+  }
+
+  Future<void> setAnswerLength(AnswerLength v) async {
+    await _p.setString('answerLength', v.name);
+    notifyListeners();
+  }
+
+  /// Soru çözerken derin düşünme: model cevaptan önce düşünür (daha doğru,
+  /// ama telefonda 2-4 kat daha yavaş).
+  bool get deepThinking => _p.getBool('deepThinking') ?? false;
+  Future<void> setDeepThinking(bool v) async {
+    await _p.setBool('deepThinking', v);
+    notifyListeners();
+  }
+
+  /// Sohbet modu: cevap okunduktan sonra kendiliğinden yeniden dinle.
+  bool get conversationMode => _p.getBool('conversationMode') ?? false;
+  Future<void> setConversationMode(bool v) async {
+    await _p.setBool('conversationMode', v);
+    notifyListeners();
+  }
+
+  // ----------------------------------------------------------- kamera
+
+  CameraSourceConfig get camera {
+    final raw = _p.getString('camera');
+    if (raw == null) return const CameraSourceConfig(kind: CameraKind.dahili);
+    try {
+      return CameraSourceConfig.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return const CameraSourceConfig(kind: CameraKind.dahili);
+    }
+  }
+
+  Future<void> setCamera(CameraSourceConfig c) async {
+    await _p.setString('camera', jsonEncode(c.toJson()));
+    notifyListeners();
+  }
+}

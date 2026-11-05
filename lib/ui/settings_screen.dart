@@ -1,0 +1,422 @@
+import 'dart:io';
+
+import 'package:camera/camera.dart' show CameraDescription;
+import 'package:flutter/material.dart';
+
+import '../app_services.dart';
+import '../audio/audio_devices.dart';
+import '../audio/stt_service.dart';
+import '../camera/camera_source.dart';
+import '../camera/phone_camera_source.dart';
+import '../camera/uvc_camera_source.dart';
+import '../rag/answerer.dart';
+import 'camera_screen.dart';
+import 'setup_screen.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, required this.services});
+  final AppServices services;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  List<MicOption> _inputs = const [];
+  List<SpeakerOption> _outputs = const [];
+  List<CameraDescription> _phoneCams = const [];
+  final _urlCtrl = TextEditingController();
+  bool _testingMic = false;
+
+  AppServices get s => widget.services;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlCtrl.text = s.settings.camera.url ?? '';
+    _loadDevices();
+  }
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDevices() async {
+    List<MicOption> inputs = const [];
+    List<SpeakerOption> outputs = const [];
+    List<CameraDescription> cams = const [];
+    try {
+      inputs = await s.audioDevices.listInputs();
+    } catch (_) {}
+    outputs = await s.audioDevices.listOutputs();
+    try {
+      cams = await PhoneCameraSource.list();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _inputs = inputs;
+      _outputs = outputs;
+      _phoneCams = cams;
+    });
+  }
+
+  void _snack(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  // ------------------------------------------------------------ testler
+
+  Future<void> _testOutput() async {
+    final tts = s.tts;
+    if (tts == null) {
+      _snack(s.modelProblem ?? 'Seslendirme için model paketi gerekli.');
+      return;
+    }
+    try {
+      await tts.speak('Merhaba! Ses bu çıkıştan geliyor. Okuma hızı uygunsa böyle kalabilir.');
+    } catch (e) {
+      _snack('Seslendirme hatası: $e');
+    }
+  }
+
+  Future<void> _testMic() async {
+    final stt = s.stt;
+    if (stt == null) {
+      _snack(s.modelProblem ?? 'Konuşma tanıma için model paketi gerekli.');
+      return;
+    }
+    await s.stopSpeaking();
+    setState(() => _testingMic = true);
+    final mic = await s.resolveMic();
+    final r = await stt.listenOnce(device: mic?.device);
+    if (!mounted) return;
+    setState(() => _testingMic = false);
+    final micName = mic?.label ?? 'Telefonun mikrofonu';
+    final msg = switch (r.outcome) {
+      SttOutcome.text => '$micName duydu: "${r.text}"',
+      SttOutcome.noSpeech => '$micName ses algılamadı.',
+      SttOutcome.error => r.text,
+    };
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mikrofon testi'),
+        content: Text(msg),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tamam'))],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------ arayüz
+
+  @override
+  Widget build(BuildContext context) {
+    final st = s.settings;
+    final cam = st.camera;
+    final micKnown = _inputs.any((i) => i.id == st.micId);
+    final outKnown = _outputs.any((o) => o.key == st.outputKey);
+    final error = TextStyle(color: Theme.of(context).colorScheme.error);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Ayarlar'),
+        actions: [IconButton(tooltip: 'Cihazları yenile', onPressed: _loadDevices, icon: const Icon(Icons.refresh))],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          // ------------------------------------------------ Mikrofon
+          const _Header('Mikrofon', icon: Icons.mic_none),
+          DropdownButton<String?>(
+            isExpanded: true,
+            value: micKnown ? st.micId : null,
+            items: [
+              const DropdownMenuItem<String?>(value: null, child: Text('Telefonun mikrofonu (varsayılan)')),
+              for (final i in _inputs)
+                DropdownMenuItem<String?>(
+                  value: i.id,
+                  child: Text('${i.label} · ${i.kind.label}', overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (id) async {
+              final opt = _inputs.where((i) => i.id == id).firstOrNull;
+              await st.setMic(id, opt?.label);
+              if (mounted) setState(() {});
+            },
+          ),
+          if (st.micId != null && !micKnown)
+            Text('Seçili mikrofon (${st.micLabel}) şu an takılı değil; telefonun mikrofonu kullanılıyor.', style: error),
+          if (_inputs.where((i) => i.id == st.micId).firstOrNull?.kind == AudioDeviceKind.bluetooth)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('Not: Bluetooth mikrofon açıkken kulaklık sesi telefon görüşmesi kalitesine düşebilir. '
+                  'En iyi ses için telefonun mikrofonunu seçip Bluetooth kulaklığı yalnızca dinlemek için kullan.'),
+            ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _testingMic ? null : _testMic,
+            icon: _testingMic
+                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.record_voice_over_outlined),
+            label: Text(_testingMic ? 'Dinliyorum… bir şey söyle' : 'Mikrofonu dene'),
+          ),
+
+          // ------------------------------------------------ Ses çıkışı
+          const _Header('Ses çıkışı', icon: Icons.headphones_outlined),
+          if (Platform.isAndroid) ...[
+            DropdownButton<String?>(
+              isExpanded: true,
+              value: outKnown ? st.outputKey : null,
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('Otomatik (kulaklık takılıysa oradan)'),
+                ),
+                for (final o in _outputs)
+                  DropdownMenuItem<String?>(
+                    value: o.key,
+                    child: Text('${o.label} · ${o.kind.label}', overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (key) async {
+                final opt = _outputs.where((o) => o.key == key).firstOrNull;
+                await st.setOutput(key, opt?.label);
+                if (mounted) setState(() {});
+              },
+            ),
+            if (st.outputKey != null && !outKnown)
+              Text('Seçili çıkış (${st.outputLabel}) şu an bağlı değil; otomatik seçim kullanılıyor.', style: error),
+          ] else
+            const Text('iPhone\'da kulaklık ve Bluetooth çıkışı Denetim Merkezi\'ndeki ses kartından seçilir; '
+                'uygulama seçilen çıkışı kullanır.'),
+          const SizedBox(height: 8),
+          Text('Okuma hızı: ${st.speechSpeed.toStringAsFixed(1)}×'),
+          Slider(
+            value: st.speechSpeed.clamp(0.7, 1.4).toDouble(),
+            min: 0.7,
+            max: 1.4,
+            divisions: 7,
+            label: '${st.speechSpeed.toStringAsFixed(1)}×',
+            onChanged: (v) async {
+              await st.setSpeechSpeed(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Cevabı otomatik sesli oku'),
+            value: st.autoSpeak,
+            onChanged: (v) async {
+              await st.setAutoSpeak(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          OutlinedButton.icon(
+            onPressed: _testOutput,
+            icon: const Icon(Icons.volume_up_outlined),
+            label: const Text('Sesi dene'),
+          ),
+
+          // ------------------------------------------------ Kamera
+          const _Header('Kamera', icon: Icons.photo_camera_outlined),
+          DropdownButton<CameraKind>(
+            isExpanded: true,
+            value: cam.kind,
+            items: [
+              for (final k in CameraKind.values)
+                DropdownMenuItem<CameraKind>(
+                  value: k,
+                  enabled: _kindAvailable(k),
+                  child: Text(_kindAvailable(k) ? k.label : '${k.label} (bu cihazda yok)'),
+                ),
+            ],
+            onChanged: (k) async {
+              if (k == null) return;
+              await st.setCamera(CameraSourceConfig(kind: k, url: _urlCtrl.text.trim()));
+              if (mounted) setState(() {});
+            },
+          ),
+          const SizedBox(height: 8),
+          if (cam.kind == CameraKind.dahili)
+            DropdownButton<String?>(
+              isExpanded: true,
+              value: _phoneCams.any((c) => c.name == cam.phoneCameraName) ? cam.phoneCameraName : null,
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Arka kamera (varsayılan)')),
+                for (final c in _phoneCams)
+                  DropdownMenuItem<String?>(
+                    value: c.name,
+                    child: Text(PhoneCameraSource.describe(c), overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (name) async {
+                await st.setCamera(CameraSourceConfig(kind: CameraKind.dahili, phoneCameraName: name));
+                if (mounted) setState(() {});
+              },
+            ),
+          if (cam.kind == CameraKind.usb)
+            const Text('USB-C (OTG) ile UVC uyumlu bir kamera tak. İlk açılışta USB izni istenir.'),
+          if (cam.kind == CameraKind.rtsp || cam.kind == CameraKind.httpJpeg) ...[
+            TextField(
+              controller: _urlCtrl,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
+                labelText: cam.kind == CameraKind.rtsp ? 'RTSP adresi' : 'Tek kare (JPEG) adresi',
+                hintText: cam.kind == CameraKind.rtsp ? 'rtsp://192.168.1.50:554/stream1' : 'http://192.168.4.1/capture',
+              ),
+              onSubmitted: (v) async {
+                await st.setCamera(CameraSourceConfig(kind: cam.kind, url: v.trim()));
+                if (mounted) setState(() {});
+              },
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Bluetooth ile eşleşen kameralarda görüntü genellikle kameranın kendi Wi-Fi ağından gelir. '
+                  'Telefonu kameranın Wi-Fi\'sine bağla ve üreticinin RTSP veya JPEG adresini gir. İnternet gerekmez.'),
+            ),
+          ],
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.videocam_outlined),
+            label: const Text('Kamerayı dene'),
+            onPressed: () async {
+              if (cam.kind == CameraKind.rtsp || cam.kind == CameraKind.httpJpeg) {
+                await st.setCamera(CameraSourceConfig(kind: cam.kind, url: _urlCtrl.text.trim()));
+              }
+              if (!context.mounted) return;
+              await Navigator.push(context, MaterialPageRoute<String>(builder: (_) => CameraScreen(services: s)));
+            },
+          ),
+
+          // ------------------------------------------------ Yapay zeka
+          const _Header('Yapay zeka', icon: Icons.auto_awesome_outlined),
+          if (s.aiReady) ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Yapay zeka açıklasın'),
+              subtitle: const Text('Kapalıysa cevap yalnızca belgeden alıntıdır (en hızlı, en az pil).'),
+              value: st.aiAnswers,
+              onChanged: (v) async {
+                await st.setAiAnswers(v);
+                if (mounted) setState(() {});
+              },
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Belgede yoksa genel bilgiyle cevapla'),
+              subtitle: const Text('Bu cevaplar "Genel bilgi · belgede yok" diye işaretlenir; kontrol etmen önerilir.'),
+              value: st.generalKnowledge,
+              onChanged: st.aiAnswers
+                  ? (v) async {
+                      await st.setGeneralKnowledge(v);
+                      if (mounted) setState(() {});
+                    }
+                  : null,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Soru çözerken derin düşün'),
+              subtitle: const Text('Test sorularında model önce düşünür, sonra seçenekleri değerlendirir. '
+                  'Zor sorularda daha doğru; ama cevap 2-4 kat geç gelir ve pil daha çok harcanır.'),
+              value: st.deepThinking,
+              onChanged: st.aiAnswers
+                  ? (v) async {
+                      await st.setDeepThinking(v);
+                      if (mounted) setState(() {});
+                    }
+                  : null,
+            ),
+            const SizedBox(height: 4),
+            const Text('Cevap uzunluğu'),
+            const SizedBox(height: 6),
+            SegmentedButton<AnswerLength>(
+              segments: [
+                for (final l in AnswerLength.values) ButtonSegment<AnswerLength>(value: l, label: Text(l.label)),
+              ],
+              selected: {st.answerLength},
+              showSelectedIcon: false,
+              onSelectionChanged: (sel) async {
+                await st.setAnswerLength(sel.first);
+                if (mounted) setState(() {});
+              },
+            ),
+            const SizedBox(height: 8),
+            Text('Telefon ısınırsa yapay zeka kendiliğinden alıntı moduna geçer ve soğuyunca geri döner.',
+                style: Theme.of(context).textTheme.bodySmall),
+          ] else
+            const Text('Yapay zeka dil modeli kurulu değil. Aşağıdan model paketini kur.'),
+
+          // ------------------------------------------------ Model paketi
+          const _Header('Model paketi (telefonda)', icon: Icons.inventory_2_outlined),
+          if (s.models != null) ...[
+            _info('Konuşma tanıma', 'Whisper ${s.models!.whisperSize} (Türkçe)'),
+            _info('Seslendirme', 'Piper · ${s.models!.voiceName} · ${s.models!.voiceLicense}'),
+            _info('Dil modeli', s.models!.hasLlm ? s.models!.llmName : 'yok'),
+            _info('Anlam araması', s.models!.hasEmbed ? s.models!.embedName : 'yok (yazım benzerliği kullanılır)'),
+            _info('Disk kullanımı', 'yaklaşık ${s.models!.totalMb} MB'),
+          ] else
+            Text(s.modelProblem ?? 'Model paketi kurulu değil.'),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.restart_alt),
+            label: Text(s.models == null ? 'Model paketini kur' : 'Model paketini değiştir / yeniden kur'),
+            onPressed: () async {
+              await s.releaseModels();
+              if (!context.mounted) return;
+              await Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute<void>(builder: (_) => SetupScreen(services: s, forceReinstall: true)),
+                (_) => false,
+              );
+            },
+          ),
+
+          // ------------------------------------------------ Cihaz
+          const _Header('Cihaz', icon: Icons.phone_android),
+          Text(s.profile.summary),
+          const SizedBox(height: 4),
+          const Text('Tüm işlemler telefonda yapılır. Doküman, ses ve görüntü internete gönderilmez.'),
+          const SizedBox(height: 32),
+        ],
+      ),
+    );
+  }
+
+  bool _kindAvailable(CameraKind k) {
+    if (k == CameraKind.usb) return Platform.isAndroid && UvcCameraSource.supported;
+    return true;
+  }
+
+  Widget _info(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 130, child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600))),
+            Expanded(child: Text(value)),
+          ],
+        ),
+      );
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.title, {required this.icon});
+  final String title;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 28, bottom: 8),
+        child: Row(children: [
+          Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 8),
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ]),
+      );
+}

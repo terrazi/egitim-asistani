@@ -1,0 +1,152 @@
+# Eğitim Asistanı — Android APK'yı ve yapay zeka model paketini GitHub'ın
+# bulut bilgisayarında hazırlar ve "Releases" sayfasına koyar.
+# Bilgisayarına hiçbir şey kurman gerekmez. Ayrıntılar: KURULUM.md
+name: APK derle
+
+on:
+  workflow_dispatch:
+    inputs:
+      yapay_zeka:
+        description: "Dil modeli: dengeli (Qwen3.5 2B, ~1,2 GB, 6 GB RAM) · guclu (4B, ~2,6 GB, 8 GB+ RAM, soru çözmede en isabetli) · hafif (0.8B, eski telefonlar) · yok"
+        type: choice
+        options: [dengeli, guclu, hafif, yok]
+        default: dengeli
+      whisper:
+        description: "Konuşma tanıma: base (önerilen) · tiny (küçük) · small (en doğru, büyük)"
+        type: choice
+        options: [base, tiny, small]
+        default: base
+      ses:
+        description: "Türkçe ses (fahrettin ve fettah serbest lisanslı)"
+        type: choice
+        options: [fahrettin, fettah, dfki]
+        default: fahrettin
+      anlam:
+        description: "Anlam araması (EmbeddingGemma, ~330 MB)"
+        type: choice
+        options: [evet, hayir]
+        default: evet
+      model_paketi:
+        description: "Model paketini de hazırla (yalnızca kod değiştiyse 'hayir' seçip zamandan kazanabilirsin)"
+        type: choice
+        options: [evet, hayir]
+        default: evet
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: write # Releases sayfasına dosya koymak için
+
+concurrency:
+  group: apk-derle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      YAPAY_ZEKA: ${{ inputs.yapay_zeka || 'dengeli' }}
+      WHISPER: ${{ inputs.whisper || 'base' }}
+      SES: ${{ inputs.ses || 'fahrettin' }}
+      ANLAM: ${{ inputs.anlam || 'evet' }}
+      MODEL_PAKETI: ${{ inputs.model_paketi || 'evet' }}
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Flutter 3.47
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.x
+          cache: true
+
+      - name: Android projesini oluştur ve ayarla
+        run: |
+          flutter create --org com.ornek --project-name egitim_asistani --platforms android .
+          rm -f test/widget_test.dart
+          python3 tools/android_yamala.py
+          # Her derlemede aynı imza: yeni APK eskisinin üzerine kurulur, veriler silinmez.
+          mkdir -p ~/.android
+          cp tools/imza/debug.keystore ~/.android/debug.keystore
+
+      - name: Paketleri indir
+        run: flutter pub get
+
+      - name: Testler
+        continue-on-error: true
+        run: flutter test
+
+      - name: Kod denetimi (bilgi amaçlı)
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: APK derle
+        id: derle
+        continue-on-error: true
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: USB kamerasız yeniden dene (ilk derleme başarısızsa)
+        if: steps.derle.outcome == 'failure'
+        run: |
+          echo "::warning::İlk derleme başarısız oldu; USB kamera desteği çıkarılıp yeniden deneniyor."
+          python3 tools/usb_kamerayi_cikar.py
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+
+      - name: APK'yı hazırla
+        run: |
+          mkdir -p cikti
+          cp build/app/outputs/flutter-apk/app-release.apk cikti/egitim-asistani.apk
+          ls -lh cikti
+
+      - name: Yapay zeka model paketini hazırla
+        if: env.MODEL_PAKETI == 'evet'
+        run: |
+          python3 tools/model_paketi_hazirla.py --yapay-zeka "$YAPAY_ZEKA" --whisper "$WHISPER" \
+            --ses "$SES" --anlam "$ANLAM" --cikti cikti
+          ls -lh cikti
+
+      - name: Releases sayfasına koy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="surum-${{ github.run_number }}"
+          {
+            echo "## Telefona kurulum"
+            echo
+            echo "1. **egitim-asistani.apk** dosyasını telefona indirip kur."
+            if [ "$MODEL_PAKETI" = "evet" ]; then
+              echo "2. **egitim-asistani-modeller.tar** dosyasını (birden çok parça varsa hepsini) indir."
+              echo "3. Uygulamayı aç, \"Model paketini seç\" ile indirdiğin dosyayı seç."
+              echo
+              echo "Seçimler: yapay zeka \`$YAPAY_ZEKA\`, konuşma tanıma \`$WHISPER\`, ses \`$SES\`, anlam araması \`$ANLAM\`."
+            else
+              echo "2. Bu sürümde model paketi yok; daha önce kurduğun paket kullanılmaya devam eder."
+            fi
+            echo
+            echo "Ayrıntılı rehber: KURULUM.md"
+          } > notlar.md
+          gh release create "$TAG" cikti/* --title "Eğitim Asistanı $TAG" --notes-file notlar.md --latest
+          # Yer kaplamasın: son 3 sürüm kalsın.
+          gh release list --limit 100 --json tagName --jq '.[3:][].tagName' | while read -r old; do
+            gh release delete "$old" --yes --cleanup-tag || true
+          done
+
+      - name: APK'yı ayrıca yükle (Actions sayfasından da indirilebilsin)
+        uses: actions/upload-artifact@v4
+        with:
+          name: egitim-asistani-apk
+          path: cikti/egitim-asistani.apk
+          retention-days: 7
+          compression-level: 0
