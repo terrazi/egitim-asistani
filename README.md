@@ -28,11 +28,19 @@ Telefonda, internetsiz çalışan Türkçe yapay zeka ders asistanı:
   seçeneklerle eşlenir. Yapay zeka cevabı kitaptaki güçlü bir tanımla
   çelişirse uyarı verilir. İsteğe bağlı **derin düşünme** zor sorularda daha
   isabetlidir.
-- **Sınav modülü:** soru türü kendiliğinden tanınır (YDS/YÖKDİL İngilizce, ALES
-  sayısal, sözel mantık, paragraf, ders kitabı). Beceri sorularında kitaplarda
-  aranmaz; her tür kendi yönergesiyle çözülür (sayısalda "SONUÇ:" satırı
-  şıklarla kodla eşlenir, İngilizce kelime sorularında şıkların sözlük
-  tanımları modele verilir).
+- **Sınav modülü:** soru türü kendiliğinden tanınır: YDS/YÖKDİL'de kelime, dil
+  bilgisi, bağlaç, cümle tamamlama, çeviri / anlamca en yakın cümle, paragraf
+  tamamlama, ilgisiz cümle, diyalog, okuma; ALES'te sayısal alt türler (sayı ve
+  denklem, yüzde-kâr-karışım, işçi-havuz-hız, sayma-olasılık, EBOB-EKOK-kalan,
+  tanımlı işlem-fonksiyon, geometri), sözel mantık ve paragraf türleri (ana
+  düşünce, çıkarım, akışı bozan cümle, boşluk tamamlama, sözcük anlamı, paragraf
+  bölme, cümle sıralama). Her türde modele o türün **çözüm yöntemi** ve kısa,
+  **çözülmüş bir örnek** verilir (`lib/rag/exam_methods.dart`). Sayısal sorularda
+  model yalnızca denklemi kurar (`DENKLEM: …`), hesabı kod yapar (C(n,k), P(n,k),
+  n!, ebob, ekok, mod, kök, π desteklenir) ve sonucu şıklarla eşler. Model iki
+  şık arasında kalırsa ya da gerekçesi kararıyla çelişirse adaylar **ikinci
+  turda** düşünerek yeniden karşılaştırılır. İngilizce kelime sorularında
+  şıkların sözlük tanımları da verilir.
 - **Kütüphaneler:** hazır öğrenilmiş AÖF kitapları, MEB Açık Öğretim kitapları,
   Türkçe Vikipedi ve İngilizce–Türkçe sözlük ayrı paketler hâlinde kurulur;
   sorgu başına 1–70 ms'de aranır, kaynak her cevabın altında yazar.

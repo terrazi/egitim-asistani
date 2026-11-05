@@ -53,7 +53,7 @@ const Set<String> _functionWords = {
   'either', 'neither', 'both', 'all', 'none', 'no', 'the', 'a', 'an', 'in', 'on', 'at', 'by', 'with', 'for', 'of', 'to',
   'from', 'into', 'onto', 'upon', 'about', 'against', 'through', 'over', 'under', 'within', 'without', 'among',
   'between', 'during', 'towards', 'toward', 'beyond', 'throughout', 'it', 'there', 'one', 'ones', 'other', 'others',
-  'another', 'such', 'so', 'too', 'enough', 'as', 'than', 'than that', 'whom', 'more', 'most', 'less', 'least',
+  'another', 'such', 'so', 'too', 'enough', 'as', 'than', 'than that', 'more', 'most', 'less', 'least',
 };
 
 final RegExp _aux = RegExp(
