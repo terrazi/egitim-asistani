@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:llamadart/llamadart.dart' as llama;
 
 import '../core/load_guard.dart';
@@ -18,12 +19,16 @@ class LlamaLlmEngine implements LlmEngine {
     this.contextSize = 4096,
     this.threads = 4,
     this.guard,
+    this.gpu = false,
   });
 
   final String modelPath;
   final String displayName;
   final int contextSize;
   final int threads;
+
+  /// Ekran kartıyla hızlandırma (iPhone'da Metal). Açılamazsa işlemciyle çalışır.
+  final bool gpu;
 
   /// Bellek yetmezliğinden kapanmayı izler (bkz. [LoadGuard]).
   final LoadGuard? guard;
@@ -53,13 +58,24 @@ class LlamaLlmEngine implements LlmEngine {
   }
 
   Future<llama.LlamaEngine> _open() async {
+    if (gpu) {
+      try {
+        return await _openOn(llama.ComputeDevice.gpu);
+      } catch (e) {
+        debugPrint('Ekran kartıyla açılamadı, işlemciyle açılıyor: $e');
+      }
+    }
+    return _openOn(llama.ComputeDevice.cpu);
+  }
+
+  Future<llama.LlamaEngine> _openOn(llama.ComputeDevice device) async {
     final engine = llama.LlamaEngine(llama.LlamaBackend());
     try {
       await engine.setModel(
         llama.LlamaModel(llama.ModelSource.path(modelPath)),
         params: llama.ModelParams(
           contextSize: contextSize,
-          device: llama.ComputeDevice.cpu,
+          device: device,
           numberOfThreads: threads,
           numberOfThreadsBatch: threads,
         ),

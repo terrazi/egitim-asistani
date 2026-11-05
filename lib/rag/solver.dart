@@ -899,7 +899,12 @@ Kurallar:
       temperature: 0.2,
       // Matematik ve mantık sorularında model önce (gizli) adım adım düşünür;
       // bütçe bağlam penceresine göre motor tarafından kısılır.
-      thinkBudget: domain == ExamDomain.matematik || domain == ExamDomain.mantik ? 1400 : (deep ? 640 : 0),
+      // Hız için düşünme kısa tutulur; "derin düşün" açıksa bütçe büyür.
+      thinkBudget: switch (domain) {
+        ExamDomain.matematik => deep ? 1400 : 384,
+        ExamDomain.mantik => deep ? 1400 : 640,
+        _ => deep ? 640 : 0,
+      },
       grammar: grammar,
       onThinking: (_) {
         if (!thinkingShown) {
@@ -945,7 +950,7 @@ Kurallar:
               for (final o in q.options) o.letter: verdicts.elementAtOrNull(romanSet(o.text)!.first - 1)?.reason ?? '',
             };
             final r = await _runoff(run, engine, q, ev, domain, picked.isEmpty ? [for (final o in q.options) o.letter] : picked,
-                reasons, onPartial, current, out);
+                reasons, onPartial, current, out, deep: deep);
             if (r != null) return current.copyWith(answer: r.letter, explanation: r.reason);
           }
         }
@@ -968,7 +973,7 @@ Kurallar:
           final among = cands.isEmpty && suspects.isEmpty ? letters : {...cands, ...suspects}.toList()..sort();
           if (among.length > 1) {
             final r = await _runoff(run, engine, q, ev, domain, among,
-                {for (final v in verdicts) v.label: v.reason}, onPartial, current, out);
+                {for (final v in verdicts) v.label: v.reason}, onPartial, current, out, deep: deep);
             if (r != null) {
               return current.copyWith(
                 answer: r.letter,
@@ -1051,8 +1056,9 @@ Kurallar:
     Map<String, String> reasons,
     void Function(Solution partial) onPartial,
     Solution current,
-    String firstOutput,
-  ) async {
+    String firstOutput, {
+    bool deep = false,
+  }) async {
     final english = domain == ExamDomain.ingilizce;
     final b = StringBuffer();
     if (domain == ExamDomain.kitap && ev.context.trim().isNotEmpty) {
@@ -1113,7 +1119,7 @@ Kurallar:
         [ChatTurn(TurnRole.system, _systemPromptFor(domain)), ChatTurn(TurnRole.user, b.toString().trim())],
         maxTokens: 220,
         temperature: 0.2,
-        thinkBudget: domain == ExamDomain.matematik || domain == ExamDomain.mantik ? 1400 : 700,
+        thinkBudget: domain == ExamDomain.matematik || domain == ExamDomain.mantik ? (deep ? 1400 : 640) : (deep ? 700 : 320),
         grammar: grammar,
       )) {
         if (run != _run) return null;

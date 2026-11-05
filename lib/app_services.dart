@@ -263,6 +263,10 @@ class AppServices {
         contextSize: profile.lowMemory ? 2048 : m.llmContext,
         threads: profile.llmThreads,
         guard: loadGuard,
+        // iPhone: Metal (ekran kartı) okuma ve yazmayı birkaç kat hızlandırır. Önceki açılış
+        // yükleme sırasında kapandıysa işlemciyle denenir. Android'de Vulkan cihaza göre
+        // yanlış metin üretebildiği için işlemci kullanılır.
+        gpu: Platform.isIOS && loadGuard.crashes(LlamaLlmEngine.guardName) == 0,
       );
     }
     answerer.llm = llm;
