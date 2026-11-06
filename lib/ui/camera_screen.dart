@@ -24,7 +24,7 @@ class CameraScreen extends StatefulWidget {
 
 class _CameraScreenState extends State<CameraScreen> {
   late final CameraSource _source = createCameraSource(widget.services.settings.camera);
-  final _gate = FrameGate();
+  final _gate = FrameGate(attempts: 4);
   String? _error;
   String? _text;
   String? _hint;
@@ -45,6 +45,12 @@ class _CameraScreenState extends State<CameraScreen> {
   }
 
   Future<void> _open() async {
+    // Kamera ve yazı tanıma telefonda çok bellek ister; dil modeli ve diğer modeller
+    // bellekten çıkarılır (ilk soruda yeniden yüklenir). Bellek yetersizliğinden
+    // uygulamanın kapanmasını önler.
+    try {
+      await widget.services.releaseModels();
+    } catch (_) {}
     try {
       await _source.open();
     } catch (e) {
