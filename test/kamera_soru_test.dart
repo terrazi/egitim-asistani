@@ -59,6 +59,28 @@ void main() {
     expect(qs.first.text, contains('Sol sütundaki'));
   });
 
+  test('yan yana dizilmiş şıklar ayrı şık olarak okunur (A–B / C–D ve A–D / B–E / C)', () {
+    List<OcrLine> grid(List<List<String>> rows) => [
+          const OcrLine('5. The committee decided to ---- the proposal after a long debate.', 50, 100, 950, 140),
+          for (var i = 0; i < rows.length; i++) ...[
+            OcrLine(rows[i][0], 50, 160 + i * 50.0, 350, 200 + i * 50.0),
+            if (rows[i].length > 1) OcrLine(rows[i][1], 500, 160 + i * 50.0, 800, 200 + i * 50.0),
+          ],
+        ];
+    for (final layout in [
+      [['A) reject', 'B) endorse'], ['C) postpone', 'D) amend'], ['E) ignore']],
+      [['A) reject', 'D) amend'], ['B) endorse', 'E) ignore'], ['C) postpone']],
+    ]) {
+      final q = splitQuestions(grid(layout), width: 1000, height: 2000).single;
+      expect(q.options, 5);
+      expect(q.complete, isTrue);
+      expect(q.text, contains('A) reject\nB) endorse\nC) postpone\nD) amend\nE) ignore'));
+    }
+    // Tek satıra okunmuş iki şık da ayrılır.
+    expect(normalizeOptions(['Soru kökü?', 'A) 12 B) 14', 'C) 16 D) 18', 'E) 20']),
+        'Soru kökü?\nA) 12\nB) 14\nC) 16\nD) 18\nE) 20');
+  });
+
   test('sesli seçim: soru numarası, sayı sözcüğü ya da sıra', () {
     final qs = splitQuestions(_page([
       '12. Birinci soru kökü burada?', 'A) 1', 'B) 2', 'C) 3', 'D) 4', 'E) 5',

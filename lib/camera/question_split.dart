@@ -103,6 +103,39 @@ List<List<OcrLine>> _readingRows(List<OcrLine> lines, double width) {
   return rows;
 }
 
+final RegExp _markerRe = RegExp(r'(?<![\p{L}\p{N}])(?:\(?([A-Ea-e])\s?\)|([A-E])\s?[.:\-–](?=\s))\s*', unicode: true);
+
+/// Şıkları ayrı satırlara ve harf sırasına dizer: dizgide yan yana (A–B / C–D) ya da
+/// sütun sütun (A–D / B–E / C) yerleştirilmiş şıklar tek şık gibi okunmasın.
+String normalizeOptions(List<String> rows) {
+  final stem = <String>[];
+  final opts = <String, String>{};
+  String? last;
+  for (final row in rows) {
+    final t = row.trim();
+    if (t.isEmpty) continue;
+    final ms = _markerRe.allMatches(t).toList();
+    if (ms.isEmpty || ms.first.start != 0) {
+      // Şıktan önce: soru kökü; şıklardan sonra: bir önceki şıkkın devamı.
+      if (last == null) {
+        stem.add(t);
+      } else {
+        opts[last] = '${opts[last]} $t'.trim();
+      }
+      continue;
+    }
+    for (var k = 0; k < ms.length; k++) {
+      final letter = (ms[k].group(1) ?? ms[k].group(2))!.toUpperCase();
+      final end = k + 1 < ms.length ? ms[k + 1].start : t.length;
+      opts.putIfAbsent(letter, () => t.substring(ms[k].end, end).trim());
+      last = letter;
+    }
+  }
+  if (opts.isEmpty) return rows.join('\n').trim();
+  final letters = opts.keys.toList()..sort();
+  return [...stem, for (final l in letters) '$l) ${opts[l]}'].join('\n').trim();
+}
+
 /// Sayfadaki soruları ayırır; okuma sırasıyla döner.
 List<QuestionCandidate> splitQuestions(List<OcrLine> raw, {required double width, required double height}) {
   var lines = raw.where((l) => !_isNoise(l)).toList();
@@ -148,7 +181,7 @@ List<QuestionCandidate> splitQuestions(List<OcrLine> raw, {required double width
     final segRows = rows.sublist(s.from, s.to);
     final segLines = [for (final r in segRows) ...r];
     if (segLines.isEmpty) continue;
-    final text = rowText.sublist(s.from, s.to).join('\n').trim();
+    final text = normalizeOptions(rowText.sublist(s.from, s.to));
     final q = parseQuestion(text);
     final letters = q.options.map((o) => o.letter).toList();
     var options = 0;
