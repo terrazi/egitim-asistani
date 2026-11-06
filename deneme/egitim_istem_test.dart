@@ -33,8 +33,12 @@ void main() {
     }
     final tmp = Directory.systemTemp.createTempSync('egitim');
     final store = IndexStore.open('${tmp.path}/d.db');
+    // HIZLI: evet (2B'nin varsayılanı), otomatik (4B'nin varsayılanı: kelime/paragraf kısa,
+    // sayısal ve mantık tam yönerge), hayir (hep tam yönerge).
+    final hizli = env['HIZLI'];
     final solver = QuestionSolver(store: store, retriever: Retriever(store, HashingEmbedder()))
-      ..compact = env['HIZLI'] != 'hayir';
+      ..autoSpeed = hizli == 'otomatik'
+      ..compact = hizli != 'hayir' && hizli != 'otomatik';
     // Telefondaki gibi İngilizce–Türkçe sözlük: kelime sorularında şık tanımları yönergede yer alır.
     final dictGz = File('deneme/sozluk/kutuphane.sqlite.gz');
     if (dictGz.existsSync()) {

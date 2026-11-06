@@ -21,7 +21,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _items = widget.services.userData.history();
   }
 
   @override

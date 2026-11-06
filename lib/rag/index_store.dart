@@ -710,6 +710,7 @@ class IndexStore {
     if (f.existsSync()) f.deleteSync();
     _db.execute("VACUUM INTO '${path.replaceAll("'", "''")}'");
   }
+
   int? get notesDocumentIdIfExists {
     final rows = _db.select('SELECT id FROM documents WHERE path = ? LIMIT 1', [notesPath]);
     return rows.isEmpty ? null : rows.first['id'] as int;

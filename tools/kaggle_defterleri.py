@@ -116,7 +116,7 @@ PAKET = True           # eğitilen modelle telefon model paketi hazırla
     code(FLUTTER),
     md('## 1. Veri'),
     code(r'''
-HIZLI = 'evet' if MODEL == 'dengeli' else 'hayir'   # uygulamadaki varsayılan çözüm kipi
+HIZLI = 'evet' if MODEL == 'dengeli' else 'otomatik'   # uygulamadaki varsayılan çözüm kipi
 # Uygulamadan dışa aktarılan eğitim verisi (Ayarlar → Eğitim verisini dışa aktar) Add Input ile eklendiyse katılır.
 EK = sorted(glob.glob('/kaggle/input/**/egitim-verisi*.jsonl', recursive=True))
 print('Uygulamadan gelen dosyalar:', EK or 'yok')

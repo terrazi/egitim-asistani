@@ -214,6 +214,7 @@ class _AskScreenState extends State<AskScreen> {
       source: a.mode == AnswerMode.cozum ? 'çözüm' : (a.sources.isEmpty ? 'genel' : 'kitap'),
     ));
     if (a.mode == AnswerMode.cozum && sol?.answer != null) s.scan.markAnswered(q, summary);
+    if (a.mode == AnswerMode.sohbet) return; // selamlaşma, saat… için internete gerek yok
 
     final st = s.settings;
     final isExam = a.mode == AnswerMode.cozum && parsed.options.isNotEmpty;

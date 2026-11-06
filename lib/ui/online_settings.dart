@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_services.dart';
+import '../core/user_data.dart';
 import '../core/system_channel.dart';
 import '../online/online_helper.dart';
 import '../rag/mistakes.dart';
@@ -226,7 +227,10 @@ class _DataSectionState extends State<DataSection> {
   Future<void> _backup() => _work(() async {
         final copy = '${s.docsPath}/yedek-indeks.sqlite';
         s.index.copyTo(copy);
-        final f = s.userData.writeBackup(indexCopyPath: copy, settings: s.settings.exportAll());
+        final dir = s.docsPath;
+        final settings = s.settings.exportAll();
+        // Büyük dosyalar ekranı dondurmasın diye ayrı iş parçacığında paketlenir.
+        final f = File(await writeBackupInIsolate(dir, copy, settings));
         File(copy).deleteSync();
         final ok = await SystemChannel.saveDocument(f.path, f.uri.pathSegments.last);
         f.deleteSync();
@@ -236,7 +240,8 @@ class _DataSectionState extends State<DataSection> {
   Future<void> _restore() => _work(() async {
         final picked = await SystemChannel.pickDocument(any: true);
         if (picked == null) return;
-        final settings = s.userData.restoreBackup(picked.path);
+        final dir = s.docsPath, path = picked.path;
+        final settings = await restoreBackupInIsolate(dir, path);
         if (settings != null) await s.settings.importAll(settings);
         if (!mounted) return;
         await showDialog<void>(

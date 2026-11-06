@@ -108,6 +108,41 @@ oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
   bir şey sorarsan yeni soruna cevap verir. *"Dur"*, *"yeter"* dersen bekler.
   (Ayarlar → *Konuşurken sözümü kesebileyim*.) Kulaklıkla en iyi çalışır.
 - **Kamera:** kitaptaki soruyu kameraya göster → *Bak ve oku* → *Bununla sor*.
+  Sayfada birden çok soru varsa hangisini istediğini sorar (dokun ya da numarasını
+  söyle). Az önce çözdüğü soruyu yeniden gösterirsen tekrar çözmez, önceki cevabı söyler.
+- **Okuma parçası:** "31-34. soruları parçaya göre cevaplayınız" gibi bir metni
+  kameraya gösterince parça saklanır; sonra gösterdiğin parça sorularına
+  kendiliğinden eklenir (parça başka sayfada olsa bile).
+- **Toplu tarama:** *"Kamerayı aç"*, *"sorulara bak"* ya da Asistan ekranındaki
+  toplu tarama düğmesi. Kamera açık kalır, sayfaları sırayla göster (her 4 saniyede
+  bir kendiliğinden okur ya da *"çek"* de). Sayfa sonunda bölünen soru sonraki
+  sayfayla birleştirilir. *"Çekim bitti"*, *"soruları cevaplamaya başla"* ya da
+  *"kamerayı kapat"* deyince sorular sırayla çözülür ve her cevap sesli söylenir.
+  Aralarda *"dur"*, *"devam et"*, *"tekrar söyle"*, *"neden"*, *"12. soruya dön"*
+  diyebilirsin. Telefon ısınırsa ya da pil azalırsa mola verir; bitince bildirim
+  gösterir.
+- **Sesli komutlar:** *"Ayarları aç"*, *"hata defterini göster"*, *"geçmişi aç"*,
+  *"hızlı çözümü kapat"*, *"derin düşünmeyi aç"*, *"daha yavaş oku"*, *"sohbet
+  modunu aç"*, *"çevrimiçi yardımı kapat"*… Soru gibi söylenen cümleler
+  (*"Ayarlar nedir?"*) komut sayılmaz.
+- **Geçmiş:** Asistan ekranının üstündeki saat simgesi. Sorduğun bütün sorular
+  ve cevaplar; arayabilir, *Yeniden sor* diyebilirsin.
+- **Ana ekran kısayolları:** uygulama simgesine uzun bas → *Kamerayla soru çöz*,
+  *Testi tara*, *Geçmiş*.
+- **Emin olmadığında söyler:** *"Emin değilim: B ile D arasında kaldım"*.
+- **Çevrimiçi yardım (isteğe bağlı, Ayarlar → Çevrimiçi yardım):** internet
+  varken kitaplarında bulunmayan bilgiyi Vikipedi'de ve web'de arar (anahtar
+  gerekmez); bulduklarını kaynağıyla Bilgi Bankası'na kaydeder, sonra internetsiz
+  de kullanır. Bir API anahtarı girersen (ör. Gemini: aistudio.google.com → *Get
+  API key*; anahtarı kopyala, yapıştır düğmesine bas, *Bağlantıyı dene*) emin
+  olmadığı sınav sorusunu büyük modele de çözdürür ve iki cevabı karşılaştırır.
+  *Her soruda* seçilirse her soruda karşılaştırır. Anahtar yalnızca telefonda
+  kalır, yedeğe konmaz. İnternet yoksa uygulama her zamanki gibi çalışır.
+- **Yedek ve eğitim verisi (Ayarlar):** *Yedekle* bilgi bankasını, Hata
+  defterini, geçmişi ve ayarları tek dosyaya kaydeder (Drive'a ya da
+  bilgisayara); *Yedekten geri yükle* ile geri alırsın. *Eğitim verisini dışa
+  aktar* doğrulanmış çözümleri (onayladıkların, düzelttiklerin, çevrimiçi modelin
+  aynı bulduğu cevaplar) Kaggle'daki eğitim defterine verilecek dosya olarak kaydeder.
 - **Test sorusu çözme:** soruyu şıklarıyla birlikte yaz (`A) … B) …`), kameradan
   okut ya da sesli söyle (*"… hangisine aittir? a şıkkı mitoz, be şıkkı mayoz, ce
   şıkkı …"*). Asistan kitaplarından öğrendiği tanım ve bilgileri bulur, her şıkkı
@@ -133,11 +168,13 @@ oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
     sorularında şıkların sözlük anlamları da kullanılır.
   - **Hız ve doğruluk:** 40 soruluk zor denemede Samsung'daki 4B model 39
     sorunun 35'ini doğru çözdü (İngilizce 18/19, sayısal 12/13); soru başına
-    birkaç dakika sürebilir. **Ayarlar → Hızlı çözüm** açılırsa cevap yaklaşık
-    2,5 kat hızlı gelir, doğruluk biraz düşer (denemede 33/40). iPhone'daki
-    2B modelde hızlı çözüm zaten açıktır (denemede 27/40, sayısal ve mantıkta
-    zayıf). **Soru çözerken derin düşün** daha da yavaştır; çok zor sorularda
-    dene.
+    birkaç dakika sürebilir. **Ayarlar → Soru çözme kipi:** *Otomatik*
+    (Samsung'da varsayılan) kelime, dil bilgisi ve paragraf sorularını hızlı,
+    sayısal ve mantık sorularını en isabetli kipte çözer; *Hızlı* her soruda
+    yaklaşık 2,5 kat hızlıdır, doğruluk biraz düşer (denemede 33/40); *Tam* en
+    isabetli ve en yavaştır. iPhone'daki 2B modelde *Hızlı* varsayılandır
+    (denemede 27/40, sayısal ve mantıkta zayıf). **Soru çözerken derin düşün**
+    daha da yavaştır; çok zor sorularda dene.
 - **Kelime anlamı:** *"precipitate ne demek?"* → sözlükteki Türkçe anlamlar,
   İngilizce tanım ve eş anlamlılar (Türkçe anlamı sesli okunur). İngilizce
   cümleler İngilizce sesle okunur.

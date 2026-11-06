@@ -80,12 +80,12 @@ VoiceCommand? parseCommand(String text) {
 
   // ---- kamera ve toplu tarama
   if (_has(f, r'\b(testi|sorulari|sayfalari|kitabi)\s+(tara|tarat)') || _has(f, r'\btoplu (tarama|cekim)') || _has(f, r'\bseri cekim')) {
-    return const VoiceCommand(CommandAction.openScan, 'Kamera açık, sayfaları göster. Bitince "çekim bitti" de.');
+    return const VoiceCommand(CommandAction.openScan, '');
   }
   if (_has(f, r'\b(kamera\w*|goruntu al|sorulara bak|soruya bak|sayfaya bak|bu sayfayi oku|sayfayi oku|fotograf cek)')) {
     if (close && _has(f, r'\bkamera')) return const VoiceCommand(CommandAction.finishScan, 'Kamera kapatıldı.');
     if (open || _has(f, r'\b(goruntu al|sorulara bak|soruya bak|sayfaya bak|oku|cek)')) {
-      return const VoiceCommand(CommandAction.openScan, 'Kamera açık, sayfaları göster. Bitince "çekim bitti" de.');
+      return const VoiceCommand(CommandAction.openScan, '');
     }
   }
   if (_has(f, r'\b(goruntu tamam|cekim bitti|cekim tamam|tarama bitti|tamam bitti|sorulari (cevapla|coz)|cevaplamaya basla|cozmeye basla|coz bakalim)')) {

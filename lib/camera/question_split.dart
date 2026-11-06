@@ -193,7 +193,7 @@ List<QuestionCandidate> splitQuestions(List<OcrLine> raw, {required double width
     final stemWords = (q.options.isEmpty ? text : q.stem).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
     // Numaralı sorulardan önceki şıksız uzun metin okuma parçasıdır (yönergesiyle);
     // kısa ve şıksızsa önceki sorunun kesik kuyruğu, yani gürültüdür.
-    final passage = !q.options.isNotEmpty && looksLikePassage(text);
+    final passage = q.options.isEmpty && looksLikePassage(text);
     if (s.tail && options == 0 && !passage) continue;
     final top = segLines.map((l) => l.top).reduce(math.min);
     final bottom = segLines.map((l) => l.bottom).reduce(math.max);

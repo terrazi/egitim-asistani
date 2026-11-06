@@ -293,6 +293,7 @@ class QuestionSolver {
 
     // 2) Kanıt
     final domain = detectDomain(q);
+    _domainNow = domain; // otomatik kipte hız buna göre seçilir
     final ev = domain == ExamDomain.kitap ? await _gather(q) : _Evidence.none();
     final guess = _evidenceSolution(q, ev);
 

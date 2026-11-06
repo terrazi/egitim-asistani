@@ -104,7 +104,13 @@ class _CameraScreenState extends State<CameraScreen> {
           case CommandAction.capture:
             if (!_reading) await _read();
           case CommandAction.finishScan:
-            await _finish();
+            // "Kamerayı kapat" / "çekim bitti": soru toplandıysa çözmeye geçilir, yoksa kamera kapanır.
+            if (s.scan.queue.isEmpty) {
+              _closing = true;
+              if (mounted) Navigator.pop(context);
+            } else {
+              await _finish();
+            }
             return;
           case CommandAction.stop || CommandAction.goBack:
             _closing = true;
@@ -212,8 +218,8 @@ class _CameraScreenState extends State<CameraScreen> {
         _found = all.where((c) => !passages.contains(c)).toList();
         _choices = _found.where((c) => c.complete).toList();
         if (_scan) {
-          _pages++;
           final added = _collect();
+          if (added > 0) _pages++; // aynı sayfa yeniden okununca sayılmaz
           final s = widget.services;
           _hint = '$_pages sayfa · ${s.scan.queue.length} soru · ${s.passages.items.length} okuma parçası';
           _text = '';

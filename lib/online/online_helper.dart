@@ -105,13 +105,14 @@ class OnlineModel {
 
   static String _explain(int code, String body) {
     final msg = RegExp(r'"message"\s*:\s*"([^"]{1,200})').firstMatch(body)?.group(1) ?? '';
-    return switch (code) {
+    final text = switch (code) {
       400 => 'İstek kabul edilmedi (model adı doğru mu?) $msg',
       401 || 403 => 'API anahtarı geçersiz ya da bu modele izin yok. $msg',
       404 => 'Adres ya da model bulunamadı. $msg',
       429 => 'Kullanım hakkı doldu; biraz sonra tekrar dene. $msg',
       _ => 'Çevrimiçi model hatası ($code). $msg',
-    }.trim();
+    };
+    return text.trim();
   }
 }
 
@@ -186,7 +187,7 @@ String _stripTags(String s) => s
 
 /// Sayfanın asıl metni: betik, stil, menü ve alt bilgi atılır; paragraflar birleştirilir.
 String _mainText(String html) {
-  var h = html.replaceAll(RegExp(r'<(script|style|nav|header|footer|aside|noscript)[^>]*>.*?</\1>', dotAll: true, caseSensitive: false), ' ');
+  final h = html.replaceAll(RegExp(r'<(script|style|nav|header|footer|aside|noscript)[^>]*>.*?</\1>', dotAll: true, caseSensitive: false), ' ');
   final paras = [
     for (final m in RegExp(r'<(p|li|h[1-4])[^>]*>(.*?)</\1>', dotAll: true, caseSensitive: false).allMatches(h))
       _stripTags(m.group(2)!),

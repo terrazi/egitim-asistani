@@ -4,6 +4,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'tar_extract.dart';
@@ -170,6 +171,15 @@ class UserData {
     pending.renameSync('$dir/indeks.sqlite');
   }
 }
+
+/// Yedeği ayrı iş parçacığında hazırlar (ekran donmaz). Ayrı fonksiyon: Isolate.run'a
+/// giden kapanış yalnızca verilen değerleri taşısın.
+Future<String> writeBackupInIsolate(String dir, String indexCopyPath, Map<String, Object?> settings) =>
+    Isolate.run(() => UserData(dir).writeBackup(indexCopyPath: indexCopyPath, settings: settings).path);
+
+/// Yedeği ayrı iş parçacığında açar; dönen ayarlar hemen uygulanabilir.
+Future<Map<String, Object?>?> restoreBackupInIsolate(String dir, String tarPath) =>
+    Isolate.run(() => UserData(dir).restoreBackup(tarPath));
 
 /// Basit USTAR yazıcı (yalnızca düz dosyalar).
 Uint8List writeTar(Map<String, Uint8List> files) {

@@ -106,6 +106,7 @@ class _BatchSolveScreenState extends State<BatchSolveScreen> {
         await _solve(it, online ? model : null);
         if (!mounted || _stopped) break;
         setState(() => it.running = false);
+        if (!it.done) continue; // duraklatıldı: devam edilince aynı soru yeniden çözülür
         final n = questionLabel(it, _index);
         await _say('$n: ${it.summary}${it.note != null ? '. ${it.note}' : ''}');
       }
@@ -127,6 +128,7 @@ class _BatchSolveScreenState extends State<BatchSolveScreen> {
   Future<void> _solve(_Item it, OnlineModel? model) async {
     try {
       final a = await s.solver.solve(it.parsed, useAi: s.settings.aiAnswers, deepThinking: s.settings.deepThinking);
+      if (_paused || _stopped) return; // yarıda kesildi
       final sol = a.solution;
       it.letter = sol?.answer;
       it.summary = sol?.summary ?? (a.note ?? 'Çözülemedi');
@@ -154,6 +156,7 @@ class _BatchSolveScreenState extends State<BatchSolveScreen> {
       s.userData.addHistory(HistoryEntry(
           time: DateTime.now(), question: it.text, answer: it.summary, letter: it.letter, source: 'toplu tarama'));
     } catch (e) {
+      if (_paused || _stopped) return;
       it.summary = 'Çözülemedi: ${friendlyError(e)}';
       it.done = true;
     }
