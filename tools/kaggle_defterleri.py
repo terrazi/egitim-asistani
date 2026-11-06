@@ -242,7 +242,7 @@ print('Eğitimden sonra:', ozet(SONRA), '|', gecen())
 if PAKET:
     ad = 'iphone-egitimli' if MODEL == 'dengeli' else 'samsung-egitimli'
     sh(f'python3 tools/model_paketi_hazirla.py --yapay-zeka {MODEL} --ad {ad} --whisper base --ses fahrettin '
-       f'--anlam evet --cikti {CIKTI} --llm-dosyasi {EGITILMIS}')
+       f'--anlam evet --cikti {CIKTI} --llm-dosyasi {EGITILMIS}', check=False)
 fark = ''
 if ONCE and SONRA:
     a, b = sum(ok for ok, _ in ONCE.values()), sum(ok for ok, _ in SONRA.values())

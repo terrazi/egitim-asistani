@@ -363,7 +363,8 @@ def main() -> None:
         print(f"  {f['name']:<22} {f['bytes'] / 1048576:9.1f} MB  {f['label']}")
     print(f"  {'TOPLAM':<22} {total / 1048576:9.1f} MB")
     for p in parts:
-        print(f"  -> {p.relative_to(ROOT)} ({p.stat().st_size / 1048576:.1f} MB)")
+        shown = p.relative_to(ROOT) if p.resolve().is_relative_to(ROOT) else p
+        print(f"  -> {shown} ({p.stat().st_size / 1048576:.1f} MB)")
 
 
 if __name__ == "__main__":
