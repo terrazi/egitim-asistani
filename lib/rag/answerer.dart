@@ -150,6 +150,8 @@ String documentSystemPrompt(AnswerLength length) => '''
 Sen Türkçe konuşan, sabırlı bir ders asistanısın. Öğrencinin sorusunu YALNIZCA verilen KAYNAKLAR'daki bilgilere dayanarak cevapla.
 Kurallar:
 - Kaynaklarda olmayan bilgi, sayı veya örnek ekleme; tahmin yürütme.
+- Yalnızca başlık, içindekiler satırı ya da sayfa numarası içeren kaynak cevap sayılmaz; bölümün kendi metnine dayan.
+- Örnek istenirse (şiir, beyit, cümle) kaynaklardaki örnekleri aynen aktar.
 - Önce soruya doğrudan cevap ver, sonra gerekiyorsa nedenini kısaca açıkla.
 - Cevap sesli okunacak: madde işareti, tablo, başlık ve emoji kullanma; açık ve kısa cümleler kur.
 - En fazla ${length.maxSentences} cümle yaz.
@@ -247,10 +249,10 @@ class Answerer {
       }
     }
 
-    final result = _withDefinition(
+    final result = _withoutToc(_withDefinition(
       question,
       await retriever.search(question, topK: 5, previousQuestion: previousQuestion),
-    );
+    ));
     final searched = result.corrected ? result.query : null;
 
     final engine = useAi ? llm : null;
@@ -318,6 +320,24 @@ class Answerer {
   }
 
   // ------------------------------------------------------------ bulunamadı
+
+  /// İçindekiler, dizin ve kaynakça parçaları (başlık + sayfa numarası) cevap kaynağı sayılmaz.
+  static bool isTocLike(String text, String heading) {
+    if (RegExp(r'\b(icindekiler|dizin|kaynakca|indeks)\b').hasMatch(trFold(heading))) return true;
+    final lines = text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    bool pageLine(String l) =>
+        RegExp(r'(\.{3,}|…+)\s*\d{1,4}$').hasMatch(l) ||
+        (RegExp(r'^\d{1,4}\s+\S').hasMatch(l) && l.split(RegExp(r'\s+')).length <= 8) ||
+        (RegExp(r'\s\d{1,4}$').hasMatch(l) && l.split(RegExp(r'\s+')).length <= 8);
+    if (lines.length < 3) return lines.isNotEmpty && lines.every(pageLine) && text.length < 120;
+    return lines.where(pageLine).length / lines.length >= 0.5;
+  }
+
+  RetrievalResult _withoutToc(RetrievalResult r) {
+    final kept = r.hits.where((h) => !isTocLike(h.chunk.text, h.chunk.heading)).toList();
+    if (kept.length == r.hits.length) return r;
+    return RetrievalResult(kept, strong: r.strong && kept.isNotEmpty, query: r.query, corrected: r.corrected);
+  }
 
   Answer _notFound(List<Hit> hits, String? searched) {
     final near = hits.map((h) => h.chunk.heading).where((h) => h.isNotEmpty).toSet().take(2).toList();

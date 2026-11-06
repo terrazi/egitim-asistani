@@ -3,7 +3,13 @@
 // konumuna kopyalar.
 package com.ornek.egitim_asistani
 
+import android.Manifest
 import android.app.ActivityManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.pm.PackageManager
+import android.os.BatteryManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -42,6 +48,9 @@ class MainActivity : FlutterActivity() {
 
     private var channel: MethodChannel? = null
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingSave: MethodChannel.Result? = null
+    private var pendingSavePath: String? = null
+    @Volatile private var launchAction: String? = null
     private var pendingPack: MethodChannel.Result? = null
     @Volatile private var packAcici: PaketAcici? = null
 
@@ -51,6 +60,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val PICK_DOCUMENT = 4711
         private const val PICK_PACK = 4712
+        private const val SAVE_DOCUMENT = 4713
         private val DOCUMENT_TYPES = arrayOf(
             "application/pdf",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -97,7 +107,30 @@ class MainActivity : FlutterActivity() {
                         stopPlayback()
                         result.success(null)
                     }
-                    "pickDocument" -> pickDocument(result)
+                    "pickDocument" -> pickDocument(result, call.argument<Boolean>("any") ?: false)
+                    "saveDocument" -> {
+                        val path = call.argument<String>("path")
+                        val name = call.argument<String>("name") ?: "yedek"
+                        if (path == null) result.error("ARG", "path eksik", null) else saveDocument(path, name, result)
+                    }
+                    "batteryInfo" -> result.success(batteryInfo())
+                    "notify" -> {
+                        notifyUser(call.argument<String>("title") ?: "Eğitim Asistanı", call.argument<String>("text") ?: "")
+                        result.success(null)
+                    }
+                    "requestNotifications" -> {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4720)
+                        }
+                        result.success(null)
+                    }
+                    "takeLaunchAction" -> {
+                        val a = launchAction
+                        launchAction = null
+                        result.success(a)
+                    }
                     "pickModelPack" -> pickModelPack(result)
                     "importModelPack" -> {
                         val uris = call.argument<List<String>>("uris")
@@ -219,6 +252,75 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result.error("TTS", e.message ?: e.toString(), null) }
             }
         }.start()
+    }
+
+    // ------------------------------------------------------------ kaydetme, pil, bildirim, kısayol
+
+    /** Dosyayı kullanıcının seçtiği yere kaydettirir (yedek, eğitim verisi). */
+    private fun saveDocument(path: String, name: String, result: MethodChannel.Result) {
+        if (pendingSave != null) {
+            result.error("BUSY", "Kaydetme penceresi zaten açık", null)
+            return
+        }
+        pendingSave = result
+        pendingSavePath = path
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        try {
+            startActivityForResult(intent, SAVE_DOCUMENT)
+        } catch (e: Exception) {
+            pendingSave = null
+            pendingSavePath = null
+            result.error("SAVE", "Kaydetme penceresi açılamadı: ${e.message}", null)
+        }
+    }
+
+    private fun batteryInfo(): Map<String, Any> {
+        val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        return mapOf(
+            "level" to bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
+            "charging" to bm.isCharging,
+        )
+    }
+
+    private fun notifyUser(title: String, text: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(NotificationChannel("bitti", "Toplu çözüm", NotificationManager.IMPORTANCE_DEFAULT))
+            }
+            val open = PendingIntent.getActivity(
+                this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            @Suppress("DEPRECATION")
+            val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(this, "bitti") else android.app.Notification.Builder(this)
+            val n = b.setSmallIcon(applicationInfo.icon)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(android.app.Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(7, n)
+        } catch (ignored: Exception) {
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        launchAction = intent?.getStringExtra("eylem")
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("eylem")?.let { a ->
+            launchAction = a
+            channel?.invokeMethod("launchAction", a)
+        }
     }
 
     // ------------------------------------------------------------ son kapanma nedeni
@@ -364,8 +466,8 @@ class MainActivity : FlutterActivity() {
 
     // ------------------------------------------------------------ dosya seçiciler
 
-    /** PDF, Word (.docx) veya düz metin seçtirir; uygulamanın geçici klasörüne kopyalar. */
-    private fun pickDocument(result: MethodChannel.Result) {
+    /** PDF, Word (.docx) veya düz metin (any: her tür) seçtirir; uygulamanın geçici klasörüne kopyalar. */
+    private fun pickDocument(result: MethodChannel.Result, any: Boolean = false) {
         if (pendingPick != null) {
             result.error("BUSY", "Dosya seçici zaten açık", null)
             return
@@ -374,7 +476,7 @@ class MainActivity : FlutterActivity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, DOCUMENT_TYPES)
+            if (!any) putExtra(Intent.EXTRA_MIME_TYPES, DOCUMENT_TYPES)
         }
         try {
             startActivityForResult(intent, PICK_DOCUMENT)
@@ -407,6 +509,26 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
+            SAVE_DOCUMENT -> {
+                val res = pendingSave ?: return
+                val src = pendingSavePath
+                pendingSave = null
+                pendingSavePath = null
+                val uri = data?.data
+                if (resultCode != RESULT_OK || uri == null || src == null) {
+                    res.success(false)
+                    return
+                }
+                Thread {
+                    try {
+                        contentResolver.openOutputStream(uri)?.use { out -> File(src).inputStream().use { it.copyTo(out, 1 shl 20) } }
+                            ?: throw IOException("Dosya yazılamadı")
+                        runOnUiThread { res.success(true) }
+                    } catch (e: Exception) {
+                        runOnUiThread { res.error("SAVE", e.message ?: e.toString(), null) }
+                    }
+                }.start()
+            }
             PICK_DOCUMENT -> {
                 val res = pendingPick ?: return
                 pendingPick = null

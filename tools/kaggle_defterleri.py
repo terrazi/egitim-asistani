@@ -117,7 +117,11 @@ PAKET = True           # eğitilen modelle telefon model paketi hazırla
     md('## 1. Veri'),
     code(r'''
 HIZLI = 'evet' if MODEL == 'dengeli' else 'hayir'   # uygulamadaki varsayılan çözüm kipi
-sh(f'python3 tools/egitim_verisi.py --sayisal {SAYISAL} --mantik {MANTIK} --cikti egitim/sorular.jsonl')
+# Uygulamadan dışa aktarılan eğitim verisi (Ayarlar → Eğitim verisini dışa aktar) Add Input ile eklendiyse katılır.
+EK = sorted(glob.glob('/kaggle/input/**/egitim-verisi*.jsonl', recursive=True))
+print('Uygulamadan gelen dosyalar:', EK or 'yok')
+sh(f'python3 tools/egitim_verisi.py --sayisal {SAYISAL} --mantik {MANTIK} --cikti egitim/sorular.jsonl'
+   + (' --ek ' + ' '.join(f'"{e}"' for e in EK) if EK else ''))
 sh('flutter test deneme/egitim_istem_test.dart --reporter expanded',
    env={'EGITIM_GIRDI': 'egitim/sorular.jsonl', 'EGITIM_CIKTI': f'{KOD}/egitim/sohbet.jsonl', 'HIZLI': HIZLI})
 ORNEKLER = [json.loads(l) for l in open(f'{KOD}/egitim/sohbet.jsonl', encoding='utf-8')]

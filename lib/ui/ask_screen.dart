@@ -14,8 +14,18 @@ import '../rag/index_store.dart';
 import '../rag/llm_engine.dart';
 import '../rag/mistakes.dart';
 import '../rag/question_parser.dart';
+import '../rag/passages.dart';
 import '../rag/solver.dart';
+import '../core/user_data.dart';
+import '../core/voice_commands.dart';
+import '../online/assist.dart';
+import '../online/online_helper.dart';
+import 'batch_solve_screen.dart';
 import 'camera_screen.dart';
+import 'history_screen.dart';
+import 'main_shell.dart';
+import 'mistakes_screen.dart';
+import 'practice_screen.dart';
 import 'widgets.dart';
 
 enum _Phase { idle, listening, decoding, thinking }
@@ -29,6 +39,11 @@ class _Exchange {
 
   /// Kullanıcının geri bildirimi: true = doğru, false = düzeltildi.
   bool? feedback;
+
+  /// Ek bilgi: çevrimiçi ikinci görüş, web kaynaklı cevap, "emin değilim" notu.
+  String? extra;
+  bool extraBusy = false;
+  String reason = '';
 }
 
 /// Asistanla sohbet: sesli, yazılı veya kameradan okunan soru; cevap
@@ -37,6 +52,9 @@ class _Exchange {
 class AskScreen extends StatefulWidget {
   const AskScreen({super.key, required this.services});
   final AppServices services;
+
+  /// Dışarıdan istek (ana ekran kısayolu): 'kamera', 'tara', 'gecmis'.
+  static final ValueNotifier<String?> request = ValueNotifier<String?>(null);
 
   @override
   State<AskScreen> createState() => _AskScreenState();
@@ -64,6 +82,203 @@ class _AskScreenState extends State<AskScreen> {
     super.initState();
     _warmUp();
     s.tts?.speaking.addListener(_onSpeakingChanged);
+    AskScreen.request.addListener(_onRequest);
+  }
+
+  void _onRequest() {
+    final r = AskScreen.request.value;
+    if (r == null) return;
+    AskScreen.request.value = null;
+    switch (r) {
+      case 'kamera':
+        unawaited(_fromCamera());
+      case 'tara':
+        unawaited(_fromCamera(scan: true));
+      case 'gecmis':
+        unawaited(_openHistory());
+    }
+  }
+
+  Future<void> _openHistory() async {
+    final q = await Navigator.push<String>(context, MaterialPageRoute<String>(builder: (_) => HistoryScreen(services: s)));
+    if (q != null && q.trim().isNotEmpty && mounted) {
+      _text.text = q;
+      await _ask(q);
+    }
+  }
+
+  Future<void> _say(String text) async {
+    if (text.isEmpty) return;
+    try {
+      await s.tts?.speak(text);
+    } catch (_) {}
+  }
+
+  /// Sesli (ya da yazılı) komutu uygular.
+  Future<void> _runCommand(VoiceCommand cmd, {required bool fromVoice}) async {
+    final st = s.settings;
+    final last = _items.where((e) => e.done && e.answer != null).lastOrNull;
+    Future<void> push(Widget w) => Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => w));
+    if (cmd.confirmation.isNotEmpty) {
+      _snack(cmd.confirmation);
+      unawaited(_say(cmd.confirmation));
+    }
+    switch (cmd.action) {
+      case CommandAction.openAssistant:
+        MainShell.goTo.value = 0;
+      case CommandAction.openBooks || CommandAction.addBook:
+        MainShell.goTo.value = 1;
+      case CommandAction.openKnowledge:
+        MainShell.goTo.value = 2;
+      case CommandAction.openSettings || CommandAction.backup:
+        MainShell.goTo.value = 3;
+      case CommandAction.openMistakes:
+        await push(MistakesScreen(services: s));
+      case CommandAction.openPractice:
+        await push(PracticeScreen(services: s));
+      case CommandAction.openHistory:
+        await _openHistory();
+      case CommandAction.openCamera:
+        await _fromCamera();
+      case CommandAction.openScan:
+        await s.tts?.whenIdle();
+        await _fromCamera(scan: true);
+      case CommandAction.goBack || CommandAction.finishScan || CommandAction.capture:
+        break;
+      case CommandAction.setFast:
+        await st.setSolveMode('hizli');
+        s.applySolveMode();
+      case CommandAction.setFull:
+        await st.setSolveMode('tam');
+        s.applySolveMode();
+      case CommandAction.setAuto:
+        await st.setSolveMode('otomatik');
+        s.applySolveMode();
+      case CommandAction.deepOn:
+        await st.setDeepThinking(true);
+      case CommandAction.deepOff:
+        await st.setDeepThinking(false);
+      case CommandAction.autoSpeakOn:
+        await st.setAutoSpeak(true);
+      case CommandAction.autoSpeakOff:
+        await st.setAutoSpeak(false);
+      case CommandAction.systemVoiceOn:
+        await st.setSystemVoice(true);
+      case CommandAction.systemVoiceOff:
+        await st.setSystemVoice(false);
+      case CommandAction.conversationOn:
+        await st.setConversationMode(true);
+      case CommandAction.conversationOff:
+        await st.setConversationMode(false);
+      case CommandAction.speakFaster:
+        await st.setSpeechSpeed((st.speechSpeed + 0.1).clamp(0.7, 1.4).toDouble());
+      case CommandAction.speakSlower:
+        await st.setSpeechSpeed((st.speechSpeed - 0.1).clamp(0.7, 1.4).toDouble());
+      case CommandAction.languageTr:
+        await st.setSpeechLanguage('tr');
+      case CommandAction.languageEn:
+        await st.setSpeechLanguage('en');
+      case CommandAction.languageAuto:
+        await st.setSpeechLanguage('auto');
+      case CommandAction.onlineOn:
+        await st.setOnlineMode('emin_degil');
+      case CommandAction.onlineOff:
+        await st.setOnlineMode('kapali');
+      case CommandAction.stop:
+        await s.stopSpeaking();
+      case CommandAction.resume:
+        s.tts?.resumeHeld();
+      case CommandAction.repeat:
+        if (last != null) await _say(last.answer!.speechText);
+      case CommandAction.why:
+        final why = last == null
+            ? ''
+            : (last.reason.isNotEmpty ? last.reason : (last.answer!.solution?.explanation ?? ''));
+        await _say(why.isEmpty ? 'Bunun için ayrıca bir gerekçe yazılmadı.' : why);
+    }
+    if (mounted) setState(() {});
+    if (fromVoice && _conversation && mounted && cmd.action.index >= CommandAction.setFast.index) {
+      unawaited(_afterSpeechListen());
+    }
+  }
+
+  /// Cevaptan sonra: geçmişe yazar; emin değilse söyler; ayar açıksa çevrimiçi yardım alır.
+  Future<void> _afterAnswer(_Exchange ex, String q, ParsedQuestion parsed, Answer a) async {
+    final sol = a.solution;
+    final summary = a.mode == AnswerMode.cozum ? (sol?.summary ?? '') : a.displayText;
+    s.userData.addHistory(HistoryEntry(
+      time: DateTime.now(),
+      question: q,
+      answer: summary.length > 600 ? '${summary.substring(0, 600)}…' : summary,
+      letter: sol?.answer,
+      source: a.mode == AnswerMode.cozum ? 'çözüm' : (a.sources.isEmpty ? 'genel' : 'kitap'),
+    ));
+    if (a.mode == AnswerMode.cozum && sol?.answer != null) s.scan.markAnswered(q, summary);
+
+    final st = s.settings;
+    final isExam = a.mode == AnswerMode.cozum && parsed.options.isNotEmpty;
+    final uncertain = a.lowConfidence || (isExam && sol?.answer == null) || a.mode == AnswerMode.bulunamadi;
+    if (isExam && a.lowConfidence && sol != null) {
+      final alts = [for (final v in sol.options) if (v.fits == true && v.label != sol.answer) v.label];
+      ex.extra = alts.isEmpty ? 'Bu cevaptan emin değilim.' : 'Emin değilim: ${[?sol.answer, ...alts].join(' ile ')} arasında kaldım.';
+      if (mounted) setState(() {});
+    }
+    if (st.onlineMode == 'kapali') {
+      if (ex.extra != null && st.autoSpeak) unawaited(_say(ex.extra!));
+      return;
+    }
+    if (!(st.onlineMode == 'her_soru' || uncertain)) return;
+    final model = onlineModelFrom(st);
+    if (model == null && !(st.webSearch && !isExam)) {
+      if (ex.extra != null && st.autoSpeak) unawaited(_say(ex.extra!));
+      return;
+    }
+    if (!await hasInternet()) {
+      if (ex.extra != null && st.autoSpeak) unawaited(_say(ex.extra!));
+      return;
+    }
+    setState(() => ex.extraBusy = true);
+    try {
+      if (isExam && model != null) {
+        final v = await examSecondOpinion(model, parsed);
+        if (v != null) {
+          final opt = parsed.option(v.letter)?.text ?? '';
+          ex.reason = v.reason;
+          if (v.letter == sol?.answer) {
+            ex.extra = '${v.label} da aynı cevabı buldu: ${v.letter}) $opt. ${v.reason}';
+            if (st.onlineToTraining) s.userData.addLearned(question: q, answer: v.letter, reason: v.reason, source: 'cevrimici');
+          } else {
+            ex.extra = '${v.label} farklı düşünüyor: ${v.letter}) $opt'
+                '${sol?.answer != null ? ' (telefondaki model ${sol!.answer} demişti)' : ''}. ${v.reason}';
+            await s.ingestor.teach(
+                text: 'Soru: ${parsed.stem}\nÇevrimiçi görüş (${v.label}): ${v.letter}) $opt. ${v.reason}', heading: 'Çevrimiçi görüş');
+          }
+          if (st.autoSpeak) unawaited(_say(ex.extra!));
+        }
+      } else if (!isExam) {
+        final r = await webAnswer(q, model: model, search: st.webSearch);
+        // Bulunan kaynaklar bilgi bankasına öğretilir: benzer sorularda internetsiz de kullanılır.
+        for (final h in r.sources.take(3)) {
+          await s.ingestor.teach(text: '${h.text}\nKaynak: ${h.url}', heading: 'İnternet · ${h.title}');
+        }
+        if (r.text != null) {
+          ex.extra = '${model?.label ?? 'Çevrimiçi'} (internetten): ${r.text}'
+              '${r.sources.isEmpty ? '' : '\nKaynaklar: ${r.sources.take(3).map((h) => h.url).join(' · ')}'}';
+          await s.ingestor.teach(text: 'Soru: $q\nCevap: ${r.text}', heading: 'Çevrimiçi cevap');
+          s.userData.addLearned(question: q, answer: r.text!, source: 'internet', links: [for (final h in r.sources.take(3)) h.url]);
+          if (st.autoSpeak) unawaited(_say(r.text!));
+        } else if (r.sources.isNotEmpty && a.mode == AnswerMode.bulunamadi) {
+          // Anahtar yok: bulunanlar öğretildi; soru kendi modeliyle yeniden cevaplanır.
+          final again = await s.answerer.answer(q, useAi: st.aiAnswers, generalKnowledge: st.generalKnowledge,
+              length: st.answerLength, onSpeak: st.autoSpeak ? s.tts?.enqueue : null);
+          ex.answer = again;
+          ex.extra = 'İnternetten bulduklarımla cevapladım: ${r.sources.take(3).map((h) => h.title).join(' · ')}';
+        }
+      }
+    } on OnlineError catch (e) {
+      ex.extra = '${ex.extra == null ? '' : '${ex.extra}\n'}Çevrimiçi yardım alınamadı: $e';
+    } catch (_) {}
+    if (mounted) setState(() => ex.extraBusy = false);
   }
 
   bool get _bargeEnabled => _conversation && s.settings.bargeIn && s.stt != null && s.tts != null;
@@ -157,6 +372,7 @@ class _AskScreenState extends State<AskScreen> {
   @override
   void dispose() {
     _alive = false;
+    AskScreen.request.removeListener(_onRequest);
     s.tts?.speaking.removeListener(_onSpeakingChanged);
     unawaited(_barge?.dispose());
     s.answerer.cancel();
@@ -246,8 +462,8 @@ class _AskScreenState extends State<AskScreen> {
     s.solver.cancel();
   }
 
-  Future<void> _ask(String question, {bool fromVoice = false}) async {
-    final q = question.trim();
+  Future<void> _ask(String question, {bool fromVoice = false, bool fromCamera = false}) async {
+    var q = question.trim();
     if (q.isEmpty) return;
     // Bekletilen okuma varken "devam et" / "dur" komutları.
     final held = s.tts;
@@ -260,7 +476,31 @@ class _AskScreenState extends State<AskScreen> {
       }
       if (intent == InterruptIntent.dur || intent == InterruptIntent.bos) return;
     }
+    // Sesli kumanda: "Ayarları aç", "kamerayı aç", "hızlı çözümü kapat"…
+    final cmd = fromCamera ? null : parseCommand(q);
+    if (cmd != null) {
+      if (!fromVoice) _text.clear();
+      await _runCommand(cmd, fromVoice: fromVoice);
+      return;
+    }
     if (_phase == _Phase.thinking) return;
+    // Okuma parçasına dayanan soruya saklanan parça eklenir.
+    if (needsPassage(q) && s.passages.items.isEmpty && q.split(RegExp(r'\s+')).length < 90) {
+      _snack('Bu soru bir okuma parçasına göre soruluyor; parçayı da kameraya gösterirsen ona göre çözerim.');
+    }
+    final displayQ = q;
+    q = s.passages.attach(q);
+    // Kameradan gelen ve az önce çözülen soru tekrar çözülmez.
+    final before = fromCamera ? s.scan.answerFor(q) : null;
+    if (before != null) {
+      final ex = _Exchange(displayQ, parseQuestion(q))
+        ..answer = Answer(mode: AnswerMode.bulunamadi, note: 'Bu soruyu az önce çözdüm. $before')
+        ..done = true;
+      setState(() => _items.add(ex));
+      _scrollToEnd();
+      unawaited(_say('Bu soruyu az önce çözdüm. $before'));
+      return;
+    }
     final token = ++_askToken;
     await s.stopSpeaking();
     _cancelAll();
@@ -275,7 +515,7 @@ class _AskScreenState extends State<AskScreen> {
     }
     final previous = _items.where((e) => e.done).map((e) => e.question).lastOrNull;
     final history = _history();
-    final ex = _Exchange(q, parsed);
+    final ex = _Exchange(displayQ, parsed);
     if (!fromVoice) _text.clear(); // yazılan soru gönderildi
     setState(() {
       _items.add(ex);
@@ -311,6 +551,7 @@ class _AskScreenState extends State<AskScreen> {
               onSpeak: speaker?.enqueue,
             );
       if (!mounted) return;
+      unawaited(_afterAnswer(ex, q, parsed, a));
       setState(() {
         ex.answer = a;
         ex.done = true;
@@ -333,18 +574,26 @@ class _AskScreenState extends State<AskScreen> {
     if (fromVoice && _conversation && tts != null && token == _askToken) await _afterSpeechListen();
   }
 
-  Future<void> _fromCamera() async {
+  Future<void> _fromCamera({bool scan = false}) async {
     await s.stopSpeaking();
     if (!mounted) return;
-    final ocrText = await Navigator.push<String>(
+    final result = await Navigator.push<Object?>(
       context,
-      MaterialPageRoute<String>(builder: (_) => CameraScreen(services: s)),
+      MaterialPageRoute<Object?>(builder: (_) => CameraScreen(services: s, scanMode: scan)),
     );
-    if (ocrText == null || ocrText.trim().isEmpty) return;
-    // Uzun OCR metninin ilk kısmı yeterli (şıklarıyla birlikte bir soru).
-    final q = ocrText.length > 1500 ? ocrText.substring(0, 1500) : ocrText;
+    if (!mounted) return;
+    if (result is ScanResult) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(builder: (_) => BatchSolveScreen(services: s, questions: result.questions)),
+      );
+      return;
+    }
+    if (result is! String || result.trim().isEmpty) return;
+    // Uzun OCR metninin ilk kısmı yeterli (şıklarıyla birlikte bir soru; parça eklenmişse daha uzun).
+    final q = result.length > 4000 ? result.substring(0, 4000) : result;
     _text.text = q;
-    await _ask(q);
+    await _ask(q, fromCamera: true);
   }
 
   // ------------------------------------------------------------ geri bildirim (öğrenme)
@@ -361,6 +610,7 @@ class _AskScreenState extends State<AskScreen> {
         text: QuestionSolver.noteFor(e.parsed, sol.answer!, explanation: sol.explanation),
         heading: 'Onaylanan çözüm',
       );
+      s.userData.addLearned(question: e.parsed.raw, answer: sol.answer!, reason: sol.explanation, source: 'kullanici');
       _snack('Teşekkürler, bu çözümü hatırlayacağım.');
     } catch (_) {}
   }
@@ -393,6 +643,7 @@ class _AskScreenState extends State<AskScreen> {
           term: c?.term,
           definition: c?.definition,
         );
+        s.userData.addLearned(question: p.raw, answer: letter, reason: why, source: 'kullanici');
         final fixed = s.solver.taughtSolution(p);
         setState(() {
           e.feedback = false;
@@ -488,6 +739,16 @@ class _AskScreenState extends State<AskScreen> {
             },
           ),
           IconButton(
+            tooltip: 'Geçmiş',
+            icon: const Icon(Icons.history),
+            onPressed: busy ? null : _openHistory,
+          ),
+          IconButton(
+            tooltip: 'Toplu tara',
+            icon: const Icon(Icons.burst_mode_outlined),
+            onPressed: busy ? null : () => _fromCamera(scan: true),
+          ),
+          IconButton(
             tooltip: 'Kameradan oku',
             icon: const Icon(Icons.photo_camera_outlined),
             onPressed: busy ? null : _fromCamera,
@@ -526,6 +787,19 @@ class _AskScreenState extends State<AskScreen> {
               )
             else
               const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: LinearProgressIndicator()),
+            if (e.extra != null || e.extraBusy)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    e.extraBusy
+                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.cloud_outlined, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(e.extra ?? 'Çevrimiçi yardım alınıyor…')),
+                  ]),
+                ),
+              ),
             const SizedBox(height: 12),
           ],
           if (_phase == _Phase.listening) _ListeningCard(level: _level, auto: _conversation),

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
+import '../core/system_channel.dart';
 import 'ask_screen.dart';
 import 'concepts_screen.dart';
 import 'home_screen.dart';
@@ -16,6 +19,9 @@ class MainShell extends StatefulWidget {
   /// Bölüm değişince artar; bölümler kendini tazeler.
   static final ValueNotifier<int> tab = ValueNotifier<int>(0);
 
+  /// Sesli komutla bölüm değiştirme isteği (0 Asistan, 1 Kitaplarım, 2 Bilgi Bankası, 3 Ayarlar).
+  static final ValueNotifier<int?> goTo = ValueNotifier<int?>(null);
+
   @override
   State<MainShell> createState() => _MainShellState();
 }
@@ -27,6 +33,41 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     MainShell.tab.value = _index;
+    MainShell.goTo.addListener(_onGoTo);
+    // Ana ekran kısayolları: "Kamerayla soru çöz", "Testi tara", "Geçmiş".
+    SystemChannel.init();
+    SystemChannel.launchAction.addListener(_onLaunch);
+    unawaited(SystemChannel.takeLaunchAction().then((a) {
+      if (a != null) _launch(a);
+    }));
+  }
+
+  @override
+  void dispose() {
+    MainShell.goTo.removeListener(_onGoTo);
+    SystemChannel.launchAction.removeListener(_onLaunch);
+    super.dispose();
+  }
+
+  void _onGoTo() {
+    final i = MainShell.goTo.value;
+    if (i == null) return;
+    MainShell.goTo.value = null;
+    if (mounted) _select(i);
+  }
+
+  void _onLaunch() {
+    final a = SystemChannel.launchAction.value;
+    if (a == null) return;
+    SystemChannel.launchAction.value = null;
+    _launch(a);
+  }
+
+  void _launch(String action) {
+    if (!mounted) return;
+    _select(0);
+    // Asistan ekranı isteği karşılar (kamera, toplu tarama, geçmiş).
+    WidgetsBinding.instance.addPostFrameCallback((_) => AskScreen.request.value = action);
   }
 
   void _select(int i) {

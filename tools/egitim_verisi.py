@@ -190,6 +190,7 @@ def main() -> None:
     ap.add_argument("--mantik", type=int, default=900)
     ap.add_argument("--tohum", type=int, default=2026)
     ap.add_argument("--cikti", default="egitim/sorular.jsonl")
+    ap.add_argument("--ek", nargs="*", default=[], help="uygulamadan dışa aktarılan eğitim verisi (egitim-verisi-*.jsonl)")
     args = ap.parse_args()
     random.seed(args.tohum)
 
@@ -254,6 +255,33 @@ def main() -> None:
     ob.items.clear()
     ob.english_and_turkish()
     n_cur = sum(take(curated_record(it)) for it in list(ob.items))
+
+    # Uygulamadan dışa aktarılan öğrenilenler: onaylanan/düzeltilen çözümler, çevrimiçi model ile
+    # aynı bulunan cevaplar, Hata defteri. Yalnızca harfli (şıklı) sorular kullanılır.
+    n_user = 0
+    for path in args.ek:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            soru, cevap = str(d.get("soru", "")), str(d.get("cevap", "")).strip().upper()
+            opts = dict(re.findall(r"^([A-E])\) (.+)$", soru, re.M))
+            if cevap not in opts or len(opts) < 2:
+                continue
+            why = re.sub(r"\s+", " ", str(d.get("gerekce", "")).replace("|", "/")).strip()
+            reasons = {}
+            for lab in opts:
+                r = (why[:137] + "...") if lab == cevap and len(why) > 140 else (why if lab == cevap else "")
+                if len(r) < 16:
+                    r = "doğru cevap bu seçenek" + (": " + r if r else "") if lab == cevap else "soruda istenen cevap bu seçenek değil"
+                reasons[lab] = r[:140]
+            rec = {"tur": d.get("tur") or "kullanici", "alan": "?", "soru": soru, "cevap": cevap, "sonuc": opts[cevap][:60],
+                   "gerekceler": reasons, "dusunce": why}
+            if take(rec):
+                n_user += 1
+    if n_user:
+        print(f"Uygulamadan gelen öğrenilenler: {n_user}")
 
     random.shuffle(out)
     path = Path(args.cikti)

@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../core/turkish_text.dart';
+import '../rag/passages.dart';
 import '../rag/question_parser.dart';
 
 /// OCR'ın okuduğu bir satır ve görüntüdeki yeri (piksel).
@@ -190,14 +191,16 @@ List<QuestionCandidate> splitQuestions(List<OcrLine> raw, {required double width
       options++;
     }
     final stemWords = (q.options.isEmpty ? text : q.stem).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-    // Önceki sorunun kesik kuyruğu: şıkları da yoksa yalnızca gürültüdür.
-    if (s.tail && options == 0) continue;
+    // Numaralı sorulardan önceki şıksız uzun metin okuma parçasıdır (yönergesiyle);
+    // kısa ve şıksızsa önceki sorunun kesik kuyruğu, yani gürültüdür.
+    final passage = !q.options.isNotEmpty && looksLikePassage(text);
+    if (s.tail && options == 0 && !passage) continue;
     final top = segLines.map((l) => l.top).reduce(math.min);
     final bottom = segLines.map((l) => l.bottom).reduce(math.max);
     final nearTop = top < height * 0.02;
     final nearBottom = bottom > height * 0.96;
     final hasOptions = q.options.isNotEmpty;
-    final cutTop = s.tail || (s.number == null && nearTop && hasOptions) || (hasOptions && stemWords < 3);
+    final cutTop = (s.tail && !passage) || (s.number == null && nearTop && hasOptions) || (hasOptions && stemWords < 3);
     final cutBottom = hasOptions ? (options < 4 || (options == 4 && nearBottom)) : (s.number != null && nearBottom);
     out.add(QuestionCandidate(
       number: s.number,

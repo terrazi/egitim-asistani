@@ -23,6 +23,9 @@ import 'rag/index_store.dart';
 import 'rag/library.dart';
 import 'rag/retriever.dart';
 import 'rag/solver.dart';
+import 'core/user_data.dart';
+import 'rag/passages.dart';
+import 'rag/scan_session.dart';
 import 'settings/settings_store.dart';
 
 /// Uygulamanın tüm servisleri. Sunucu yok; her şey telefonda.
@@ -40,7 +43,11 @@ class AppServices {
     required this.audioDevices,
     required this.loadGuard,
     required this.libraryRoot,
+    required this.docsPath,
   });
+
+  /// Uygulamanın belgeler klasörü (bilgi bankası, geçmiş, yedek).
+  final String docsPath;
 
   final SettingsStore settings;
   final DeviceProfile profile;
@@ -81,13 +88,25 @@ class AppServices {
     if (await seed.exists()) await _mergeSeed(seed.path);
   }
 
-  /// Kurulu dil modeli büyük mü (4B "güçlü")? Hızlı çözümün varsayılanını belirler.
+  /// Kurulu dil modeli büyük mü (4B "güçlü")? Çözüm kipinin varsayılanını belirler.
   bool largeLlm = false;
 
-  /// Hızlı çözüm etkin mi: ayarda seçilmişse o, seçilmemişse küçük modelde açık.
-  bool get fastSolve => settings.fastSolve ?? !largeLlm;
+  /// Çözüm kipi: ayarda seçilmişse o; seçilmemişse küçük modelde hızlı, büyükte otomatik
+  /// (kelime, dil bilgisi ve paragraf hızlı; sayısal ve mantık tam).
+  String get solveMode => settings.solveMode ?? (settings.fastSolve == true ? 'hizli' : (largeLlm ? 'otomatik' : 'hizli'));
+  bool get fastSolve => solveMode == 'hizli';
 
-  void applySolveMode() => solver.compact = fastSolve;
+  void applySolveMode() {
+    solver.autoSpeed = solveMode == 'otomatik';
+    solver.compact = solveMode == 'hizli';
+  }
+
+  /// Geçmiş, öğrenilenler, yedek.
+  late final UserData userData = UserData(docsPath);
+
+  /// Okuma parçaları ve kamera oturum hafızası (uygulama açık kaldıkça).
+  final PassageStore passages = PassageStore();
+  final ScanSession scan = ScanSession();
 
   bool libraryEnabled(Library l) => !settings.disabledLibraries.contains(l.id);
 
@@ -185,6 +204,10 @@ class AppServices {
     final settings = await SettingsStore.load();
     final profile = await DeviceProfile.detect();
     final docsDir = Directory(dir);
+    // Yedekten geri yükleme bekliyorsa bilgi bankası açılmadan yerine konur.
+    try {
+      UserData.applyPendingRestore(docsDir.path);
+    } catch (_) {}
     final index = IndexStore.open('${docsDir.path}/indeks.sqlite');
     final embedder = SwitchableEmbedder(HashingEmbedder());
 
@@ -212,6 +235,7 @@ class AppServices {
       audioDevices: AudioDeviceService(),
       loadGuard: guard,
       libraryRoot: libraryRoot ?? '${docsDir.path}/kutuphaneler',
+      docsPath: docsDir.path,
     );
     services.answerer.dictionary = () => services.dictionary;
     services.solver.dictionary = () => services.dictionary;

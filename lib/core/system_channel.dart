@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Seçilen bir dosya (model paketi parçası).
@@ -22,10 +23,17 @@ class SystemChannel {
       StreamController<({int done, int total})>.broadcast();
   static bool _handlerSet = false;
 
+  /// Yerel koddan gelen bildirimleri (kısayol, paket ilerlemesi) dinlemeye başlar.
+  static void init() => _ensureHandler();
+
   static void _ensureHandler() {
     if (_handlerSet) return;
     _handlerSet = true;
     _ch.setMethodCallHandler((call) async {
+      if (call.method == 'launchAction') {
+        launchAction.value = call.arguments as String?;
+        return null;
+      }
       if (call.method == 'packProgress') {
         final m = (call.arguments as Map).cast<String, Object?>();
         _packProgress.add((
@@ -96,6 +104,46 @@ class SystemChannel {
     }
   }
 
+  /// Dosyayı kullanıcının seçeceği yere kaydettirir (yedek, eğitim verisi). Kaydedildiyse true.
+  static Future<bool> saveDocument(String path, String name) async =>
+      (await _ch.invokeMethod<bool>('saveDocument', {'path': path, 'name': name})) ?? false;
+
+  /// Pil düzeyi (0-100) ve şarjda mı; bilinmiyorsa null.
+  static Future<({int level, bool charging})?> batteryInfo() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, Object?>('batteryInfo');
+      if (m == null) return null;
+      return (level: (m['level'] as num?)?.toInt() ?? 100, charging: m['charging'] == true);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Bildirim gösterir (toplu çözüm bitince).
+  static Future<void> notify(String title, String text) async {
+    try {
+      await _ch.invokeMethod<void>('notify', {'title': title, 'text': text});
+    } catch (_) {}
+  }
+
+  static Future<void> requestNotifications() async {
+    try {
+      await _ch.invokeMethod<void>('requestNotifications');
+    } catch (_) {}
+  }
+
+  /// Ana ekran kısayoluyla açıldıysa istenen iş ('kamera', 'tara', 'gecmis'); bir kez döner.
+  static Future<String?> takeLaunchAction() async {
+    try {
+      return await _ch.invokeMethod<String>('takeLaunchAction');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Uygulama açıkken kısayola basılırsa gelen iş.
+  static final ValueNotifier<String?> launchAction = ValueNotifier<String?>(null);
+
   /// Uzun işlerde (alıştırma) ekranın kapanmasını engeller.
   static Future<void> keepScreenOn(bool on) async {
     try {
@@ -105,8 +153,8 @@ class SystemChannel {
 
   /// PDF, Word (.docx) veya metin (.txt) dosyası seçtirir; dosya uygulamanın
   /// geçici klasörüne kopyalanır. Vazgeçilirse null.
-  static Future<({String path, String name, String ext})?> pickDocument() async {
-    final m = await _ch.invokeMapMethod<String, Object?>('pickDocument');
+  static Future<({String path, String name, String ext})?> pickDocument({bool any = false}) async {
+    final m = await _ch.invokeMapMethod<String, Object?>('pickDocument', {'any': any});
     if (m == null) return null;
     final path = m['path'] as String?;
     if (path == null) return null;

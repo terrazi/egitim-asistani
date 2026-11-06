@@ -46,6 +46,7 @@ PERMISSIONS = [
     "android.permission.ACCESS_WIFI_STATE",
     "android.permission.MODIFY_AUDIO_SETTINGS",
     "android.permission.BLUETOOTH_CONNECT",
+    "android.permission.POST_NOTIFICATIONS",  # toplu çözüm bitince bildirim
 ]
 
 FEATURES = [
@@ -85,6 +86,32 @@ def patch_manifest() -> None:
         else:
             idx = xml.find("<application")
             xml = xml[:idx] + "<queries>\n        " + tts_intent + "\n    </queries>\n\n    " + xml[idx:]
+
+    # Ana ekran kısayolları (uygulama simgesine uzun basınca): kamera ve toplu tarama
+    if "android.app.shortcuts" not in xml:
+        m = re.search(r'<category android:name="android.intent.category.LAUNCHER"\s*/>\s*</intent-filter>', xml)
+        if m:
+            xml = xml[:m.end()] + '\n            <meta-data android:name="android.app.shortcuts" android:resource="@xml/kisayollar" />' + xml[m.end():]
+    res = ANDROID / "app" / "src" / "main" / "res"
+    (res / "xml").mkdir(parents=True, exist_ok=True)
+    (res / "values").mkdir(parents=True, exist_ok=True)
+    (res / "values" / "kisayollar.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+        '    <string name="kisayol_kamera">Kamerayla soru çöz</string>\n'
+        '    <string name="kisayol_tara">Testi tara</string>\n'
+        '    <string name="kisayol_gecmis">Geçmiş</string>\n</resources>\n', encoding="utf-8")
+    def shortcut(sid: str, label: str, icon: str, eylem: str) -> str:
+        return (f'    <shortcut android:shortcutId="{sid}" android:enabled="true" android:icon="@mipmap/ic_launcher"\n'
+                f'        android:shortcutShortLabel="@string/{label}" android:shortcutLongLabel="@string/{label}">\n'
+                f'        <intent android:action="android.intent.action.VIEW"\n'
+                f'            android:targetPackage="com.ornek.egitim_asistani"\n'
+                f'            android:targetClass="com.ornek.egitim_asistani.MainActivity">\n'
+                f'            <extra android:name="eylem" android:value="{eylem}" />\n'
+                f'        </intent>\n    </shortcut>\n')
+    (res / "xml" / "kisayollar.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        + shortcut("kamera", "kisayol_kamera", "", "kamera") + shortcut("tara", "kisayol_tara", "", "tara")
+        + shortcut("gecmis", "kisayol_gecmis", "", "gecmis") + '</shortcuts>\n', encoding="utf-8")
 
     # Uygulama adı
     xml = re.sub(r'android:label="[^"]*"', 'android:label="Eğitim Asistanı"', xml, count=1)

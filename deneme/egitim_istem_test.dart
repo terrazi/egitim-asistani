@@ -58,7 +58,13 @@ void main() {
         skip('soru biçimi');
         continue;
       }
-      if (turns.domain != item['alan']) {
+      // Uygulamadan gelen örneklerin alanı ('?') uygulamanın kendi tanımasına bırakılır (sayısal hariç:
+      // denklem satırları olmadan sayısal hedef yazılamaz).
+      if (item['alan'] == '?' && turns.domain == 'matematik') {
+        skip('kullanıcı örneği (sayısal)');
+        continue;
+      }
+      if (item['alan'] != '?' && turns.domain != item['alan']) {
         skip('alan ${item['alan']} → ${turns.domain}');
         continue;
       }

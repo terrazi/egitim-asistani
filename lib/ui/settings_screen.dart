@@ -14,6 +14,7 @@ import '../core/system_channel.dart';
 import '../rag/answerer.dart';
 import 'camera_screen.dart';
 import 'library_section.dart';
+import 'online_settings.dart';
 import 'setup_screen.dart';
 import 'widgets.dart';
 
@@ -366,22 +367,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }
                   : null,
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Hızlı çözüm'),
-              subtitle: Text(s.largeLlm
-                  ? 'Test sorularını konu notu, çözümlü örnek ve ikinci kontrol turu olmadan çözer: cevap yaklaşık '
-                      '2,5 kat hızlı gelir. Denemede doğruluk %90\'dan %83\'e indi.'
-                  : 'Bu telefondaki model için önerilir: kısa yönergeyle hem daha hızlı hem daha isabetli çözer. '
-                      'Kapatılırsa konu notları ve çözümlü örnekler de verilir (yavaşlar).'),
-              value: s.fastSolve,
-              onChanged: st.aiAnswers
+            const SizedBox(height: 8),
+            const Text('Soru çözme kipi'),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'otomatik', label: Text('Otomatik')),
+                ButtonSegment(value: 'hizli', label: Text('Hızlı')),
+                ButtonSegment(value: 'tam', label: Text('Tam')),
+              ],
+              selected: {s.solveMode},
+              onSelectionChanged: st.aiAnswers
                   ? (v) async {
-                      await st.setFastSolve(v);
+                      await st.setSolveMode(v.first);
                       s.applySolveMode();
                       if (mounted) setState(() {});
                     }
                   : null,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              switch (s.solveMode) {
+                'otomatik' => 'Kelime, dil bilgisi ve paragraf soruları hızlı; sayısal ve mantık soruları en isabetli kipte çözülür.',
+                'hizli' => s.largeLlm
+                    ? 'Konu notu, çözümlü örnek ve ikinci kontrol olmadan: yaklaşık 2,5 kat hızlı, doğruluk biraz düşer.'
+                    : 'Bu telefondaki model için önerilen: kısa yönergeyle hem daha hızlı hem daha isabetli.',
+                _ => 'Konu notu, formül sayfası, çözümlü örnek ve ikinci kontrol: en isabetli ama en yavaş.',
+              },
+              style: const TextStyle(fontSize: 12),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -431,6 +444,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
 
           // ------------------------------------------------ Kütüphaneler
+          OnlineSection(services: s),
+          DataSection(services: s),
+
           const _Header('Kütüphaneler', icon: Icons.local_library_outlined,
               subtitle: 'Vikipedi, MEB kitapları gibi hazır bilgi kaynakları'),
           LibrarySection(services: s),

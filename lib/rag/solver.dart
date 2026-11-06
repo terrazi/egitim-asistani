@@ -231,7 +231,16 @@ class QuestionSolver {
   /// ve şıklardan gitme (ikinci model turu) yoktur. Ölçümde uzun bağlam küçük (2B)
   /// modeli hem yavaşlattı hem şaşırttı (40 soruda 27 → 20 doğru); 4B modelde ise
   /// doğruluğu artırdı (33 → 35/39) ama soru başına süreyi ~2,5 kat uzattı.
-  bool compact = false;
+  bool compactSetting = false;
+
+  /// Otomatik kip: kelime, dil bilgisi ve paragraf soruları hızlı; sayısal ve mantık tam.
+  bool autoSpeed = false;
+  ExamDomain? _domainNow;
+
+  bool get compact => autoSpeed
+      ? (_domainNow == ExamDomain.ingilizce || _domainNow == ExamDomain.paragraf || _domainNow == ExamDomain.kitap)
+      : compactSetting;
+  set compact(bool v) => compactSetting = v;
 
   String get _recheckTr => compact
       ? ''
@@ -256,6 +265,7 @@ class QuestionSolver {
   ({String system, String user, String domain})? trainingTurns(ParsedQuestion q) {
     final domain = detectDomain(q);
     if (domain == ExamDomain.kitap) return null;
+    _domainNow = domain;
     return (system: _system(domain), user: _userPrompt(q, _Evidence.none(), domain), domain: domain.name);
   }
 
@@ -1001,6 +1011,7 @@ Kurallar:
     void Function(Solution partial) onPartial, {
     ExamDomain domain = ExamDomain.kitap,
   }) async {
+    _domainNow = domain;
     // Sözel mantık: model koşulları yazar, bütün yerleşimleri program dener.
     if (!compact && domain == ExamDomain.mantik && q.kind == QuestionKind.coktanSecmeli) {
       final solved = await _logicSolve(run, q, engine, deep, onPartial);

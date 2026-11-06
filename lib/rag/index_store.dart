@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'dart:io';
+
 import 'package:sqlite3/sqlite3.dart';
 
 import '../core/turkish_text.dart';
@@ -701,6 +703,13 @@ class IndexStore {
     return id;
   }
 
+
+  /// Bilgi bankasının tutarlı bir kopyası (yedek için; açık veritabanından güvenle).
+  void copyTo(String path) {
+    final f = File(path);
+    if (f.existsSync()) f.deleteSync();
+    _db.execute("VACUUM INTO '${path.replaceAll("'", "''")}'");
+  }
   int? get notesDocumentIdIfExists {
     final rows = _db.select('SELECT id FROM documents WHERE path = ? LIMIT 1', [notesPath]);
     return rows.isEmpty ? null : rows.first['id'] as int;

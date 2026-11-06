@@ -113,6 +113,74 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Çözüm kipi: 'otomatik' (kelime/dil bilgisi/paragraf hızlı, sayısal ve mantık tam), 'hizli', 'tam'.
+  /// null: kurulu modele göre (küçük modelde hızlı, büyükte otomatik).
+  String? get solveMode => _p.getString('solveMode');
+  Future<void> setSolveMode(String v) async {
+    await _p.setString('solveMode', v);
+    notifyListeners();
+  }
+
+  // ---- çevrimiçi yardım (isteğe bağlı; internet yoksa kullanılmaz)
+
+  /// 'kapali', 'emin_degil' (yalnızca emin olmadığında), 'her_soru'.
+  String get onlineMode => _p.getString('onlineMode') ?? 'emin_degil';
+  Future<void> setOnlineMode(String v) async {
+    await _p.setString('onlineMode', v);
+    notifyListeners();
+  }
+
+  /// 'gemini', 'groq', 'openrouter', 'ozel'.
+  String get onlineProvider => _p.getString('onlineProvider') ?? 'gemini';
+  String get onlineUrl => _p.getString('onlineUrl') ?? '';
+  String get onlineModel => _p.getString('onlineModel') ?? '';
+  String get onlineKey => _p.getString('onlineKey') ?? '';
+  Future<void> setOnline({String? provider, String? url, String? model, String? key}) async {
+    if (provider != null) await _p.setString('onlineProvider', provider);
+    if (url != null) await _p.setString('onlineUrl', url);
+    if (model != null) await _p.setString('onlineModel', model);
+    if (key != null) await _p.setString('onlineKey', key.trim());
+    notifyListeners();
+  }
+
+  /// Anahtarsız web (DuckDuckGo) ve Vikipedi araması.
+  bool get webSearch => _p.getBool('webSearch') ?? true;
+  Future<void> setWebSearch(bool v) async {
+    await _p.setBool('webSearch', v);
+    notifyListeners();
+  }
+
+  /// Çevrimiçi modelden gelen (doğrulanmış) cevaplar eğitim verisine de katılsın.
+  bool get onlineToTraining => _p.getBool('onlineToTraining') ?? true;
+  Future<void> setOnlineToTraining(bool v) async {
+    await _p.setBool('onlineToTraining', v);
+    notifyListeners();
+  }
+
+  /// Yedek için bütün ayarlar (anahtar hariç).
+  Map<String, Object?> exportAll() => {
+        for (final k in _p.getKeys())
+          if (k != 'onlineKey') k: _p.get(k),
+      };
+
+  Future<void> importAll(Map<String, Object?> m) async {
+    for (final e in m.entries) {
+      final v = e.value;
+      if (v is bool) {
+        await _p.setBool(e.key, v);
+      } else if (v is int) {
+        await _p.setInt(e.key, v);
+      } else if (v is double) {
+        await _p.setDouble(e.key, v);
+      } else if (v is String) {
+        await _p.setString(e.key, v);
+      } else if (v is List) {
+        await _p.setStringList(e.key, v.map((x) => '$x').toList());
+      }
+    }
+    notifyListeners();
+  }
+
   /// Telefonun kendi sesiyle oku (Android; Samsung'un Türkçe sesi daha doğal). Kapalıysa uygulamanın sesi.
   bool get systemVoice => _p.getBool('systemVoice') ?? true;
   Future<void> setSystemVoice(bool v) async {

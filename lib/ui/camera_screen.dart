@@ -8,15 +8,27 @@ import '../audio/stt_service.dart';
 import '../camera/camera_source.dart';
 import '../camera/frame_gate.dart';
 import '../camera/question_split.dart';
+import '../core/voice_commands.dart';
+import '../rag/passages.dart';
+import '../rag/question_parser.dart';
 import 'widgets.dart';
+
+/// Toplu taramanın sonucu: sırayla çözülecek sorular (okuma parçaları eklenmiş).
+class ScanResult {
+  const ScanResult(this.questions);
+  final List<String> questions;
+}
 
 /// Ayarlarda seçili kamerayı açar; "Bak ve oku" ile en net kareyi seçip
 /// telefonda OCR yapar. Sayfadaki soruları ayırır: tek tam soru varsa onu,
 /// birden çoksa kullanıcının (dokunarak ya da sesle) seçtiğini; soru kesikse
 /// kamerayı nereye kaydıracağını söyler. Seçilen metni çağıran ekrana döndürür.
 class CameraScreen extends StatefulWidget {
-  const CameraScreen({super.key, required this.services});
+  const CameraScreen({super.key, required this.services, this.scanMode = false});
   final AppServices services;
+
+  /// Toplu tarama: sayfalar art arda okunur, sorular biriktirilir, sonra sırayla çözülür.
+  final bool scanMode;
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -38,10 +50,109 @@ class _CameraScreenState extends State<CameraScreen> {
   List<QuestionCandidate> _choices = const [];
   int? _selected;
 
+  // ---- toplu tarama
+  late bool _scan = widget.scanMode;
+  bool _auto = true;
+  int _pages = 0;
+  String? _pendingCut;
+  String? _lastSpoken;
+  Timer? _timer;
+  bool _voiceLoop = false;
+  bool _closing = false;
+
   @override
   void initState() {
     super.initState();
+    if (_scan) widget.services.scan.queue.clear();
     _open();
+  }
+
+  void _startScan() {
+    setState(() => _scan = true);
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (_scan && _auto && !_reading && !_opening && mounted && !_closing) unawaited(_read());
+    });
+    if (!_voiceLoop) unawaited(_voiceCommands());
+    unawaited(_speakOnce('Toplu tarama açık. Sayfaları sırayla göster; bitince "çekim bitti" de.'));
+  }
+
+  Future<void> _speakOnce(String text) async {
+    if (text == _lastSpoken) return;
+    _lastSpoken = text;
+    try {
+      await widget.services.tts?.speak(text);
+    } catch (_) {}
+  }
+
+  /// Toplu taramada sesli komutlar: "çek", "çekim bitti", "kamerayı kapat"…
+  Future<void> _voiceCommands() async {
+    final s = widget.services;
+    final stt = s.stt;
+    if (stt == null) return;
+    _voiceLoop = true;
+    try {
+      while (mounted && _scan && !_closing) {
+        await s.tts?.whenIdle();
+        if (!mounted || _closing) break;
+        final mic = await s.resolveMic();
+        final r = await stt.listenOnce(device: mic?.device);
+        if (!mounted || _closing) break;
+        if (r.outcome != SttOutcome.text) continue;
+        final cmd = parseCommand(r.text);
+        switch (cmd?.action) {
+          case CommandAction.capture:
+            if (!_reading) await _read();
+          case CommandAction.finishScan:
+            await _finish();
+            return;
+          case CommandAction.stop || CommandAction.goBack:
+            _closing = true;
+            if (mounted) Navigator.pop(context);
+            return;
+          default:
+            break;
+        }
+      }
+    } catch (_) {
+    } finally {
+      _voiceLoop = false;
+    }
+  }
+
+  Future<void> _finish() async {
+    if (_closing) return;
+    _closing = true;
+    _timer?.cancel();
+    final s = widget.services;
+    final qs = [for (final q in s.scan.queue) q.text];
+    if (qs.isEmpty) {
+      await _speakOnce('Henüz soru alamadım.');
+      _closing = false;
+      return;
+    }
+    await widget.services.tts?.stop();
+    if (mounted) Navigator.pop(context, ScanResult(qs));
+  }
+
+  /// Toplu tarama: sayfadaki tam soruları oturuma ekler; sayfa sonunda bölünmüş soruyu birleştirir.
+  int _collect() {
+    final s = widget.services;
+    var added = 0;
+    if (_pendingCut != null && _found.isNotEmpty) {
+      final first = _found.first;
+      if (first.number == null && first.cutTop && first.options > 0) {
+        final merged = '${_pendingCut!}\n${first.text}';
+        final q = parseQuestion(merged);
+        if (q.options.length >= 4 && s.scan.add(s.passages.attach(merged), questionNumber(merged))) added++;
+      }
+    }
+    for (final c in _found.where((c) => c.complete)) {
+      if (s.scan.add(s.passages.attach(c.text), c.number)) added++;
+    }
+    final last = _found.isEmpty ? null : _found.last;
+    _pendingCut = last != null && last.cutBottom && last.number != null ? last.text : null;
+    return added;
   }
 
   Future<void> _open() async {
@@ -57,17 +168,21 @@ class _CameraScreenState extends State<CameraScreen> {
       _error = friendlyError(e);
     }
     if (mounted) setState(() => _opening = false);
+    if (mounted && _scan && _error == null) _startScan();
   }
 
   @override
   void dispose() {
+    _closing = true;
+    _timer?.cancel();
+    widget.services.stt?.stopListening();
     unawaited(widget.services.tts?.stop());
     _source.close();
     super.dispose();
   }
 
   Future<void> _read() async {
-    await widget.services.tts?.stop();
+    if (!_scan) await widget.services.tts?.stop();
     setState(() {
       _reading = true;
       _text = null;
@@ -88,9 +203,30 @@ class _CameraScreenState extends State<CameraScreen> {
         _photo = jpeg;
         _w = r.width;
         _h = r.height;
-        _found = splitQuestions(r.lines, width: r.width, height: r.height);
+        final all = splitQuestions(r.lines, width: r.width, height: r.height);
+        // Okuma parçaları ayrı saklanır; parçaya dayanan sorulara kendiliğinden eklenir.
+        final passages = all.where((c) => looksLikePassage(c.text, options: c.options)).toList();
+        for (final p in passages) {
+          widget.services.passages.add(p.text);
+        }
+        _found = all.where((c) => !passages.contains(c)).toList();
         _choices = _found.where((c) => c.complete).toList();
-        if (_found.isEmpty) {
+        if (_scan) {
+          _pages++;
+          final added = _collect();
+          final s = widget.services;
+          _hint = '$_pages sayfa · ${s.scan.queue.length} soru · ${s.passages.items.length} okuma parçası';
+          _text = '';
+          if (added > 0) {
+            unawaited(_speakOnce('$added yeni soru aldım. Toplam ${s.scan.queue.length}.'));
+          } else if (_found.any((c) => c.cutBottom)) {
+            unawaited(_speakOnce('Alt kısım kesik, biraz aşağı göster.'));
+          }
+        } else if (_found.isEmpty && passages.isNotEmpty) {
+          _hint = 'Okuma parçası kaydedildi (${passages.first.text.split(RegExp(r'\s+')).length} kelime). '
+              'Şimdi bu parçanın sorularını göster.';
+          _text = '';
+        } else if (_found.isEmpty) {
           _text = r.text;
         } else if (_choices.length == 1) {
           _selected = 0;
@@ -112,6 +248,7 @@ class _CameraScreenState extends State<CameraScreen> {
       _error = 'Okuma hatası: ${friendlyError(e)}';
     }
     if (mounted) setState(() => _reading = false);
+    if (_scan) return;
     if (_choices.length > 1) {
       unawaited(_askWhich());
     } else if (_hint != null) {
@@ -203,11 +340,21 @@ class _CameraScreenState extends State<CameraScreen> {
   Widget build(BuildContext context) {
     final text = _text;
     final theme = Theme.of(context);
-    final showPhoto = _photo != null && _found.isNotEmpty;
+    final showPhoto = _photo != null && _found.isNotEmpty && !_scan;
+    final queued = widget.services.scan.queue.length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_source.label),
+        title: Text(_scan ? 'Toplu tarama' : _source.label),
         actions: [
+          if (!_scan && !_opening && _error == null)
+            TextButton.icon(
+              onPressed: () {
+                widget.services.scan.queue.clear();
+                _startScan();
+              },
+              icon: const Icon(Icons.burst_mode_outlined),
+              label: const Text('Toplu tara'),
+            ),
           if (_photo != null)
             IconButton(
               tooltip: 'Canlı görüntüye dön',
@@ -248,7 +395,22 @@ class _CameraScreenState extends State<CameraScreen> {
                 Expanded(child: Text(_listening ? 'Dinliyorum… (ör. "on üç" ya da "ikincisi")' : _hint!)),
               ]),
             ),
-          if (_choices.length > 1)
+          if (_scan)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+              child: Row(children: [
+                FilterChip(
+                  label: const Text('Otomatik çek'),
+                  selected: _auto,
+                  onSelected: (v) => setState(() => _auto = v),
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Sesle: "çek", "çekim bitti", "kamerayı kapat"', style: TextStyle(fontSize: 12)),
+                ),
+              ]),
+            ),
+          if (_choices.length > 1 && !_scan)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Wrap(spacing: 8, runSpacing: 6, children: [
@@ -263,7 +425,7 @@ class _CameraScreenState extends State<CameraScreen> {
                   ),
               ]),
             ),
-          if (text != null && text.trim().isNotEmpty)
+          if (text != null && text.trim().isNotEmpty && !_scan)
             Container(
               constraints: const BoxConstraints(maxHeight: 180),
               padding: const EdgeInsets.all(12),
@@ -282,16 +444,24 @@ class _CameraScreenState extends State<CameraScreen> {
                       icon: _reading
                           ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                           : const Icon(Icons.document_scanner),
-                      label: Text(_photo == null ? 'Bak ve oku' : 'Yeniden oku'),
+                      label: Text(_scan ? 'Sayfayı ekle' : (_photo == null ? 'Bak ve oku' : 'Yeniden oku')),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: (text ?? '').trim().isEmpty ? null : () => Navigator.pop(context, text),
-                      icon: const Icon(Icons.question_answer),
-                      label: Text(_hint != null && _choices.length <= 1 ? 'Yine de sor' : 'Bununla sor'),
-                    ),
+                    child: _scan
+                        ? FilledButton.tonalIcon(
+                            onPressed: queued == 0 ? null : _finish,
+                            icon: const Icon(Icons.playlist_play),
+                            label: Text('Bitir ve çöz ($queued)'),
+                          )
+                        : OutlinedButton.icon(
+                            onPressed: (text ?? '').trim().isEmpty
+                                ? null
+                                : () => Navigator.pop(context, widget.services.passages.attach(text!)),
+                            icon: const Icon(Icons.question_answer),
+                            label: Text(_hint != null && _choices.length <= 1 ? 'Yine de sor' : 'Bununla sor'),
+                          ),
                   ),
                 ],
               ),
