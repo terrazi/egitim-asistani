@@ -113,6 +113,14 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Hızlı çözüm: test sorularını kısa bağlamla (konu notu, çözümlü örnek ve ikinci
+  /// tur olmadan) çözer. null: kurulu modele göre (küçük modelde açık, büyükte kapalı).
+  bool? get fastSolve => _p.getBool('fastSolve');
+  Future<void> setFastSolve(bool v) async {
+    await _p.setBool('fastSolve', v);
+    notifyListeners();
+  }
+
   /// Söz kesme: sohbet modunda asistan konuşurken kullanıcı araya girerse
   /// okuma durur ve dinlenir ("devam et" denirse kaldığı yerden sürer).
   bool get bargeIn => _p.getBool('bargeIn') ?? true;

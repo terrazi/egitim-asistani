@@ -81,6 +81,14 @@ class AppServices {
     if (await seed.exists()) await _mergeSeed(seed.path);
   }
 
+  /// Kurulu dil modeli büyük mü (4B "güçlü")? Hızlı çözümün varsayılanını belirler.
+  bool largeLlm = false;
+
+  /// Hızlı çözüm etkin mi: ayarda seçilmişse o, seçilmemişse küçük modelde açık.
+  bool get fastSolve => settings.fastSolve ?? !largeLlm;
+
+  void applySolveMode() => solver.compact = fastSolve;
+
   bool libraryEnabled(Library l) => !settings.disabledLibraries.contains(l.id);
 
   /// Açık İngilizce–Türkçe sözlük (kuruluysa).
@@ -259,6 +267,7 @@ class AppServices {
       // 4B "güçlü" model 8 GB altı telefonda belleği zorlar: uyar (yine de dene).
       try {
         final gb = File(m.llmModel).lengthSync() / (1024 * 1024 * 1024);
+        largeLlm = gb > 2.0;
         if (gb > 2.0 && profile.totalRamMb > 0 && profile.totalRamMb < 7 * 1024) {
           modelWarning = 'Kurulu dil modeli (${m.llmName}) bu telefonun belleği için büyük; yavaşlık veya kapanma '
               'olursa paketi "dengeli" seçeneğiyle yeniden hazırla.';
@@ -278,6 +287,7 @@ class AppServices {
     }
     answerer.llm = llm;
     solver.llm = llm;
+    applySolveMode();
 
     final embedCrashes = loadGuard.crashes(LlamaEmbedder.guardName);
     if (m.hasEmbed && embedCrashes >= 2) {

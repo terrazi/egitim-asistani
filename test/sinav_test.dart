@@ -18,6 +18,7 @@ class _Llm implements LlmEngine {
   int think = 0;
   String? grammar;
   final grammars = <String?>[];
+  final prompts = <String>[];
 
   @override
   String get name => 'Sahte';
@@ -34,6 +35,7 @@ class _Llm implements LlmEngine {
     think = thinkBudget;
     this.grammar = grammar;
     grammars.add(grammar);
+    prompts.add(turns.last.text);
     for (final w in reply.split(' ')) {
       yield '$w ';
     }
@@ -161,6 +163,39 @@ void main() {
       expect(a.sources, isEmpty);
     });
 
+    test('hızlı çözüm: konu notu, son denetim, kanıt önceliği ve şıklardan gitme yok; tek model turu', () async {
+      Future<_Llm> math(bool compact) async {
+        final llm = _Llm('SONUÇ: 800 × 0,75 × 1,1 = 660\nCEVAP: B');
+        final solver = QuestionSolver(store: store, retriever: retriever, llm: llm)..compact = compact;
+        final a = await solver.solve(parseQuestion('Fiyatı 800 TL olan bir ceket önce %25 indirime, sonra %10 zamma '
+            'girmiştir. Son fiyatı kaç TL\'dir?\nA) 600\nB) 640\nC) 660\nD) 680\nE) 720'));
+        expect(a.solution!.answer, 'C');
+        return llm;
+      }
+
+      final fast = await math(true);
+      expect(fast.grammars, hasLength(1));
+      expect(fast.prompts.first, isNot(contains('FORMÜLLER')));
+      final full = await math(false);
+      expect(full.grammars.length, greaterThan(1));
+      expect(full.prompts.first, contains('FORMÜLLER'));
+
+      Future<_Llm> english(bool compact) async {
+        final llm = _Llm('A) alleviated: wrong | YANLIŞ\nB) precipitated: caused | DOĞRU\nC) refuted: wrong | YANLIŞ\nCEVAP: B');
+        final solver = QuestionSolver(store: store, retriever: retriever, llm: llm)..compact = compact;
+        final a = await solver.solve(parseQuestion('The decision was ---- by a series of unexpected events.\n'
+            'A) alleviated\nB) precipitated\nC) refuted'));
+        expect(a.solution!.answer, 'B');
+        return llm;
+      }
+
+      final enFast = await english(true), enFull = await english(false);
+      expect(enFast.turns!.first.text, isNot(contains('Evidence priority')));
+      expect(enFast.prompts.first, isNot(contains('Before CEVAP')));
+      expect(enFull.turns!.first.text, contains('Evidence priority'));
+      expect(enFull.prompts.first, contains('Before CEVAP'));
+    });
+
     test('matematik: model denklem kurar, hesabı kod yapar (modelin yanlış sonucu düzeltilir)', () async {
       final llm = _Llm('BİLİNMEYEN: x = babanın bugünkü yaşı\nDENKLEM: x + 6 = 3*(x/4 + 6)\nSONUÇ: 52\nCEVAP: E');
       final solver = QuestionSolver(store: store, retriever: retriever, llm: llm);
@@ -212,6 +247,16 @@ void main() {
           '- Banu, Ali\'nin hemen sağındadır.\nBuna göre soldan üçüncü sırada kim oturmaktadır?\nA) Ece\nB) Cem\nC) Banu\nD) Ali\nE) Deniz'));
       expect(a.solution!.answer, 'E');
       expect(llm.grammar, contains('res ::= "SONUÇ: "'));
+      // Tam kipte önce koşul dili denenir; hızlı çözümde doğrudan seçenekler değerlendirilir.
+      expect(llm.grammars.first, contains('KİŞİLER'));
+      final fast = _Llm(llm.reply);
+      final quick = QuestionSolver(store: store, retriever: retriever, llm: fast)..compact = true;
+      final b = await quick.solve(parseQuestion('Ali, Banu, Cem, Deniz ve Ece adlı beş arkadaş bir sırada yan yana '
+          'oturmaktadır. Bilinenler şunlardır:\n- Ali en soldadır.\n- Cem, Deniz\'in hemen sağındadır.\n- Ece en sağdadır.\n'
+          '- Banu, Ali\'nin hemen sağındadır.\nBuna göre soldan üçüncü sırada kim oturmaktadır?\nA) Ece\nB) Cem\nC) Banu\nD) Ali\nE) Deniz'));
+      expect(b.solution!.answer, 'E');
+      expect(fast.grammars, hasLength(1));
+      expect(fast.grammars.first, isNot(contains('KİŞİLER')));
     });
 
     test('İngilizce soru İngilizce yönergeyle çözülür, kitaplarda aranmaz', () async {

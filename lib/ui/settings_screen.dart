@@ -354,6 +354,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
+              title: const Text('Hızlı çözüm'),
+              subtitle: Text(s.largeLlm
+                  ? 'Test sorularını konu notu, çözümlü örnek ve ikinci kontrol turu olmadan çözer: cevap yaklaşık '
+                      '2,5 kat hızlı gelir. Denemede doğruluk %90\'dan %83\'e indi.'
+                  : 'Bu telefondaki model için önerilir: kısa yönergeyle hem daha hızlı hem daha isabetli çözer. '
+                      'Kapatılırsa konu notları ve çözümlü örnekler de verilir (yavaşlar).'),
+              value: s.fastSolve,
+              onChanged: st.aiAnswers
+                  ? (v) async {
+                      await st.setFastSolve(v);
+                      s.applySolveMode();
+                      if (mounted) setState(() {});
+                    }
+                  : null,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: const Text('Soru çözerken derin düşün'),
               subtitle: const Text('Test sorularında model önce düşünür, sonra seçenekleri değerlendirir. '
                   'Zor sorularda daha doğru; ama cevap 2-4 kat geç gelir ve pil daha çok harcanır.'),

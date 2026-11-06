@@ -110,6 +110,10 @@ void main() {
 
     // 2) Sorular
     final solver = QuestionSolver(store: store, retriever: Retriever(store, embedder), llm: llm);
+    // Telefondaki varsayılan: küçük modelde hızlı çözüm (kısa bağlam). HIZLI=evet/hayir ile zorlanabilir.
+    final largeLlm = File('$modelDir/llm.gguf').lengthSync() > 2 * 1024 * 1024 * 1024;
+    solver.compact = switch (env['HIZLI']) { 'evet' => true, 'hayir' => false, _ => !largeLlm };
+    report.writeln('- Çözüm kipi: ${solver.compact ? 'hızlı (kısa bağlam)' : 'tam (konu notu, örnek, ikinci tur)'}');
     // Telefondaki gibi çözümlü örnek bankası; ölçülen soruya çok benzeyen örnekler atlanır (ölçüm şişmesin).
     final bankFile = File('assets/ornekler/ornekler.jsonl');
     if (bankFile.existsSync()) {

@@ -185,6 +185,23 @@ TXT) uygulamadaki kodla öğrenilir, `deneme/<veri>/sorular.jsonl` sorular
 | Qwen3.5 2B (iPhone paketi) | bağlam 2048 | 10/10 | ~49 sn |
 | Qwen3.5 4B (Samsung paketi) | bağlam 4096 | 10/10 | ~108 sn |
 
+Zor sınav seti (`deneme/sinav2`, 40 özgün soru: YDS/YÖKDİL 19, ALES sayısal 13,
+sözel 5, mantık 3; GitHub makinesi, 4 iş parçacığı, derin düşünme kapalı):
+
+| Model | Çözüm kipi | Doğru | İngilizce | Sayısal | Sözel | Mantık | Soru başına |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 4B (Samsung) | tam (varsayılan) | 35/39* | 18/19 | 12/13 | 4/5 | 1/2 | ~268 sn |
+| 4B (Samsung) | hızlı (kısa bağlam) | 33/40 | 17/19 | 11/13 | 4/5 | 1/3 | ~109 sn |
+| 2B (iPhone) | hızlı (varsayılan) | 27/40 | 18/19 | 5/13 | 4/5 | 0/3 | ~62 sn |
+| 2B (iPhone) | tam | 20/40 | 12/19 | 5/13 | 3/5 | 0/3 | ~152 sn |
+
+\* Son soru 3 saatlik deneme süresine sığmadı. Tam kip: konu notu ve formül
+sayfası, çözümlü örnek, son denetim, sözel mantıkta koşul dili ve sayısalda
+şıklardan gitme. Uzun bağlam 2B modeli şaşırttığı için küçük modelde **hızlı
+çözüm** varsayılan açıktır (Ayarlar → Hızlı çözüm). Hızlı kip ölçümleri bu
+özelliklerin bir kısmı eklenmeden önceki kodla yapıldı. Telefonda süre farklı
+olur (S25 FE 6 iş parçacığıyla çalışır).
+
 İlk denemede 2B model 10'da 6 yapmıştı: doğru bulduğu şıkkın gerekçesini
 "A)" satırına yazıp harfleri kaydırıyordu. Artık her satırın başı
 ("C) Fotosentez: …") GBNF biçim kuralıyla zorlanıyor. Örnek veri küçük ve
@@ -222,9 +239,10 @@ kolaydır; gerçek ders kitabı ve sınav sorularıyla oran düşecektir.
 - **Sınav soruları:** ÖSYM'nin YDS / YÖKDİL / ALES soru kitapçıkları telif
   korumalıdır ("çoğaltılamaz, dağıtılamaz"); uygulamaya soru yüklenmedi.
   Asistan soru çözme becerisiyle çalışır; denemeler, gerçek sınav biçiminde
-  yazılmış özgün sorularla (`deneme/sinav/sorular.jsonl`) yapıldı. Küçük
-  model C2 düzeyindeki her soruyu doğru çözemez; derin düşünme açıkken
-  isabet artar.
+  yazılmış özgün sorularla (`deneme/sinav/`, `deneme/sinav2/`) yapıldı. 2B
+  model sayısal ve sözel mantıkta zayıftır (yukarıdaki tablo); bu sorular
+  için Samsung'daki 4B model önerilir. 4B tam kipte soru başına birkaç dakika
+  sürebilir; acele edilecekse Ayarlar → Hızlı çözüm.
 - **Sesle İngilizce:** konuşma dili "Türkçe" iken İngilizce söylenen cümle
   anlaşılmaz; Ayarlar'dan "İngilizce" ya da "Otomatik" seçilmeli. Türkçe
   cümle içinde söylenen tek İngilizce kelime ("precipitate ne demek")

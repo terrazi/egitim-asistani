@@ -131,8 +131,13 @@ oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
     "olabilir" en az birinde, "olamaz" hiçbirinde doğru olanı seçer.
   - **Paragraf ve İngilizce:** yalnızca verilen metne dayanır; kelime
     sorularında şıkların sözlük anlamları da kullanılır.
-  Bu sorularda **Ayarlar → Soru çözerken derin düşün** açıkken sonuç daha
-  isabetlidir (ama daha yavaştır).
+  - **Hız ve doğruluk:** 40 soruluk zor denemede Samsung'daki 4B model 39
+    sorunun 35'ini doğru çözdü (İngilizce 18/19, sayısal 12/13); soru başına
+    birkaç dakika sürebilir. **Ayarlar → Hızlı çözüm** açılırsa cevap yaklaşık
+    2,5 kat hızlı gelir, doğruluk biraz düşer (denemede 33/40). iPhone'daki
+    2B modelde hızlı çözüm zaten açıktır (denemede 27/40, sayısal ve mantıkta
+    zayıf). **Soru çözerken derin düşün** daha da yavaştır; çok zor sorularda
+    dene.
 - **Kelime anlamı:** *"precipitate ne demek?"* → sözlükteki Türkçe anlamlar,
   İngilizce tanım ve eş anlamlılar (Türkçe anlamı sesli okunur). İngilizce
   cümleler İngilizce sesle okunur.

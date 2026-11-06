@@ -191,12 +191,14 @@ jobs:
   # iPhone (iOS) uygulaması: imzasız .ipa üretir ve aynı sürüme ekler.
   # Telefona kurmak için imzalanması gerekir (KURULUM.md, iPhone bölümü).
   iphone:
-    # Elle başlatmada "iPhone: evet" veya commit mesajında [iphone] varsa.
+    # Elle başlatmada "iPhone: evet" veya commit mesajında [iphone] varsa. Testler ve Android
+    # derlemesi geçince başlar (macOS dakikası 10 kat sayılır; başarısız derlemede boşa harcanmasın).
+    needs: derle
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.iphone == 'evet') ||
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[iphone]'))
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 20
     steps:
       - name: Kodu al
         uses: actions/checkout@v4

@@ -226,6 +226,27 @@ class QuestionSolver {
   /// Çözümlü örnek bankası (uygulamayla gelir).
   ExampleBank? examples;
 
+  /// Hızlı çözüm (kısa bağlam): yöntem ve kullanıcının hata defteri verilir; konu notu,
+  /// çözümlü örnek, son denetim cümlesi, kanıt önceliği satırı, sözel mantık koşul dili
+  /// ve şıklardan gitme (ikinci model turu) yoktur. Ölçümde uzun bağlam küçük (2B)
+  /// modeli hem yavaşlattı hem şaşırttı (40 soruda 27 → 20 doğru); 4B modelde ise
+  /// doğruluğu artırdı (33 → 35/39) ama soru başına süreyi ~2,5 kat uzattı.
+  bool compact = false;
+
+  String get _recheckTr => compact
+      ? ''
+      : ' CEVAP yazmadan önce sorudaki olumsuzluğu (değildir, yanlıştır, çıkarılamaz), kesinlik (kesinlikle, yalnızca, her zaman), miktar (çoğu, hepsi, bazı) ve zaman koşullarını yeniden kontrol et; yanlış olduğunu gösteremediğin seçeneği eleme, verilmeyen bilgi uydurma.';
+
+  String get _recheckEn => compact
+      ? ''
+      : 'Before CEVAP, check the question again for negation (NOT, EXCEPT, LEAST), certainty (always, only, never), quantity (most, few, all) and time words. Do not reject an option you cannot prove wrong, and do not use information that is not in the question.';
+
+  /// Alana göre sistem yönergesi; hızlı çözümde kanıt önceliği satırı çıkarılır.
+  String _system(ExamDomain d) {
+    final p = _systemPromptFor(d);
+    return compact ? p.replaceAll(RegExp(r'\n- (?:Kanıt önceliği|Evidence priority):[^\n]*'), '') : p;
+  }
+
   /// Denemelerde modelin ham çıktısını görmek için (uygulamada kullanılmaz).
   static void Function(String raw)? debugOutput;
 
@@ -712,7 +733,7 @@ Kurallar:
         }
         b.writeln('Her öncül için bir satır yaz: önce $basis kısa gerekçe, sonra | işareti ve kararın '
             '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı.'
-              ' CEVAP yazmadan önce sorudaki olumsuzluğu (değildir, yanlıştır, çıkarılamaz), kesinlik (kesinlikle, yalnızca, her zaman), miktar (çoğu, hepsi, bazı) ve zaman koşullarını yeniden kontrol et; yanlış olduğunu gösteremediğin seçeneği eleme, verilmeyen bilgi uydurma. Son satıra CEVAP: harf yaz:');
+              '$_recheckTr Son satıra CEVAP: harf yaz:');
         for (var i = 0; i < q.statements.length; i++) {
           b.writeln('${_stLabel(q, i)}) ${lineHead(q.statements[i])}: kısa gerekçe | DOĞRU ya da YANLIŞ');
         }
@@ -753,7 +774,7 @@ Kurallar:
           }
           b.writeln('Her seçenek için bir satır yaz: önce $basis kısa gerekçe, sonra | işareti ve kararın '
               '(DOĞRU ya da YANLIŞ). Karar gerekçeyle tutarlı olmalı.'
-              ' CEVAP yazmadan önce sorudaki olumsuzluğu (değildir, yanlıştır, çıkarılamaz), kesinlik (kesinlikle, yalnızca, her zaman), miktar (çoğu, hepsi, bazı) ve zaman koşullarını yeniden kontrol et; yanlış olduğunu gösteremediğin seçeneği eleme, verilmeyen bilgi uydurma. Son satıra CEVAP: harf yaz:');
+              '$_recheckTr Son satıra CEVAP: harf yaz:');
           if (domain == ExamDomain.mantik) b.writeln('SONUÇ: (bulduğun cevap, ör. bir kişinin adı)');
         }
         for (final o in q.options) {
@@ -774,14 +795,14 @@ Kurallar:
         ..writeln(m)
         ..writeln();
     }
-    final topic = topicFor(q, type);
+    final topic = compact ? null : topicFor(q, type);
     if (topic != null) {
       b
         ..writeln(topic.text.trim())
         ..writeln();
     }
     if (domain == ExamDomain.kitap) return; // kitap sorularında düzeltmeler zaten kanıt olarak aranıyor
-    final example = examples?.best(q, type);
+    final example = compact ? null : examples?.best(q, type);
     if (example != null) {
       b
         ..writeln(ExampleBank.lesson(example, english: domain == ExamDomain.ingilizce))
@@ -850,7 +871,7 @@ Kurallar:
     var out = '';
     try {
       await for (final token in engine.chat(
-        [ChatTurn(TurnRole.system, _systemPromptFor(domain)), ChatTurn(TurnRole.user, b.toString().trim())],
+        [ChatTurn(TurnRole.system, _system(domain)), ChatTurn(TurnRole.user, b.toString().trim())],
         maxTokens: isMath ? 160 : 260,
         temperature: 0.2,
         thinkBudget: isMath ? 384 : 0,
@@ -937,17 +958,14 @@ Kurallar:
         : [for (final o in q.options) (o.letter, o.text)];
     if (q.kind == QuestionKind.oncullu) {
       b.writeln('For each numbered sentence write one line: a short reason, then | and the verdict: DOĞRU if it is the '
-          'sentence the question asks for, otherwise YANLIŞ. Only one sentence can be DOĞRU. Finally write CEVAP: letter. '
-          'Before CEVAP, check the question again for negation (NOT, EXCEPT, LEAST), certainty (always, only, never), quantity (most, few, all) and time words. Do not reject an option you cannot prove wrong, and do not use information that is not in the question.');
+          'sentence the question asks for, otherwise YANLIŞ. Only one sentence can be DOĞRU. Finally write CEVAP: letter. $_recheckEn');
     } else if (q.negative) {
       b.writeln('The question is negative (NOT / EXCEPT). Judge each option ignoring the negation: write DOĞRU if the option '
           'is true or fits, YANLIŞ if it is false or does not fit. The answer is the option marked YANLIŞ. '
-          'Write one line per option: a short reason, then | and the verdict. Finally write CEVAP: letter. '
-          'Before CEVAP, check the question again for negation (NOT, EXCEPT, LEAST), certainty (always, only, never), quantity (most, few, all) and time words. Do not reject an option you cannot prove wrong, and do not use information that is not in the question.');
+          'Write one line per option: a short reason, then | and the verdict. Finally write CEVAP: letter. $_recheckEn');
     } else {
       b.writeln('For each option write one line: a short reason, then | and the verdict: DOĞRU if it is the correct answer, '
-          'otherwise YANLIŞ. Exactly one option is DOĞRU. Finally write CEVAP: letter. '
-          'Before CEVAP, check the question again for negation (NOT, EXCEPT, LEAST), certainty (always, only, never), quantity (most, few, all) and time words. Do not reject an option you cannot prove wrong, and do not use information that is not in the question.');
+          'otherwise YANLIŞ. Exactly one option is DOĞRU. Finally write CEVAP: letter. $_recheckEn');
     }
     for (final (label, text) in labels) {
       b.writeln('$label) ${lineHead(text)}: short reason | DOĞRU or YANLIŞ');
@@ -975,12 +993,12 @@ Kurallar:
     ExamDomain domain = ExamDomain.kitap,
   }) async {
     // Sözel mantık: model koşulları yazar, bütün yerleşimleri program dener.
-    if (domain == ExamDomain.mantik && q.kind == QuestionKind.coktanSecmeli) {
+    if (!compact && domain == ExamDomain.mantik && q.kind == QuestionKind.coktanSecmeli) {
       final solved = await _logicSolve(run, q, engine, deep, onPartial);
       if (solved != null || run != _run) return solved ?? _pending(q);
     }
     final turns = [
-      ChatTurn(TurnRole.system, _systemPromptFor(domain)),
+      ChatTurn(TurnRole.system, _system(domain)),
       ChatTurn(TurnRole.user, _userPrompt(q, ev, domain)),
     ];
     final isMc = q.kind == QuestionKind.coktanSecmeli;
@@ -1054,7 +1072,7 @@ Kurallar:
 
     if (isMath) {
       final first = _mathResult(q, out, current);
-      if (verifiedByCode || run != _run) return first;
+      if (verifiedByCode || run != _run || compact) return first;
       // Denklemle bulunamadı: şıklardan gidilir. Model, sorulan değere x diyerek koşulu
       // yazar; program her şıkkı x yerine koyup dener.
       final byOptions = await _mathByOptions(run, q, engine, deep, onPartial);
@@ -1400,7 +1418,7 @@ SORU: SEÇENEKLER yazdıysan her seçeneği de koşul olarak yaz (A: L = 5 gibi)
     var out = '';
     try {
       await for (final token in engine.chat(
-        [ChatTurn(TurnRole.system, _systemPromptFor(domain)), ChatTurn(TurnRole.user, b.toString().trim())],
+        [ChatTurn(TurnRole.system, _system(domain)), ChatTurn(TurnRole.user, b.toString().trim())],
         maxTokens: 220,
         temperature: 0.2,
         thinkBudget: domain == ExamDomain.matematik || domain == ExamDomain.mantik ? (deep ? 1400 : 640) : (deep ? 700 : 320),
