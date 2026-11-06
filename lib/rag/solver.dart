@@ -250,6 +250,15 @@ class QuestionSolver {
   /// Denemelerde modelin ham çıktısını görmek için (uygulamada kullanılmaz).
   static void Function(String raw)? debugOutput;
 
+  /// Eğitim verisi için: sınav sorusunda modelin ilk çözüm turunda gördüğü sistem ve
+  /// kullanıcı yönergesi, uygulamadakiyle birebir (Kaggle eğitim defteri kullanır).
+  /// Kitap sorularında (kanıt aramaya bağlı) null.
+  ({String system, String user, String domain})? trainingTurns(ParsedQuestion q) {
+    final domain = detectDomain(q);
+    if (domain == ExamDomain.kitap) return null;
+    return (system: _system(domain), user: _userPrompt(q, _Evidence.none(), domain), domain: domain.name);
+  }
+
   void cancel() {
     _run++;
     llm?.cancel();

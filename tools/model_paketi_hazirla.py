@@ -188,6 +188,8 @@ def main() -> None:
     ap.add_argument("--anlam", default="evet", choices=["evet", "hayir"])
     ap.add_argument("--cikti", default="cikti")
     ap.add_argument("--ad", default="", help="paket adına ek: 'samsung' → egitim-asistani-modeller-samsung.tar")
+    ap.add_argument("--llm-dosyasi", default="", help="indirmek yerine bu GGUF dosyası (ör. Kaggle'da eğitilen model)")
+    ap.add_argument("--llm-adi", default="", help="--llm-dosyasi için uygulamada görünecek ad")
     args = ap.parse_args()
     pack_name = "egitim-asistani-modeller" + (f"-{args.ad}" if args.ad else "") + ".tar"
 
@@ -292,10 +294,18 @@ def main() -> None:
     llm_info = None
     if args.yapay_zeka != "yok":
         repo, fname, label, lic = LLMS[args.yapay_zeka]
+        source = f"{HF}/{repo}"
+        if args.llm_dosyasi:
+            p = Path(args.llm_dosyasi).resolve()
+            if not p.is_file():
+                sys.exit(f"HATA: {p} bulunamadı")
+            label = args.llm_adi or f"{label} (eğitilmiş)"
+            source = f"{source} + LoRA eğitimi (Kaggle)"
+        else:
+            p = download(f"{HF}/{repo}/resolve/main/{fname}", TMP / fname)
         print(f"Dil modeli: {label}")
-        p = download(f"{HF}/{repo}/resolve/main/{fname}", TMP / fname)
         entries.append(("llm.gguf", p))
-        llm_info = {"name": label, "file": "llm.gguf", "source": f"{HF}/{repo}", "license": lic,
+        llm_info = {"name": label, "file": "llm.gguf", "source": source, "license": lic,
                     "contextSize": 4096}
 
     # ------------------------------------------------------------ anlam modeli
