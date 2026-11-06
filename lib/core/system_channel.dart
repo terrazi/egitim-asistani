@@ -72,6 +72,30 @@ class SystemChannel {
 
   static Future<void> stopPlayback() => _ch.invokeMethod<void>('stopPlayback');
 
+  /// Telefonun seslendirme motoru (Android; Samsung'unki varsa o): Türkçe ve İngilizce ses var mı.
+  static Future<({bool tr, bool en, String engine})?> systemTtsInfo() async {
+    try {
+      final m = await _ch.invokeMapMethod<String, Object?>('systemTtsInfo');
+      if (m == null || m['available'] != true) return null;
+      return (tr: m['tr'] == true, en: m['en'] == true, engine: (m['engine'] as String?) ?? '');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Cümleyi telefonun sesiyle WAV dosyasına yazar; dosya yolunu döndürür.
+  static Future<String?> systemTtsSynth(String text, String lang, double rate) =>
+      _ch.invokeMethod<String>('systemTtsSynth', {'text': text, 'lang': lang, 'rate': rate});
+
+  /// Uygulamanın bir önceki kapanışının nedeni (Android 11+); bilinmiyorsa null.
+  static Future<Map<String, Object?>?> lastExit() async {
+    try {
+      return await _ch.invokeMapMethod<String, Object?>('lastExit');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Uzun işlerde (alıştırma) ekranın kapanmasını engeller.
   static Future<void> keepScreenOn(bool on) async {
     try {

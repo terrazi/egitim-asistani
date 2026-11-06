@@ -9,6 +9,8 @@ import '../audio/stt_service.dart';
 import '../camera/camera_source.dart';
 import '../camera/phone_camera_source.dart';
 import '../camera/uvc_camera_source.dart';
+import '../core/exit_info.dart';
+import '../core/system_channel.dart';
 import '../rag/answerer.dart';
 import 'camera_screen.dart';
 import 'library_section.dart';
@@ -228,6 +230,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          if (Platform.isAndroid)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Telefonun sesini kullan'),
+              subtitle: const Text('Samsung\'un Türkçe sesi daha doğal okur ve bellekte yer kaplamaz. Kapalıysa '
+                  'uygulamanın kendi sesi kullanılır. Ses, telefonun Metin okuma ayarlarından indirilmiş olmalı.'),
+              value: st.systemVoice,
+              onChanged: (v) async {
+                await st.setSystemVoice(v);
+                if (mounted) setState(() {});
+              },
+            ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Cevabı otomatik sesli oku'),
@@ -430,6 +444,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _info('Dil modeli', s.models!.hasLlm ? s.models!.llmName : 'yok'),
             _info('Anlam araması', s.models!.hasEmbed ? s.models!.embedName : 'yok (yazım benzerliği kullanılır)'),
             _info('Disk kullanımı', 'yaklaşık ${s.models!.totalMb} MB'),
+            if (Platform.isAndroid)
+              FutureBuilder<Map<String, Object?>?>(
+                future: SystemChannel.lastExit(),
+                builder: (context, snap) {
+                  final text = describeExit(snap.data);
+                  return text == null ? const SizedBox.shrink() : _info('Son kapanma', text);
+                },
+              ),
           ] else
             Text(s.modelProblem ?? 'Model paketi kurulu değil.'),
           const SizedBox(height: 8),

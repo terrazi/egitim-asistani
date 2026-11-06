@@ -77,6 +77,15 @@ def patch_manifest() -> None:
             fail("AndroidManifest.xml içinde <application> bulunamadı.")
         xml = xml[:idx] + "\n".join(lines) + "\n\n    " + xml[idx:]
 
+    # Telefonun seslendirme motorlarına (Samsung, Google) bağlanabilmek için (Android 11+ paket görünürlüğü)
+    if "android.intent.action.TTS_SERVICE" not in xml:
+        tts_intent = '<intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>'
+        if "<queries>" in xml:  # Flutter şablonunda PROCESS_TEXT için zaten var
+            xml = xml.replace("<queries>", "<queries>\n        " + tts_intent, 1)
+        else:
+            idx = xml.find("<application")
+            xml = xml[:idx] + "<queries>\n        " + tts_intent + "\n    </queries>\n\n    " + xml[idx:]
+
     # Uygulama adı
     xml = re.sub(r'android:label="[^"]*"', 'android:label="Eğitim Asistanı"', xml, count=1)
     # Wi-Fi kameraların çoğu şifresiz HTTP kullanır (yerel ağ).

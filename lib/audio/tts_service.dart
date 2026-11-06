@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:piper_phonemize/piper_phonemize.dart' as piper;
@@ -24,12 +27,34 @@ class TtsService {
     required this.speed,
     required this.outputDeviceId,
     this.threads = 2,
-  });
+    bool Function()? useSystemVoice,
+  }) : useSystemVoice = useSystemVoice ?? (() => false);
 
   final ModelPack models;
   final double Function() speed;
   final Future<int?> Function() outputDeviceId;
   final int threads;
+
+  /// Telefonun kendi sesiyle oku (Android). Çalışmazsa uygulamanın sesine (Piper) geçilir.
+  final bool Function() useSystemVoice;
+  ({bool tr, bool en, String engine})? _system;
+  bool _systemFailed = false;
+  Future<({bool tr, bool en, String engine})?>? _systemProbe;
+
+  /// Telefonun sesi kullanılabiliyor mu (Türkçe sesi var ve daha önce hata vermedi).
+  Future<bool> _systemReady() async {
+    if (!useSystemVoice() || _systemFailed) return false;
+    final info = await (_systemProbe ??= SystemChannel.systemTtsInfo());
+    if (info == null || !info.tr) {
+      _systemFailed = true;
+      return false;
+    }
+    _system = info;
+    return true;
+  }
+
+  /// Kullanılan ses motorunun adı (Ayarlar'da gösterilir).
+  String? get systemEngine => _system?.engine;
 
   final ValueNotifier<bool> speaking = ValueNotifier(false);
 
@@ -47,7 +72,10 @@ class TtsService {
   Completer<void>? _idle;
 
   /// Modeli önceden yükler (soru ekranı açılınca); ilk cevap hızlanır.
-  Future<void> warmUp() => _ensureReady();
+  Future<void> warmUp() async {
+    if (await _systemReady()) return; // telefonun sesi: uygulamanın ses modeli belleğe yüklenmez
+    await _ensureReady();
+  }
 
   Future<BackgroundWorker> _ensureReady() {
     final w = _worker;
@@ -169,7 +197,7 @@ class TtsService {
     speaking.value = true;
     Future<_Pcm?>? next;
     try {
-      final worker = await _ensureReady();
+      final worker = await _systemReady() ? null : await _ensureReady();
       final deviceId = await outputDeviceId();
       String? nextText;
       while (gen == _generation) {
@@ -214,7 +242,8 @@ class TtsService {
     }
   }
 
-  Future<_Pcm?> _synth(BackgroundWorker worker, String sentence) async {
+  Future<_Pcm?> _synth(BackgroundWorker? worker, String sentence) async {
+    if (worker == null) return _synthSystem(sentence);
     var english = models.hasEnglishVoice && !_englishFailed && isEnglishSentence(sentence);
     if (english) {
       try {
@@ -240,6 +269,73 @@ class TtsService {
     if (r is! List || r.length != 2) return null;
     final bytes = (r[0] as TransferableTypedData).materialize().asUint8List();
     return _Pcm(bytes, r[1] as int);
+  }
+
+  /// Telefonun sesiyle (WAV dosyası) üretir; hata olursa uygulamanın sesine geçer.
+  Future<_Pcm?> _synthSystem(String sentence) async {
+    if (!_systemFailed) {
+      final english = (_system?.en ?? false) && isEnglishSentence(sentence);
+      try {
+        final path = await SystemChannel.systemTtsSynth(sentence, english ? 'en' : 'tr', speed());
+        if (path == null) return null;
+        final f = File(path);
+        try {
+          return _wavToPcm(await f.readAsBytes());
+        } finally {
+          try {
+            f.deleteSync();
+          } catch (_) {}
+        }
+      } catch (e) {
+        debugPrint('Telefonun sesi çalışmadı, uygulamanın sesine geçiliyor: $e');
+        _systemFailed = true;
+      }
+    }
+    return _synth(await _ensureReady(), sentence);
+  }
+
+  /// WAV (RIFF, 16 bit) → mono PCM ve örnekleme hızı; çözülemezse null.
+  @visibleForTesting
+  static ({Uint8List bytes, int sampleRate})? wavPcm(Uint8List b) {
+    if (b.length < 44 || String.fromCharCodes(b.sublist(0, 4)) != 'RIFF' || String.fromCharCodes(b.sublist(8, 12)) != 'WAVE') {
+      return null;
+    }
+    final bd = ByteData.sublistView(b);
+    var rate = 22050, bits = 16, channels = 1;
+    var p = 12;
+    while (p + 8 <= b.length) {
+      final id = String.fromCharCodes(b.sublist(p, p + 4));
+      final size = bd.getUint32(p + 4, Endian.little);
+      if (id == 'fmt ' && p + 24 <= b.length) {
+        channels = bd.getUint16(p + 10, Endian.little);
+        rate = bd.getUint32(p + 12, Endian.little);
+        bits = bd.getUint16(p + 22, Endian.little);
+      } else if (id == 'data') {
+        // Akışla yazılan dosyalarda boyut 0 ya da fazla olabilir: dosyanın sonuna kadar alınır.
+        final end = size == 0 || p + 8 + size > b.length ? b.length : p + 8 + size;
+        if (bits != 16 || channels < 1) return null;
+        final data = Uint8List.sublistView(b, p + 8, end - (end - p - 8) % (2 * channels));
+        if (channels == 1) return (bytes: Uint8List.fromList(data), sampleRate: rate);
+        final src = ByteData.sublistView(data);
+        final frames = data.length ~/ (2 * channels);
+        final out = ByteData(frames * 2);
+        for (var i = 0; i < frames; i++) {
+          var sum = 0;
+          for (var c = 0; c < channels; c++) {
+            sum += src.getInt16((i * channels + c) * 2, Endian.little);
+          }
+          out.setInt16(i * 2, math.max(-32768, math.min(32767, sum ~/ channels)), Endian.little);
+        }
+        return (bytes: out.buffer.asUint8List(), sampleRate: rate);
+      }
+      p += 8 + size + (size & 1);
+    }
+    return null;
+  }
+
+  static _Pcm? _wavToPcm(Uint8List b) {
+    final r = wavPcm(b);
+    return r == null || r.bytes.isEmpty ? null : _Pcm(r.bytes, r.sampleRate);
   }
 
   /// Okumayı hemen durdurur ve kuyruğu boşaltır (bekletilen okuma da atılır).

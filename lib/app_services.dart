@@ -250,6 +250,7 @@ class AppServices {
       speed: () => settings.speechSpeed,
       outputDeviceId: () => audioDevices.resolveOutputId(settings.outputKey),
       threads: profile.ttsThreads,
+      useSystemVoice: () => Platform.isAndroid && settings.systemVoice,
     );
     stt = SttService(m, threads: profile.asrThreads, releaseAfterUse: profile.lowMemory, language: () => settings.speechLanguage);
 

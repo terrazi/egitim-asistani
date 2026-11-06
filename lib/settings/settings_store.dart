@@ -113,6 +113,13 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Telefonun kendi sesiyle oku (Android; Samsung'un Türkçe sesi daha doğal). Kapalıysa uygulamanın sesi.
+  bool get systemVoice => _p.getBool('systemVoice') ?? true;
+  Future<void> setSystemVoice(bool v) async {
+    await _p.setBool('systemVoice', v);
+    notifyListeners();
+  }
+
   /// Hızlı çözüm: test sorularını kısa bağlamla (konu notu, çözümlü örnek ve ikinci
   /// tur olmadan) çözer. null: kurulu modele göre (küçük modelde açık, büyükte kapalı).
   bool? get fastSolve => _p.getBool('fastSolve');

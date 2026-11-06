@@ -15,6 +15,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.os.PowerManager
 import android.os.StatFs
 import android.provider.DocumentsContract
@@ -29,6 +32,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.SequenceInputStream
 import java.util.Collections
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class MainActivity : FlutterActivity() {
 
@@ -108,11 +114,132 @@ class MainActivity : FlutterActivity() {
                         result.success(deleteDocuments(uris))
                     }
                     "bindToWifi" -> result.success(bindToWifi(call.argument<Boolean>("bind") ?: false))
+                    "systemTtsInfo" -> systemTtsInfo(result)
+                    "systemTtsSynth" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        val lang = call.argument<String>("lang") ?: "tr"
+                        val rate = call.argument<Double>("rate") ?: 1.0
+                        systemTtsSynth(text, lang, rate, result)
+                    }
+                    "lastExit" -> result.success(lastExit())
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
                 result.error("SYSTEM", e.message, null)
             }
+        }
+    }
+
+    // ------------------------------------------------------------ telefonun sesi (TTS)
+
+    private val ttsLock = Object()
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var ttsEngine: String = ""
+
+    /** Telefonun seslendirme motoru; Samsung'unki varsa o (Türkçesi daha doğal). Arka plan iş parçacığında çağrılmalı. */
+    private fun ensureTts(): TextToSpeech? {
+        tts?.let { return it }
+        fun open(engine: String?): TextToSpeech? {
+            val latch = CountDownLatch(1)
+            var status = TextToSpeech.ERROR
+            val listener = TextToSpeech.OnInitListener { st -> status = st; latch.countDown() }
+            val t = if (engine != null) TextToSpeech(applicationContext, listener, engine) else TextToSpeech(applicationContext, listener)
+            if (!latch.await(15, TimeUnit.SECONDS) || status != TextToSpeech.SUCCESS) {
+                try { t.shutdown() } catch (ignored: Exception) {}
+                return null
+            }
+            return t
+        }
+        val samsung = "com.samsung.SMT"
+        val hasSamsung = try {
+            TextToSpeech(applicationContext) {}.let { probe -> val e = probe.engines.any { it.name == samsung }; probe.shutdown(); e }
+        } catch (ignored: Exception) { false }
+        var engineName = ""
+        val t = (if (hasSamsung) open(samsung)?.also { engineName = samsung } else null)
+            ?: open(null)?.also { engineName = it.defaultEngine ?: "" }
+            ?: return null
+        ttsEngine = engineName
+        tts = t
+        return t
+    }
+
+    private fun systemTtsInfo(result: MethodChannel.Result) {
+        Thread {
+            val info: Map<String, Any?> = try {
+                synchronized(ttsLock) {
+                    val t = ensureTts()
+                    if (t == null) mapOf("available" to false)
+                    else mapOf(
+                        "available" to true,
+                        "engine" to ttsEngine,
+                        "tr" to (t.isLanguageAvailable(Locale("tr", "TR")) >= TextToSpeech.LANG_AVAILABLE),
+                        "en" to (t.isLanguageAvailable(Locale.US) >= TextToSpeech.LANG_AVAILABLE),
+                    )
+                }
+            } catch (e: Exception) {
+                mapOf("available" to false, "error" to (e.message ?: e.toString()))
+            }
+            runOnUiThread { result.success(info) }
+        }.start()
+    }
+
+    /** Cümleyi telefonun sesiyle WAV dosyasına yazar; dosya yolunu döndürür (çalma uygulamanın kendi yolundan). */
+    private fun systemTtsSynth(text: String, lang: String, rate: Double, result: MethodChannel.Result) {
+        Thread {
+            try {
+                val path = synchronized(ttsLock) {
+                    val t = ensureTts() ?: throw IOException("Telefonun seslendirme motoru açılamadı")
+                    t.setLanguage(if (lang == "en") Locale.US else Locale("tr", "TR"))
+                    t.setSpeechRate(rate.toFloat())
+                    val out = File(cacheDir, "tts-${System.nanoTime()}.wav")
+                    val id = "u${System.nanoTime()}"
+                    val latch = CountDownLatch(1)
+                    var ok = false
+                    t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) {
+                            if (utteranceId == id) { ok = true; latch.countDown() }
+                        }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            if (utteranceId == id) latch.countDown()
+                        }
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            if (utteranceId == id) latch.countDown()
+                        }
+                    })
+                    if (t.synthesizeToFile(text, Bundle(), out, id) != TextToSpeech.SUCCESS) {
+                        throw IOException("Seslendirme başlatılamadı")
+                    }
+                    if (!latch.await(30, TimeUnit.SECONDS) || !ok) throw IOException("Seslendirme tamamlanamadı")
+                    out.absolutePath
+                }
+                runOnUiThread { result.success(path) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("TTS", e.message ?: e.toString(), null) }
+            }
+        }.start()
+    }
+
+    // ------------------------------------------------------------ son kapanma nedeni
+
+    /** Uygulamanın bir önceki kapanışının nedeni (Android 11+): bellek, hata, kullanıcı… */
+    private fun lastExit(): Map<String, Any?>? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return try {
+            val am = getSystemService(ActivityManager::class.java) ?: return null
+            val e = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return null
+            mapOf(
+                "reason" to e.reason,
+                "status" to e.status,
+                "description" to (e.description ?: ""),
+                "time" to e.timestamp,
+                "pssKb" to e.pss,
+                "rssKb" to e.rss,
+                "importance" to e.importance,
+            )
+        } catch (ignored: Exception) {
+            null
         }
     }
 

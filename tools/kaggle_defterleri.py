@@ -282,8 +282,8 @@ Sonra **Save Version → Save & Run All** (~30-40 dk). Bitince **Output** sekmes
     code('''
 # ===== AYARLAR =====
 APK = True              # Samsung uygulaması
-PAKET_SAMSUNG = True    # Samsung model paketi (Qwen3.5 4B, ~3 GB, iki parça)
-PAKET_IPHONE = True     # iPhone model paketi (Qwen3.5 2B, ~1,7 GB)
+PAKET_SAMSUNG = False   # Samsung model paketi (Qwen3.5 4B, ~3 GB, iki parça) — ilk kurulumda True
+PAKET_IPHONE = False    # iPhone model paketi (Qwen3.5 2B, ~1,7 GB) — gerektiğinde True
 EGITILMIS_KULLAN = True # eğitim defterinin çıktısı eklendiyse eğitilmiş modeli pakete koy
 '''),
     code(COMMON),
