@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'answerer.dart';
-import 'conversation.dart';
 import 'index_store.dart';
+import 'llm_engine.dart';
 
 /// Buluttaki (Modal) RAG beynine bağlanan cevaplayıcı.
 ///
