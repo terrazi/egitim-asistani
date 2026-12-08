@@ -167,7 +167,7 @@ class _SetupScreenState extends State<SetupScreen> {
     var tab = 0;
     if (Platform.isIOS && s.libraries.isEmpty) {
       try {
-        if ((await findCopiedLibraryParts()).isNotEmpty) tab = 3;
+        if ((await findCopiedLibraryParts()).isNotEmpty) tab = 4;
       } catch (_) {}
     }
     if (!mounted) return;

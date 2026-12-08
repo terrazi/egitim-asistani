@@ -38,7 +38,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _onTab() {
-    if (MainShell.tab.value == 1 && mounted) _refresh();
+    if (MainShell.tab.value == 2 && mounted) _refresh();
   }
 
   /// Önceki sürümde eklenmiş belgelerden kavram ve tanımları öğrenir.

@@ -32,7 +32,7 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
   }
 
   void _onTab() {
-    if (MainShell.tab.value == 2 && mounted) _load();
+    if (MainShell.tab.value == 3 && mounted) _load();
   }
 
   @override

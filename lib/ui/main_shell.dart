@@ -4,6 +4,7 @@ import '../app_services.dart';
 import 'ask_screen.dart';
 import 'concepts_screen.dart';
 import 'home_screen.dart';
+import 'learn_screen.dart';
 import 'settings_screen.dart';
 
 /// Ana yapı: alt menüden dört bölüm. Bölümler arasında geçince açık sohbet
@@ -42,6 +43,7 @@ class _MainShellState extends State<MainShell> {
         index: _index,
         children: [
           AskScreen(services: s),
+          LearnScreen(services: s),
           HomeScreen(services: s, onOpenAssistant: () => _select(0)),
           ConceptsScreen(services: s),
           SettingsScreen(services: s),
@@ -55,6 +57,7 @@ class _MainShellState extends State<MainShell> {
         onDestinationSelected: _select,
         destinations: const [
           NavigationDestination(icon: Icon(Icons.forum_outlined), selectedIcon: Icon(Icons.forum), label: 'Asistan'),
+          NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'Öğrenme'),
           NavigationDestination(
             icon: Icon(Icons.library_books_outlined),
             selectedIcon: Icon(Icons.library_books),
