@@ -136,6 +136,39 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ----------------------------------------------------------- bulut (online beyin)
+
+  /// Varsayılan Modal 'sor' adresi (kullanıcı ayarlardan değiştirebilir).
+  static const defaultCloudUrl = 'https://terrazi--tutor-rag-sor.us-east.modal.run';
+
+  /// İnternet varken güçlü bulut modeli (Modal RAG) kullanılsın.
+  /// Kapalıysa ya da internet yoksa cihaz-içi model devreye girer.
+  bool get cloudEnabled => _p.getBool('cloudEnabled') ?? true;
+  Future<void> setCloudEnabled(bool v) async {
+    await _p.setBool('cloudEnabled', v);
+    notifyListeners();
+  }
+
+  /// Bulut beyninin adresi.
+  String get cloudUrl => _p.getString('cloudUrl') ?? defaultCloudUrl;
+  Future<void> setCloudUrl(String v) async {
+    final t = v.trim();
+    if (t.isEmpty) {
+      await _p.remove('cloudUrl');
+    } else {
+      await _p.setString('cloudUrl', t);
+    }
+    notifyListeners();
+  }
+
+  /// Kullanım biçimi: 'sesli' (konuş-dinle), 'goruntulu' (kamera/yazı),
+  /// 'hibrit' (hepsi). Arayüz buna göre öne çıkar.
+  String get interactionMode => _p.getString('interactionMode') ?? 'hibrit';
+  Future<void> setInteractionMode(String v) async {
+    await _p.setString('interactionMode', v);
+    notifyListeners();
+  }
+
   // ----------------------------------------------------------- kamera
 
   CameraSourceConfig get camera {

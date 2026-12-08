@@ -28,6 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<SpeakerOption> _outputs = const [];
   List<CameraDescription> _phoneCams = const [];
   final _urlCtrl = TextEditingController();
+  final _cloudCtrl = TextEditingController();
   bool _testingMic = false;
 
   AppServices get s => widget.services;
@@ -36,12 +37,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _urlCtrl.text = s.settings.camera.url ?? '';
+    _cloudCtrl.text = s.settings.cloudUrl;
     _loadDevices();
   }
 
   @override
   void dispose() {
     _urlCtrl.dispose();
+    _cloudCtrl.dispose();
     super.dispose();
   }
 
@@ -132,6 +135,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         children: _grouped([
+          // ------------------------------------------------ Bağlantı ve kullanım biçimi
+          const _Header('Bağlantı ve kullanım', icon: Icons.cloud_outlined,
+              subtitle: 'İnternetteki güçlü beyin ve uygulamayı nasıl kullanacağın'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('İnternetteki güçlü modeli kullan (önerilir)'),
+            subtitle: const Text('Açıkken sorular internetteki güçlü modele (bulut) gider ve kendi '
+                'materyalinden kaynaklı cevaplar; kapalıyken ya da internet yokken telefondaki model cevaplar.'),
+            value: st.cloudEnabled,
+            onChanged: (v) async {
+              await st.setCloudEnabled(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          if (st.cloudEnabled)
+            TextField(
+              controller: _cloudCtrl,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Bulut adresi (Modal)',
+                hintText: 'https://…-sor.modal.run',
+              ),
+              onSubmitted: (v) async {
+                await st.setCloudUrl(v);
+                if (mounted) setState(() {});
+                _snack('Bulut adresi kaydedildi.');
+              },
+            ),
+          const SizedBox(height: 12),
+          const Text('Kullanım biçimi'),
+          const SizedBox(height: 6),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'sesli', icon: Icon(Icons.mic_none), label: Text('Sesli')),
+              ButtonSegment(value: 'goruntulu', icon: Icon(Icons.photo_camera_outlined), label: Text('Görüntülü')),
+              ButtonSegment(value: 'hibrit', icon: Icon(Icons.auto_awesome_outlined), label: Text('Hibrit')),
+            ],
+            selected: {st.interactionMode},
+            showSelectedIcon: false,
+            onSelectionChanged: (sel) async {
+              await st.setInteractionMode(sel.first);
+              if (mounted) setState(() {});
+            },
+          ),
+          const SizedBox(height: 4),
+          Text('Sesli: mikrofonla sor, cevap sesli okunur. Görüntülü: soruyu kameraya göster, cevap sesli '
+              'okunur. Hibrit: hem mikrofon hem kamera açık.', style: Theme.of(context).textTheme.bodySmall),
+
           // ------------------------------------------------ Mikrofon
           const _Header('Mikrofon', icon: Icons.mic_none, subtitle: 'Sesli soru ve söz kesme için kullanılır'),
           DropdownButton<String?>(
@@ -450,7 +502,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const _Header('Hakkında', icon: Icons.info_outline, subtitle: 'Eğitim Asistanı 1.0 · telefon bilgisi ve gizlilik'),
           Text(s.profile.summary),
           const SizedBox(height: 4),
-          const Text('Tüm işlemler telefonda yapılır. Doküman, ses ve görüntü internete gönderilmez.'),
+          Text(st.cloudEnabled
+              ? 'İnternet modu açık: sorular cevaplanmak üzere buluttaki modele gönderilir. Kapatırsan '
+                  'her şey telefonda, internetsiz çalışır.'
+              : 'Tüm işlemler telefonda yapılır. Doküman, ses ve görüntü internete gönderilmez.'),
           const SizedBox(height: 32),
         ]),
       ),

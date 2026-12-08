@@ -269,7 +269,7 @@ class _AskScreenState extends State<AskScreen> {
     final ai = s.aiReady && s.settings.aiAnswers;
     final canGeneral = ai && (s.settings.generalKnowledge || parsed.isSolvable);
     final chatty = clockAnswer(q, DateTime.now()) != null || isSmallTalk(q);
-    if (s.index.isEmpty && s.libraries.isEmpty && !canGeneral && !chatty) {
+    if (!s.cloudReady && s.index.isEmpty && s.libraries.isEmpty && !canGeneral && !chatty) {
       _snack('Önce Kitaplarım sekmesinden bir kitap ekle.');
       return;
     }
@@ -284,7 +284,9 @@ class _AskScreenState extends State<AskScreen> {
     _scrollToEnd();
 
     final tts = s.tts;
-    final speaker = s.settings.autoSpeak ? tts : null;
+    final mode = s.settings.interactionMode;
+    // Sesli ve görüntülü modda cevap her zaman sesli okunur; hibritte ayar belirler.
+    final speaker = (mode == 'hibrit' ? s.settings.autoSpeak : true) ? tts : null;
     void onUpdate(Answer partial) {
       if (!mounted) return;
       setState(() => ex.answer = partial);
@@ -292,24 +294,18 @@ class _AskScreenState extends State<AskScreen> {
     }
 
     try {
-      final a = parsed.isSolvable
-          ? await s.solver.solve(
-              parsed,
-              useAi: s.settings.aiAnswers,
-              deepThinking: s.settings.deepThinking,
-              onUpdate: onUpdate,
-              onSpeak: speaker?.enqueue,
-            )
-          : await s.answerer.answer(
-              q,
-              history: history,
-              previousQuestion: previous,
-              length: s.settings.answerLength,
-              useAi: s.settings.aiAnswers,
-              generalKnowledge: s.settings.generalKnowledge,
-              onUpdate: onUpdate,
-              onSpeak: speaker?.enqueue,
-            );
+      // İnternet varken güçlü bulut beynine (Modal RAG) git; sohbet/saat
+      // cümlelerinde ve ağ/sunucu hatasında cihaz-içi (offline) cevaba düş.
+      Answer a;
+      if (s.cloudReady && !chatty) {
+        try {
+          a = await s.cloudAnswerer.answer(q, history: history, onSpeak: speaker?.enqueue);
+        } catch (_) {
+          a = await _localAnswer(q, parsed, history, previous, onUpdate, speaker?.enqueue);
+        }
+      } else {
+        a = await _localAnswer(q, parsed, history, previous, onUpdate, speaker?.enqueue);
+      }
       if (!mounted) return;
       setState(() {
         ex.answer = a;
@@ -331,6 +327,35 @@ class _AskScreenState extends State<AskScreen> {
 
     // Sohbet modu: cevap okununca kendiliğinden yeniden dinle.
     if (fromVoice && _conversation && tts != null && token == _askToken) await _afterSpeechListen();
+  }
+
+  /// Cihaz-içi (offline) cevap: test sorusu çözücü ya da belge cevaplayıcı.
+  Future<Answer> _localAnswer(
+    String q,
+    ParsedQuestion parsed,
+    List<ChatTurn> history,
+    String? previous,
+    void Function(Answer partial) onUpdate,
+    void Function(String sentence)? onSpeak,
+  ) {
+    return parsed.isSolvable
+        ? s.solver.solve(
+            parsed,
+            useAi: s.settings.aiAnswers,
+            deepThinking: s.settings.deepThinking,
+            onUpdate: onUpdate,
+            onSpeak: onSpeak,
+          )
+        : s.answerer.answer(
+            q,
+            history: history,
+            previousQuestion: previous,
+            length: s.settings.answerLength,
+            useAi: s.settings.aiAnswers,
+            generalKnowledge: s.settings.generalKnowledge,
+            onUpdate: onUpdate,
+            onSpeak: onSpeak,
+          );
   }
 
   Future<void> _fromCamera() async {
@@ -469,6 +494,7 @@ class _AskScreenState extends State<AskScreen> {
   Widget build(BuildContext context) {
     final busy = _phase != _Phase.idle;
     final tts = s.tts;
+    final mode = s.settings.interactionMode; // sesli | goruntulu | hibrit
     return Scaffold(
       appBar: AppBar(
         title: const Text('Asistan'),
@@ -487,11 +513,12 @@ class _AskScreenState extends State<AskScreen> {
                   : 'Sohbet modu kapalı.');
             },
           ),
-          IconButton(
-            tooltip: 'Kameradan oku',
-            icon: const Icon(Icons.photo_camera_outlined),
-            onPressed: busy ? null : _fromCamera,
-          ),
+          if (mode != 'sesli')
+            IconButton(
+              tooltip: 'Kameradan oku',
+              icon: const Icon(Icons.photo_camera_outlined),
+              onPressed: busy ? null : _fromCamera,
+            ),
           if (tts != null)
             ValueListenableBuilder<bool>(
               valueListenable: tts.speaking,
@@ -557,24 +584,31 @@ class _AskScreenState extends State<AskScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              FloatingActionButton(
-                tooltip: _phase == _Phase.listening ? 'Dinlemeyi bitir' : 'Sesli sor',
-                onPressed: switch (_phase) {
-                  _Phase.listening => () => _bargeBusy ? _barge?.finishNow() : s.stt?.stopListening(),
-                  _Phase.idle => _listen,
-                  _Phase.thinking => () {
-                      _cancelAll();
-                      s.stopSpeaking();
-                    },
-                  _Phase.decoding => null,
-                },
-                child: Icon(switch (_phase) {
-                  _Phase.listening => Icons.stop,
-                  _Phase.idle => s.speechReady ? Icons.mic : Icons.mic_off,
-                  _Phase.thinking => Icons.stop_circle_outlined,
-                  _Phase.decoding => Icons.hourglass_top,
-                }),
-              ),
+              if (mode == 'goruntulu')
+                FloatingActionButton(
+                  tooltip: 'Kameradan oku',
+                  onPressed: busy ? null : _fromCamera,
+                  child: const Icon(Icons.photo_camera),
+                )
+              else
+                FloatingActionButton(
+                  tooltip: _phase == _Phase.listening ? 'Dinlemeyi bitir' : 'Sesli sor',
+                  onPressed: switch (_phase) {
+                    _Phase.listening => () => _bargeBusy ? _barge?.finishNow() : s.stt?.stopListening(),
+                    _Phase.idle => _listen,
+                    _Phase.thinking => () {
+                        _cancelAll();
+                        s.stopSpeaking();
+                      },
+                    _Phase.decoding => null,
+                  },
+                  child: Icon(switch (_phase) {
+                    _Phase.listening => Icons.stop,
+                    _Phase.idle => s.speechReady ? Icons.mic : Icons.mic_off,
+                    _Phase.thinking => Icons.stop_circle_outlined,
+                    _Phase.decoding => Icons.hourglass_top,
+                  }),
+                ),
             ],
           ),
         ),

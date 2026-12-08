@@ -16,6 +16,7 @@ import 'core/load_guard.dart';
 import 'core/model_pack.dart';
 import 'core/system_channel.dart';
 import 'rag/answerer.dart';
+import 'rag/cloud_answerer.dart';
 import 'rag/doc_ingest.dart';
 import 'rag/embedder.dart';
 import 'rag/example_bank.dart';
@@ -227,6 +228,21 @@ class AppServices {
 
   bool get speechReady => tts != null && stt != null;
   bool get aiReady => llm != null;
+
+  // ------------------------------------------------------------- bulut beyni (Modal)
+  CloudAnswerer? _cloud;
+
+  /// İnternetteki Modal RAG cevaplayıcısı. Adres ayarlardan gelir; değişirse
+  /// bir sonraki kullanımda güncellenir.
+  CloudAnswerer get cloudAnswerer {
+    final c = _cloud ??= CloudAnswerer(baseUrl: settings.cloudUrl);
+    c.baseUrl = settings.cloudUrl;
+    return c;
+  }
+
+  /// Bulut beyni kullanılabilir mi? (Ayar açık ve adres dolu.) İnternetin
+  /// gerçekten olup olmadığı istek anında anlaşılır; yoksa yerele düşülür.
+  bool get cloudReady => settings.cloudEnabled && settings.cloudUrl.isNotEmpty;
 
   /// Anlam modeli yüklenirken uygulama art arda kapandığı için kapatıldı.
   bool get embedSuspended => models?.hasEmbed == true && semanticEmbedder == null;
