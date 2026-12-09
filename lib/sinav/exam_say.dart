@@ -579,3 +579,18 @@ String captureStarted(int seconds) => 'Soru çekiliyor. $seconds saniye. Soruyu 
 String passageForCapture(String passage, List<int> numbers) =>
     'Kullanıcı bu paragrafı sesle okuttu; ${listText(numbers)} numaralı sorular için ortaktır. Çekilen soru bu numaralardan biriyse '
     'paragrafa göre çöz, değilse paragrafı yok say.\nOrtak paragraf (dikte metni, hatalı olabilir; fotoğraftaki yazı varsa onu esas al):\n$passage';
+
+// ================= Eski kayıtları silme (Windows: sk/say.py; eski iPhone Sesli Kontrol: Ayarlar > Eski kayıtları sil) =================
+/// (anahtar, başlık, geriye doğru süre sn; null: sınırsız)
+const List<(String, String, int?)> cleanupWindows = [
+  ('1h', 'Son 1 saat', 3600),
+  ('6h', 'Son 6 saat', 6 * 3600),
+  ('24h', 'Son 24 saat', 24 * 3600),
+  ('all', 'Tüm kayıtlar', null),
+];
+const String sayCleanupBusy = 'Test sürerken kayıtlar silinmez. Önce süren işlemi bitirin ya da durdurun.';
+
+String cleanupQuestion(int count) =>
+    count > 0 ? '$count sınav kaydı silinecek (cevaplar, taramalar, okunan sorular). Emin misiniz?' : 'Bu sürede silinecek kayıt yok.';
+
+String cleanupResult(int count) => count > 0 ? '$count sınav kaydı silindi.' : 'Silinecek kayıt yok.';

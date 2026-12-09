@@ -13,6 +13,8 @@ import '../core/exam_timer.dart';
 import '../rag/answerer.dart';
 import '../rag/cloud_engines.dart';
 import '../settings/settings_store.dart';
+import '../sinav/exam_flow.dart';
+import '../sinav/exam_say.dart';
 import 'camera_screen.dart';
 import 'engines_screen.dart';
 import 'library_section.dart';
@@ -136,6 +138,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ------------------------------------------------------------ arayüz
+
+  /// Eski kayıtları sil: önce kaç kayıt silineceği sorulur.
+  Future<void> _cleanup(String window, String title) async {
+    final flow = ExamFlow(widget.services);
+    try {
+      final count = (await flow.cleanupFolders(window)).length;
+      if (!mounted) return;
+      if (count == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(cleanupQuestion(0))));
+        return;
+      }
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(title),
+          content: Text(cleanupQuestion(count)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sil')),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+      final done = ExamFlow.anyBusy ? null : await flow.cleanup(window);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done == null ? sayCleanupBusy : cleanupResult(done))));
+    } finally {
+      flow.dispose();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1015,6 +1047,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               await st.setExamPreviewOff(v);
               if (mounted) setState(() {});
             },
+          ),
+
+          // ------------------------------------------------ Eski kayıtları sil
+          const _Header('Eski kayıtları sil', icon: Icons.delete_sweep_outlined),
+          const Text('Seçilen sürede oluşan sınav kayıtları silinir: cevaplar, taramalar, sesle okunan sorular. Test sürerken silinmez; '
+              'ayarlar, yüklediğin soru setleri ve kitaplık silinmez.'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final w in cleanupWindows)
+                OutlinedButton(
+                  key: Key('cleanup_${w.$1}'),
+                  onPressed: () => _cleanup(w.$1, w.$2),
+                  child: Text(w.$2),
+                ),
+            ],
           ),
 
           // ------------------------------------------------ Hakkında

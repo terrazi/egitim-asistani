@@ -763,6 +763,36 @@ void main() {
     flow.dispose();
   });
 
+  testWidgets('Sınav: eski kayıtları silme (son 1 saat / tümü; test sürerken silinmez)', (tester) async {
+    final s = await services(tester, const {'cloudEnabled': true});
+    final dir = (await tester.runAsync(() => Directory.systemTemp.createTemp('ea_temizlik')))!;
+    final flow = ExamFlow(s, root: () async => dir);
+    await tester.runAsync(() async {
+      final old = Directory('${dir.path}/20260101090000');
+      await old.create();
+      await File('${old.path}/cevaplar.txt').writeAsString('x');
+      await Directory('${dir.path}/20261209120000').create();
+      await Directory('${dir.path}/notlarim').create();
+      // "şimdi"yi ileri alarak: son 1 saatte hiçbiri yok, tümünde ikisi
+      final later = DateTime.now().add(const Duration(hours: 3));
+      expect(await flow.cleanupFolders('1h', now: later), isEmpty);
+      expect((await flow.cleanupFolders('6h', now: later)).length, 2);
+      expect((await flow.cleanupFolders('all')).length, 2);
+      await expectLater(flow.cleanupFolders('yanlis'), throwsArgumentError);
+      flow.session.folder = '20261209120000';
+      expect(await flow.cleanup('all'), 2);
+      expect(await old.exists(), isFalse);
+      expect(await Directory('${dir.path}/notlarim').exists(), isTrue);
+      expect(flow.session.folder, '');
+      expect(await flow.cleanup('all'), 0);
+    });
+    expect([for (final w in cleanupWindows) w.$2], ['Son 1 saat', 'Son 6 saat', 'Son 24 saat', 'Tüm kayıtlar']);
+    expect(cleanupResult(3), '3 sınav kaydı silindi.');
+    expect(cleanupResult(0), 'Silinecek kayıt yok.');
+    expect(cleanupQuestion(0), 'Bu sürede silinecek kayıt yok.');
+    flow.dispose();
+  });
+
   testWidgets('Sınav: tek soru çekimi (Soruyu çek): kısa çekim, tek soru talimatı, sesle okutulan paragraf birlikte gider', (tester) async {
     final s = await services(tester, const {
       'cloudEnabled': true, 'examScanSeconds': 60, 'examCaptureSeconds': 3, 'examAnswerGap': 0, 'examSpokenProgress': false,

@@ -116,7 +116,17 @@ class ExamFlow extends ChangeNotifier {
     }
   }
 
+  static final Set<ExamFlow> _busyFlows = {};
+
+  /// Herhangi bir sınav akışı iş üstünde mi (eski kayıtlar test sürerken silinmez).
+  static bool get anyBusy => _busyFlows.isNotEmpty;
+
   void _set(ExamPhase p, String text) {
+    if (p == ExamPhase.idle && !auto) {
+      _busyFlows.remove(this);
+    } else {
+      _busyFlows.add(this);
+    }
     if (p == ExamPhase.idle) {
       _noticeTimer?.cancel();
       _noticeTimer = null;
@@ -128,6 +138,7 @@ class ExamFlow extends ChangeNotifier {
 
   @override
   void dispose() {
+    _busyFlows.remove(this);
     _disposed = true;
     _cancel = true;
     _noticeTimer?.cancel();
@@ -319,6 +330,45 @@ class ExamFlow extends ChangeNotifier {
     await _say(text);
     _set(ExamPhase.idle, _readyText);
     return true;
+  }
+
+  // ---------------------------------------------------------------- eski kayıtları silme
+  /// Seçilen süre içinde oluşturulmuş / değişmiş sınav kayıt klasörleri (adı 14 rakam: yılaygünsaatdakikasaniye).
+  Future<List<Directory>> cleanupFolders(String window, {DateTime? now}) async {
+    final entry = cleanupWindows.where((w) => w.$1 == window).firstOrNull;
+    if (entry == null) throw ArgumentError(window);
+    final root = await _root();
+    final out = <Directory>[];
+    if (root == null || !await root.exists()) return out;
+    final limit = entry.$3 == null ? null : (now ?? DateTime.now()).subtract(Duration(seconds: entry.$3!));
+    await for (final e in root.list()) {
+      if (e is! Directory) continue;
+      final name = e.uri.pathSegments.where((p) => p.isNotEmpty).last;
+      if (!RegExp(r'^\d{14}$').hasMatch(name)) continue;
+      try {
+        if (limit == null || !(await e.stat()).modified.isBefore(limit)) out.add(e);
+      } catch (_) {}
+    }
+    out.sort((a, b) => a.path.compareTo(b.path));
+    return out;
+  }
+
+  /// Kayıtları siler; test sürerken silmez (null döner). Dönüş: silinen kayıt sayısı.
+  Future<int?> cleanup(String window) async {
+    if (busy) return null;
+    final folders = await cleanupFolders(window);
+    for (final f in folders) {
+      try {
+        await f.delete(recursive: true);
+      } catch (_) {}
+    }
+    // Açık sınavın klasörü silindiyse sıradaki işte yenisi açılır (cevaplar bellekte durur)
+    final root = await _root();
+    if (session.folder.isNotEmpty && root != null && !await Directory('${root.path}/${session.folder}').exists()) {
+      session.folder = '';
+      await _saveAnswersState();
+    }
+    return folders.length;
   }
 
   // ---------------------------------------------------------------- sesle soru okuma ve ortak paragraf
