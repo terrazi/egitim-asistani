@@ -119,6 +119,10 @@ void main() {
   });
 
   testWidgets('Öğrenme: soru sorulur, cevap işlenir, ilerleme kaydedilir', (tester) async {
+    // Uzun ekran: sorunun tamamı (sonuç ve düğmeler dahil) görünür olsun.
+    tester.view.physicalSize = const Size(1000, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.reset());
     final s = await services(tester, const {'interactionMode': 'goruntulu'});
     const pool = '{"course":"Deneme Dersi","sinav":"ara","answer":"B","text":"1. Türkiye\'nin başkenti neresidir?\\nA) İzmir\\nB) Ankara\\nC) Bursa"}\n'
         '{"course":"Deneme Dersi","sinav":"final","answer":"A","text":"2. İki kere iki kaç eder?\\nA) Dört\\nB) Beş\\nC) Altı"}\n';

@@ -68,6 +68,7 @@ class _LearnScreenState extends State<LearnScreen> {
   bool _explaining = false;
   final List<_Turn> _talk = [];
   final _followUp = TextEditingController();
+  final _scroll = ScrollController();
   int _run = 0; // süren açıklama isteğini geçersiz kılmak için
 
   @override
@@ -79,6 +80,7 @@ class _LearnScreenState extends State<LearnScreen> {
   @override
   void dispose() {
     _followUp.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -150,7 +152,17 @@ class _LearnScreenState extends State<LearnScreen> {
       _talk.clear();
       _followUp.clear();
     });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     _speakQuestion();
+  }
+
+  /// Sonuç, açıklama ya da yeni cevap ekranın altında kalmasın: sona kaydırır.
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.animateTo(_scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
   }
 
   String _questionSpeech(_Q q) {
@@ -188,6 +200,7 @@ class _LearnScreenState extends State<LearnScreen> {
       _progress.record(course: q.course, key: q.key, isCorrect: right);
     });
     s.settings.setLearnProgress(_progress.encode());
+    _reveal();
     if (s.tts != null && (s.settings.interactionMode != 'goruntulu')) {
       s.tts!.speak(right ? 'Doğru.' : 'Yanlış. Doğru cevap ${q.answer} şıkkı.');
     }
@@ -244,6 +257,7 @@ class _LearnScreenState extends State<LearnScreen> {
     if (q == null || _explaining) return;
     final run = ++_run;
     setState(() => _explaining = true);
+    _reveal();
     final chosen = _selected;
     final prompt = '${_questionText(q)}\n\n'
         'Bu sorunun doğru cevabı ${q.answer} şıkkıdır. '
@@ -258,6 +272,7 @@ class _LearnScreenState extends State<LearnScreen> {
               'Eğitim için işaretli modeli kontrol et; çevrimdışı açıklama için model paketi kurulu olmalı.')
           : _Turn(r.text, by: r.by));
     });
+    _reveal();
     if (r != null && (s.settings.autoSpeak || s.settings.interactionMode == 'sesli')) {
       s.tts?.speak(r.text);
     }
@@ -286,6 +301,7 @@ class _LearnScreenState extends State<LearnScreen> {
       _explaining = false;
       _talk.add(r == null ? const _Turn('Cevap alınamadı; birazdan tekrar dene.') : _Turn(r.text, by: r.by));
     });
+    _reveal();
     if (r != null && (s.settings.autoSpeak || s.settings.interactionMode == 'sesli')) {
       s.tts?.speak(r.text);
     }
@@ -348,6 +364,7 @@ class _LearnScreenState extends State<LearnScreen> {
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : ListView(
+              controller: _scroll,
               padding: const EdgeInsets.all(16),
               children: [
                 Row(
