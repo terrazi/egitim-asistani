@@ -275,6 +275,7 @@ void main() {
 
     test('gerçek ağ katmanı: yerel sunucuya HTTP ile gider, Türkçe metin bozulmadan döner', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final port = server.port;
       late Map<String, dynamic> got;
       String? auth;
       String? type;
@@ -295,7 +296,7 @@ void main() {
       try {
         final out = await CloudEngines().ask(
           _m(AiFirm.modal, 'qwen-vision'),
-          'http://127.0.0.1:${server.port}/v1',
+          'http://127.0.0.1:$port/v1',
           system: 'şöyle çöz',
           text: 'Soruyu çöz: ığüşöç',
           jpeg: utf8.encode('jpg'),
@@ -314,7 +315,7 @@ void main() {
       // Sunucu kapalıyken anlaşılır hata (uygulama yedek yola geçer).
       await expectLater(
         CloudEngines(timeout: const Duration(seconds: 5))
-            .ask(_m(AiFirm.modal, 'qwen-vision'), 'http://127.0.0.1:${server.port}/v1', system: '', text: 'x'),
+            .ask(_m(AiFirm.modal, 'qwen-vision'), 'http://127.0.0.1:$port/v1', system: '', text: 'x'),
         throwsA(isA<EngineError>()),
       );
     });
