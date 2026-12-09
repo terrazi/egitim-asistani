@@ -698,8 +698,17 @@ String _lineKey(String line) {
 
 /// Kayıtlı sorulara [course] adlı seti ekler; aynı adlı eski set değişir. Daha önce (başka sette ya da aynı dosyada) bulunan sorular
 /// yeniden eklenmez; eski kayıtlardaki mükerrerler de ayıklanır. `duplicates`: mükerrer olduğu için eklenmeyen soru sayısı.
-({String text, int added, int duplicates}) mergeUserQuestionsReport(String existing, String course, List<ImportedQuestion> questions) {
+/// [builtin]: programla gelen sorular (gömülü havuzun satırları); bunlarla aynı olan sorular da yeniden eklenmez.
+({String text, int added, int duplicates}) mergeUserQuestionsReport(
+  String existing,
+  String course,
+  List<ImportedQuestion> questions, {
+  String builtin = '',
+}) {
   final seen = QuestionSeen();
+  for (final line in builtin.split('\n')) {
+    if (line.trim().isNotEmpty) seen.add(_lineKey(line));
+  }
   final kept = [
     for (final line in existing.split('\n'))
       if (line.trim().isNotEmpty && _courseOf(line) != course && seen.add(_lineKey(line))) line,

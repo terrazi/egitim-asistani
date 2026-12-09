@@ -83,6 +83,9 @@ void main() {
     final second = mergeUserQuestionsReport(stored, 'Edebiyat 2', [again, fresh, fresh]);
     expect((second.added, second.duplicates), (1, 2));
     expect(userQuestionSets(second.text), {'Edebiyat': 2, 'Edebiyat 2': 1});
+    // Programla gelen (gömülü) sorularla aynı olanlar da eklenmez
+    final withBuiltin = mergeUserQuestionsReport('', 'Edebiyat 4', [again, fresh], builtin: poolLine(edebiyat, 'Gömülü ders'));
+    expect((withBuiltin.added, withBuiltin.duplicates), (1, 1));
     final all = mergeUserQuestionsReport(second.text, 'Edebiyat 3', [again, fresh]);
     expect((all.added, all.duplicates), (0, 2));
     expect(userBankItems('${second.text}\n${poolLine(again, 'Eski kayıt')}').length, 2);

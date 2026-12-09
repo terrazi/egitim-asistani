@@ -99,11 +99,15 @@ class _LearnScreenState extends State<LearnScreen> {
     super.dispose();
   }
 
+  /// Programla gelen soruların satırları (gömülü havuz).
+  String _builtinText = '';
+
   Future<void> _load() async {
     final list = <_Q>[];
     await null; // ilk kare çizilsin (initState içinde setState çağrılmasın)
     try {
       final raw = widget.poolText ?? await rootBundle.loadString('assets/quiz/sorular.jsonl');
+      _builtinText = raw; // mükerrer ayıklamada programla gelen sorular da sayılır
       for (final line in raw.split('\n')) {
         if (line.trim().isEmpty) continue;
         try {
@@ -406,9 +410,10 @@ class _LearnScreenState extends State<LearnScreen> {
       return;
     }
     final course = questionSetName(fileName);
-    final merged = mergeUserQuestionsReport(s.settings.userQuestions, course, ready);
+    final merged = mergeUserQuestionsReport(s.settings.userQuestions, course, ready, builtin: _builtinText);
     if (merged.added == 0) {
-      _snack('Bu dosyadaki ${merged.duplicates} sorunun hepsi daha önce yüklenmiş; yeni soru eklenmedi.');
+      _snack('Bu dosyadaki ${merged.duplicates} sorunun hepsi programda zaten var (programla gelen ya da daha önce yüklenen sorular); '
+          'yeni soru eklenmedi.');
       return;
     }
     await s.settings.setUserQuestions(merged.text);
@@ -419,7 +424,7 @@ class _LearnScreenState extends State<LearnScreen> {
       if (report.fromKey > 0) '${report.fromKey} sorunun cevabı dosyadan alındı',
       if (report.solved > 0) '${report.solved} soruyu yapay zeka çözdü',
       if (report.unanswered > 0) '${report.unanswered} soru cevabı bulunamadığı için eklenmedi',
-      if (merged.duplicates > 0) '${merged.duplicates} soru daha önce yüklü olduğu için yeniden eklenmedi',
+      if (merged.duplicates > 0) '${merged.duplicates} soru programda zaten olduğu için yeniden eklenmedi',
       if (report.usedAi) 'sorular yapay zekayla düzenlendi',
     ].join('; ');
     _snack('"$course": ${merged.added} soru eklendi${detail.isEmpty ? '' : ' ($detail)'}.');
