@@ -106,7 +106,13 @@ class _LearnScreenState extends State<LearnScreen> {
     final list = <_Q>[];
     await null; // ilk kare çizilsin (initState içinde setState çağrılmasın)
     try {
-      final raw = widget.poolText ?? await rootBundle.loadString('assets/quiz/sorular.jsonl');
+      var raw = widget.poolText ?? await rootBundle.loadString('assets/quiz/sorular.jsonl');
+      if (widget.poolText == null) {
+        // Kişisel soru dosyası: kullanıcının kendi gönderdiği dosyalardan hazırlanan setler (yalnız kendi kopyasında bulunur; yoksa atlanır)
+        try {
+          raw = '$raw\n${await rootBundle.loadString('assets/quiz/kisisel_sorular.jsonl')}';
+        } catch (_) {}
+      }
       _builtinText = raw; // mükerrer ayıklamada programla gelen sorular da sayılır
       for (final line in raw.split('\n')) {
         if (line.trim().isEmpty) continue;

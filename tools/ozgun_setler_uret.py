@@ -4,6 +4,7 @@
 * ALES Sayısal: tools/ornek_bankasi.py kalıplarından üretilir; doğru cevap kodla hesaplanır, çeldiriciler sayıya yakın değerlerdir.
 * Elle yazılan setler (ALES Sözel, YDS, YÖKDİL Sosyal): tools/ozgun_*.py dosyalarındaki SORULAR listelerinden alınır.
 
+(Kullanıcının kendi gönderdiği dosyalardan hazırlanan setler ayrı dosyadadır: tools/kisisel_setler_yaz.py -> kisisel_sorular.jsonl.)
 Çıktı: assets/quiz/sorular.jsonl ve (verilirse) Windows programının sk/data/sorular.jsonl dosyası. Ders adı "(özgün)" ile biten
 eski satırlar silinip yeniden yazılır; öteki satırlara dokunulmaz.
 Kullanım: python3 tools/ozgun_setler_uret.py [Windows klasörü]"""

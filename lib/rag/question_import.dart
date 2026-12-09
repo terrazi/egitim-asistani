@@ -675,11 +675,15 @@ class QuestionSeen {
   bool add(String key) {
     if (_keys.contains(key)) return false;
     final (stem, answer) = _split(key);
+    // Yakın eş adayları: kökünün ilk 12 harfi aynı olanlar ve (kökünün son 12 harfi + doğru şıkkı) aynı olanlar; kök uzunlukları
+    // yüzde 20'den fazla ayrılıyorsa benzerliğe bakılmaz (kökler çoğunlukla aynı sözlerle bittiği için yalnız son harflere bakılmaz).
     final head = stem.length > _nearEdge ? stem.substring(0, _nearEdge) : stem;
-    final tail = stem.length > _nearEdge ? stem.substring(stem.length - _nearEdge) : stem;
+    final tail = '${stem.length > _nearEdge ? stem.substring(stem.length - _nearEdge) : stem}|$answer';
     for (final other in [...?_head[head], ...?_tail[tail]]) {
       final (stem2, answer2) = _split(other);
-      if (questionSimilarity(stem, stem2) >= nearDuplicate && questionSimilarity(answer, answer2) >= nearDuplicate) return false;
+      final longer = stem.length > stem2.length ? stem.length : stem2.length;
+      if ((stem.length - stem2.length).abs() * 5 > longer) continue;
+      if (questionSimilarity(answer, answer2) >= nearDuplicate && questionSimilarity(stem, stem2) >= nearDuplicate) return false;
     }
     _keys.add(key);
     (_head[head] ??= []).add(key);
