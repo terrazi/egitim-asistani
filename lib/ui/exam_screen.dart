@@ -180,6 +180,10 @@ class _ExamScreenState extends State<ExamScreen> {
           parts.add(result.text.trim());
           if (mounted) setState(() => _heard = parts.join(' '));
           quietSince = DateTime.now();
+          if (endsWithCancel(result.text)) {
+            reason = 'cancelled'; // "soruyu iptal et": okunan soru gönderilmez
+            break;
+          }
           if (endsWithEndWord(result.text)) {
             reason = 'word';
             break;
@@ -309,6 +313,20 @@ class _ExamScreenState extends State<ExamScreen> {
           why = busyText;
         } else {
           unawaited(_flow.deleteLast());
+        }
+      case ExamCommand.renumber:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          _flow.listener ??= s.stt == null ? null : _listenQuestion;
+          unawaited(_flow.renumber());
+        }
+      case ExamCommand.deleteNumber:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          _flow.listener ??= s.stt == null ? null : _listenQuestion;
+          unawaited(_flow.deleteNumber());
         }
       case ExamCommand.missing:
         if (_flow.busy) {
@@ -625,6 +643,14 @@ class _ExamScreenState extends State<ExamScreen> {
                     child: const Text('Son soruyu sil'),
                   ),
                   OutlinedButton(
+                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.renumber),
+                    child: const Text('Numarayı düzelt'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.deleteNumber),
+                    child: const Text('Soru sil'),
+                  ),
+                  OutlinedButton(
                     onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.review),
                     child: const Text('Cevapları tekrarla'),
                   ),
@@ -698,7 +724,7 @@ class _ExamScreenState extends State<ExamScreen> {
                   child: Text(
                     'Sesli komutlar: “taramayı başlat”, “durdur”, “PDF gönder”, “tekrar oku”, “yeni test”, “durum”, '
                     '“cevapları tekrarla”, “son cevabı tekrarla”, “beşinci sorunun cevabını tekrarla”, “cevapsız soruları söyle”, '
-                    '“bölümü tamamla”, “testi bitir”, “otomatik başlat”, “yardım”, “bir daha söyle”, “soruyu çek”, “soru oku”, “ne duydun”, “son soruyu sil”.'
+                    '“bölümü tamamla”, “testi bitir”, “otomatik başlat”, “yardım”, “bir daha söyle”, “soruyu çek”, “soru oku”, “ne duydun”, “son soruyu sil”, “numarayı düzelt”, “soru sil”.'
                     '${_heard.isEmpty ? '' : ' Duyulan: $_heard'}',
                     style: theme.textTheme.bodySmall,
                   ),

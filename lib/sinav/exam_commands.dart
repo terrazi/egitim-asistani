@@ -11,7 +11,7 @@ enum ExamCommand {
   // okuma komutları ve bölümler (eski iPhone Sesli Kontrol'deki komutlar)
   review, last, missing, endSection, end, help, sayAgain,
   // sesle soru okuma (eski iPhone Sesli Kontrol)
-  dictate, heard, deleteLast,
+  dictate, heard, deleteLast, renumber, deleteNumber,
   /// "Soruyu çek": kameranın önündeki tek soru çekilir ve yalnız o cevaplanır.
   capture,
   /// "Beşinci sorunun cevabını tekrarla": numara [examAnswerNumber] ile okunur.
@@ -48,6 +48,8 @@ const Map<ExamCommand, String> examCommandPhrases = {
   ExamCommand.dictate: 'soru oku, soruyu oku, soru okuyacağım, soruyu okuyacağım',
   ExamCommand.heard: 'ne duydun, ne anladın',
   ExamCommand.deleteLast: 'son soruyu sil, son kaydı sil',
+  ExamCommand.renumber: 'numarayı düzelt, numara düzelt, numarayı değiştir, soru numarasını değiştir',
+  ExamCommand.deleteNumber: 'soru sil, bir soruyu sil, soruyu sil',
   ExamCommand.yes: 'evet, bitirmek istiyorum',
   ExamCommand.no: 'hayır',
   ExamCommand.goOn: 'devam',

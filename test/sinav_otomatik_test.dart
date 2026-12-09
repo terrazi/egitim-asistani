@@ -1048,6 +1048,14 @@ void main() {
     expect([sayCaptureSending, captureStarted(10), passageForCapture('metin', [5, 6, 7])], ["Soru çekildi. Gönderiliyor.", "Soru çekiliyor. 10 saniye. Soruyu görüntünün ortasında tutun.", "Kullanıcı bu paragrafı sesle okuttu; 5, 6 ve 7 numaralı sorular için ortaktır. Çekilen soru bu numaralardan biriyse paragrafa göre çöz, değilse paragrafı yok say.\nOrtak paragraf (dikte metni, hatalı olabilir; fotoğraftaki yazı varsa onu esas al):\nmetin"]);
     expect([for (final w in cleanupWindows) [w.$1, w.$2, w.$3]], [["1h", "Son 1 saat", 3600], ["6h", "Son 6 saat", 21600], ["24h", "Son 24 saat", 86400], ["all", "Tüm kayıtlar", null]]);
     expect([sayCleanupBusy, cleanupQuestion(4), cleanupQuestion(0), cleanupResult(4), cleanupResult(0)], ["Test sürerken kayıtlar silinmez. Önce süren işlemi bitirin ya da durdurun.", "4 sınav kaydı silinecek (cevaplar, taramalar, okunan sorular). Emin misiniz?", "Bu sürede silinecek kayıt yok.", "4 sınav kaydı silindi.", "Silinecek kayıt yok."]);
+    expect([sayNothingToEdit, sayAskDeleteNumber, sayAskRenumberFrom, sayNumberAgain, sayEditGivenUp, sayEditCancelled, sayRenumberCancelled, sayQuestionCancelled, cancelWords], ["Kayıtlı soru yok.", "Lütfen silinecek sorunun numarasını söyleyin.", "Lütfen düzeltilecek sorunun numarasını söyleyin.", "Numarayı anlayamadım, ikinci defa soruyorum. Lütfen numarayı söyleyip Tamam deyin.", "Numara alınamadı, işlem iptal edildi. Hiçbir kayıt değiştirilmedi.", "Tamam, işlem iptal edildi. Hiçbir kayıt değiştirilmedi.", "Tamam, numara değiştirilmedi. Soruyu okuyabilirsiniz.", "Okunan soru silindi. Lütfen soruyu baştan okuyun.", ["soruyu iptal et"]]);
+    expect([askRenumberTo(5), noSuchRecord(9), sameNumber(6), confirmRenumber(5, 7, overwrite: false), confirmRenumber(6, 7, overwrite: true), confirmRenumberAgain(5, 7), questionRenumbered(5, 7), chosenQuestionDeleted(6)], ["Soru 5. Lütfen bu soruya verdiğiniz yeni numarayı söyleyin.", "Soru 9 kayıtlı değil.", "Yeni numara eski numarayla aynı: 6.", "Soru 5, soru 7 olarak değiştirilecek. Onaylıyor musunuz? Evet ya da hayır deyin.", "Soru 6, soru 7 olarak değiştirilecek. Dikkat: şu an kayıtlı olan soru 7 silinecek, yerine bu soru geçecek. Onaylıyor musunuz? Evet ya da hayır deyin.", "Cevap alamadım, ikinci defa soruyorum. Soru 5, soru 7 olarak değiştirilsin mi? Evet ya da hayır deyin.", "5 olan soru numarası 7 olarak değiştirildi. Lütfen sonraki soruyu okuyun.", "Soru 6 kaydı silindi. Lütfen sonraki soruyu okuyun."]);
+    expect(endsWithCancel("soru sekiz Soruyu İptal Et."), true);
+    expect(endsWithCancel("soruyu iptal et diyorum"), false);
+    expect(endsWithCancel("iptal et"), false);
+    expect(endsWithCancel(""), false);
+    expect(endsWithCancel("SORUYU  İPTAL  ET"), true);
+    expect([renumberSpoken('Soru 5, B şıkkı, armut', 7), renumberSpoken('Başka', 3)], ["Soru 7, B şıkkı, armut", "Başka"]);
   });
 
 }

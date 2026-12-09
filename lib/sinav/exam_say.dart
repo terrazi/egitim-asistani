@@ -594,3 +594,50 @@ String cleanupQuestion(int count) =>
     count > 0 ? '$count sınav kaydı silinecek (cevaplar, taramalar, okunan sorular). Emin misiniz?' : 'Bu sürede silinecek kayıt yok.';
 
 String cleanupResult(int count) => count > 0 ? '$count sınav kaydı silindi.' : 'Silinecek kayıt yok.';
+
+// ================= Numara düzeltme, seçilen soruyu silme, okunan soruyu iptal (Windows: sk/say.py; eski iPhone: Say.swift) =================
+const String sayNothingToEdit = 'Kayıtlı soru yok.';
+const String sayAskDeleteNumber = 'Lütfen silinecek sorunun numarasını söyleyin.';
+const String sayAskRenumberFrom = 'Lütfen düzeltilecek sorunun numarasını söyleyin.';
+const String sayNumberAgain = 'Numarayı anlayamadım, ikinci defa soruyorum. Lütfen numarayı söyleyip Tamam deyin.';
+const String sayEditGivenUp = 'Numara alınamadı, işlem iptal edildi. Hiçbir kayıt değiştirilmedi.';
+const String sayEditCancelled = 'Tamam, işlem iptal edildi. Hiçbir kayıt değiştirilmedi.';
+const String sayRenumberCancelled = 'Tamam, numara değiştirilmedi. Soruyu okuyabilirsiniz.';
+const String sayQuestionCancelled = 'Okunan soru silindi. Lütfen soruyu baştan okuyun.';
+const List<String> cancelWords = ['soruyu iptal et']; // soru okunurken söylenirse okunan soru gönderilmez
+
+String askRenumberTo(int number) => 'Soru $number. Lütfen bu soruya verdiğiniz yeni numarayı söyleyin.';
+
+String noSuchRecord(int number) => 'Soru $number kayıtlı değil.';
+
+String sameNumber(int number) => 'Yeni numara eski numarayla aynı: $number.';
+
+String confirmRenumber(int old, int next, {required bool overwrite}) {
+  final warning = overwrite ? ' Dikkat: şu an kayıtlı olan soru $next silinecek, yerine bu soru geçecek.' : '';
+  return 'Soru $old, soru $next olarak değiştirilecek.$warning Onaylıyor musunuz? Evet ya da hayır deyin.';
+}
+
+String confirmRenumberAgain(int old, int next) =>
+    'Cevap alamadım, ikinci defa soruyorum. Soru $old, soru $next olarak değiştirilsin mi? Evet ya da hayır deyin.';
+
+String questionRenumbered(int old, int next) => '$old olan soru numarası $next olarak değiştirildi. Lütfen sonraki soruyu okuyun.';
+
+String chosenQuestionDeleted(int number) => 'Soru $number kaydı silindi. Lütfen sonraki soruyu okuyun.';
+
+/// Okunan söz "soruyu iptal et" ile mi bitiyor (soru okunurken: okunan soru gönderilmez).
+bool endsWithCancel(String text) {
+  final words = [for (final w in _spaceWords(text)) if (foldWord(w).isNotEmpty) foldWord(w)];
+  for (final phrase in cancelWords) {
+    final tail = [for (final w in _spaceWords(phrase)) foldWord(w)];
+    if (words.length < tail.length) continue;
+    var same = true;
+    for (var i = 0; i < tail.length; i++) {
+      if (words[words.length - tail.length + i] != tail[i]) same = false;
+    }
+    if (same) return true;
+  }
+  return false;
+}
+
+/// Kaydın okunan cümlesindeki numarayı değiştirir ("Soru 5, B şıkkı…" -> "Soru 7, B şıkkı…").
+String renumberSpoken(String spoken, int next) => spoken.replaceFirst(RegExp(r'^Soru \d+'), 'Soru $next');

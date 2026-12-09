@@ -405,6 +405,81 @@ class ExamFlow extends ChangeNotifier {
     return true;
   }
 
+  /// Numarayı dinler (anlaşılmazsa bir kez daha sorar). Dönüş: numara ya da null.
+  Future<int?> _hearNumber(String prompt) async {
+    for (final text in [prompt, sayNumberAgain]) {
+      final (heard, _, _) = await _listen('Numara bekleniyor: söyleyip “Tamam” deyin.', text);
+      if (_cancel) return null;
+      final numbers = spokenNumbers(heard);
+      if (numbers.isNotEmpty) return numbers.first;
+    }
+    return null;
+  }
+
+  Future<bool> _editStart() async {
+    _cancel = false;
+    error = '';
+    if (listener == null) {
+      await _fail(sayNoListener);
+      return false;
+    }
+    if (session.answers.isEmpty) {
+      await _say(sayNothingToEdit);
+      _set(ExamPhase.idle, _readyText);
+      return false;
+    }
+    return true;
+  }
+
+  Future<bool> _editEnd(String text) async {
+    if (_cancel) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return true;
+    }
+    await _say(text);
+    _set(ExamPhase.idle, _readyText);
+    return true;
+  }
+
+  /// "Numarayı düzelt": kayıtlı bir sorunun numarası sesle değiştirilir (eski numara, yeni numara, onay).
+  Future<bool> renumber() async {
+    if (busy) return false;
+    if (!await _editStart()) return true;
+    final old = await _hearNumber(sayAskRenumberFrom);
+    if (old == null) return _editEnd(sayEditGivenUp);
+    final row = session.answers[old];
+    if (row == null) return _editEnd(noSuchRecord(old));
+    final next = await _hearNumber(askRenumberTo(old));
+    if (next == null) return _editEnd(sayEditGivenUp);
+    if (next == old) return _editEnd(sameNumber(old));
+    final limit = session.numberLimit;
+    if (limit > 0 && next > limit) return _editEnd(numberRejected(next, limit));
+    final answer = await _askUser(
+      'renumber',
+      confirmRenumber(old, next, overwrite: session.answers.containsKey(next)),
+      confirmRenumberAgain(old, next),
+      const ['yes', 'no'],
+    );
+    if (answer != 'yes') return _editEnd(sayRenumberCancelled);
+    session.renumber(old, next, renumberSpoken(row.spoken, next));
+    await _saveAnswers();
+    return _editEnd(questionRenumbered(old, next));
+  }
+
+  /// "Soru sil": numarası söylenen sorunun kaydı onay alınarak silinir.
+  Future<bool> deleteNumber() async {
+    if (busy) return false;
+    if (!await _editStart()) return true;
+    final number = await _hearNumber(sayAskDeleteNumber);
+    if (number == null) return _editEnd(sayEditGivenUp);
+    if (!session.answers.containsKey(number)) return _editEnd(noSuchRecord(number));
+    final answer = await _askUser('delete', confirmDeleteLast(number), confirmDeleteLastAgain(number), const ['yes', 'no']);
+    if (answer != 'yes') return _editEnd(sayEditCancelled);
+    session.deleteChosen(number);
+    await _saveAnswers();
+    return _editEnd(chosenQuestionDeleted(number));
+  }
+
   /// Cümleyi söyler, sonra dinler. Dönüş: (bitirme sözcüğü atılmış dikte metni, WAV ya da null, neden).
   Future<(String, Uint8List?, String)> _listen(String statusText, String prompt) async {
     _set(ExamPhase.listening, statusText);
@@ -439,6 +514,12 @@ class ExamFlow extends ChangeNotifier {
     final (text, audio, reason) = await _listen('Dinliyorum: soruyu okuyun, bitince “Cevapla” deyin.', sayListeningNow);
     if (_cancel) {
       _set(ExamPhase.idle, 'Durduruldu.');
+      return;
+    }
+    if (reason == 'cancelled') {
+      // okurken "soruyu iptal et" dendi: okunan soru gönderilmez
+      _set(ExamPhase.idle, 'Okunan soru silindi.');
+      await _say(sayQuestionCancelled);
       return;
     }
     if (passageStartLength(text) > 0) return _passage(stripPassageStart(text));

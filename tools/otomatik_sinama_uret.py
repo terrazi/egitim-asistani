@@ -180,6 +180,16 @@ eq("[sayCaptureSending, captureStarted(10), passageForCapture('metin', [5, 6, 7]
 eq("[for (final w in cleanupWindows) [w.$1, w.$2, w.$3]]", [[k, t, sec] for k, t, sec in S.CLEANUP_WINDOWS])
 eq("[sayCleanupBusy, cleanupQuestion(4), cleanupQuestion(0), cleanupResult(4), cleanupResult(0)]",
    [S.CLEANUP_BUSY, S.cleanup_question(4), S.cleanup_question(0), S.cleanup_result(4), S.cleanup_result(0)])
+eq("[sayNothingToEdit, sayAskDeleteNumber, sayAskRenumberFrom, sayNumberAgain, sayEditGivenUp, sayEditCancelled, sayRenumberCancelled, sayQuestionCancelled, cancelWords]",
+   [S.NOTHING_TO_EDIT, S.ASK_DELETE_NUMBER, S.ASK_RENUMBER_FROM, S.NUMBER_AGAIN, S.EDIT_GIVEN_UP, S.EDIT_CANCELLED, S.RENUMBER_CANCELLED, S.QUESTION_CANCELLED,
+    list(S.CANCEL_WORDS)])
+eq("[askRenumberTo(5), noSuchRecord(9), sameNumber(6), confirmRenumber(5, 7, overwrite: false), confirmRenumber(6, 7, overwrite: true), "
+   "confirmRenumberAgain(5, 7), questionRenumbered(5, 7), chosenQuestionDeleted(6)]",
+   [S.ask_renumber_to(5), S.no_such_record(9), S.same_number(6), S.confirm_renumber(5, 7, False), S.confirm_renumber(6, 7, True),
+    S.confirm_renumber_again(5, 7), S.question_renumbered(5, 7), S.chosen_question_deleted(6)])
+for t in ["soru sekiz Soruyu İptal Et.", "soruyu iptal et diyorum", "iptal et", "", "SORUYU  İPTAL  ET"]:
+    eq("endsWithCancel(%s)" % d(t), S.ends_with_cancel(t))
+eq("[renumberSpoken('Soru 5, B şıkkı, armut', 7), renumberSpoken('Başka', 3)]", [S.renumber_spoken("Soru 5, B şıkkı, armut", 7), S.renumber_spoken("Başka", 3)])
 phrases = out
 
 print("// BU DOSYA ÜRETİLMİŞTİR (tools/otomatik_sinama_uret.py); elle değiştirmeyin.")

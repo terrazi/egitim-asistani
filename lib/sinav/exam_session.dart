@@ -221,6 +221,30 @@ class ExamSession {
     return last.number;
   }
 
+  /// Kaydın numarasını değiştirir (yeni numarada kayıt varsa onun yerine geçer); sıradaki numara en büyük numaradan sonradır.
+  void renumber(int old, int next, String spoken) {
+    final r = answers.remove(old);
+    if (r == null) return;
+    answers[next] = ExamRow(
+      number: next,
+      option: r.option,
+      text: r.text,
+      raw: r.raw,
+      origin: r.origin,
+      model: r.model,
+      time: r.time,
+      spoken: spoken,
+      trace: r.trace,
+    );
+    expected = answers.keys.reduce((a, b) => a > b ? a : b) + 1;
+  }
+
+  /// Numarasıyla seçilen kaydı siler; sıradaki numara en büyük numaradan sonradır.
+  void deleteChosen(int number) {
+    deleteAnswer(number);
+    expected = answers.isEmpty ? 1 : answers.keys.reduce((a, b) => a > b ? a : b) + 1;
+  }
+
   void deleteAnswer(int number) {
     answers.remove(number);
     others.removeWhere((key, row) => row.number == number);

@@ -1001,6 +1001,41 @@ void main() {
     expect(said.last, sayPassageEmpty);
     expect(flow.session.hasPassage, isFalse);
 
+    // Numarayı düzelt: eski numara (ikinci denemede anlaşılır), yeni numara, onay -> kayıt taşınır
+    heard.addAll([('şey tamam', null, 'word'), ('beş tamam', null, 'word'), ('dokuz tamam', null, 'word')]);
+    await run(flow.renumber, ['yes']);
+    expect(said, containsAllInOrder([sayAskRenumberFrom, sayNumberAgain, askRenumberTo(5), confirmRenumber(5, 9, overwrite: false)]));
+    expect(said.last, '5 olan soru numarası 9 olarak değiştirildi. Lütfen sonraki soruyu okuyun.');
+    expect(flow.session.answers.containsKey(5), isFalse);
+    expect(flow.session.answers[9]!.spoken, startsWith('Soru 9, '));
+    expect(flow.session.expected, 10);
+    heard.addAll([('altı', null, 'done'), ('yedi', null, 'done')]);
+    await run(flow.renumber, ['no']);
+    expect(said, contains(confirmRenumber(6, 7, overwrite: true)));
+    expect(said.last, sayRenumberCancelled);
+    heard.add(('yirmi', null, 'done'));
+    await run(flow.renumber, []);
+    expect(said.last, 'Soru 20 kayıtlı değil.');
+    heard.addAll([('', null, 'nospeech'), ('hmm', null, 'done')]);
+    await run(flow.renumber, []);
+    expect(said.last, sayEditGivenUp);
+    // Numarayla silme
+    heard.add(('dokuz tamam', null, 'word'));
+    await run(flow.deleteNumber, ['yes']);
+    expect(said, contains(sayAskDeleteNumber));
+    expect(said.last, 'Soru 9 kaydı silindi. Lütfen sonraki soruyu okuyun.');
+    expect(flow.session.answers.containsKey(9), isFalse);
+    expect(flow.session.expected, 8);
+    // Okurken "soruyu iptal et": soru gönderilmez
+    final sent = bodies.length;
+    heard.add(('soru sekiz yanlış okudum soruyu iptal et', null, 'cancelled'));
+    await dictate();
+    expect(said.last, sayQuestionCancelled);
+    expect(bodies.length, sent);
+    expect(examCommandOf('Numarayı düzelt'), ExamCommand.renumber);
+    expect(examCommandOf('soru sil'), ExamCommand.deleteNumber);
+    expect(examCommandOf('son soruyu sil'), ExamCommand.deleteLast);
+
     // Son soruyu sil: onay sorulur; hayır -> silinmez; evet -> silinir ve sıradaki numara o olur; cevap gelmezse silinmez
     await run(flow.deleteLast, ['no']);
     expect(said, contains(confirmDeleteLast(7)));
