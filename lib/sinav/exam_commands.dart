@@ -16,6 +16,8 @@ enum ExamCommand {
   capture,
   /// "Beşinci sorunun cevabını tekrarla": numara [examAnswerNumber] ile okunur.
   answer,
+  /// Rapor, ses seviyesi ve kamera ayarı komutları ("şarj durumu", "sesi kıs", "önizlemeyi kapat"): adı [examNamedCommand] verir.
+  named,
   // sorulan soruya cevaplar (yalnız soru sorulmuşken geçerlidir)
   yes, no, goOn, again, finish,
 }
@@ -93,6 +95,7 @@ final List<(ExamCommand, List<String>)> _table = () {
 ExamCommand? examCommandOf(String heard) {
   final words = commandWords(heard);
   if (examAnswerNumber(heard) != null) return ExamCommand.answer;
+  if (examNamedCommand(heard) != null) return ExamCommand.named;
   if (words.isEmpty || words.length > 4) return null;
   for (final (command, phrase) in _table) {
     for (var i = 0; i + phrase.length <= words.length; i++) {
@@ -121,4 +124,39 @@ int? examAnswerNumber(String heard) {
   final head = words.sublist(0, ci);
   if (!head.any((w) => w == 'sorunun' || w == 'soru' || w == 'sorusunun')) return null;
   return spokenNumber([for (final w in head) if (w != 'sorunun' && w != 'soru' && w != 'sorusunun' && w != 'numarali') w]);
+}
+
+
+final List<(String, List<String>)> _namedTable = () {
+  final out = <(String, List<String>)>[];
+  for (final table in [settingCommands, volumeCommandPhrases(), reportCommands]) {
+    for (final e in table.entries) {
+      for (final phrase in e.value.split(',')) {
+        out.add((e.key, commandWords(phrase)));
+      }
+    }
+  }
+  // Uzun söyleniş önce denensin ("ses seviyesi kaç", "ses seviyesi"nden önce).
+  out.sort((a, b) => b.$2.length.compareTo(a.$2.length));
+  return out;
+}();
+
+/// Rapor, ses seviyesi ya da kamera ayarı komutunun adı: "report:battery", "volume:50", "volume:up", "set:preview:0"; değilse null.
+/// Söz en çok altı sözcük olmalı ve söyleniş sözcük sözcük geçmelidir (soru metni komut sayılmasın).
+String? examNamedCommand(String heard) {
+  final words = commandWords(heard);
+  if (words.isEmpty || words.length > 6) return null;
+  for (final (name, phrase) in _namedTable) {
+    for (var i = 0; i + phrase.length <= words.length; i++) {
+      var same = true;
+      for (var k = 0; k < phrase.length; k++) {
+        if (words[i + k] != phrase[k]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return name;
+    }
+  }
+  return null;
 }

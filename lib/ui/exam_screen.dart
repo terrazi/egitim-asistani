@@ -11,6 +11,7 @@ import '../audio/stt_service.dart';
 import '../sinav/exam_commands.dart';
 import '../sinav/exam_flow.dart';
 import '../sinav/exam_say.dart';
+import '../sinav/exam_system.dart';
 import '../sinav/jpeg_pdf.dart';
 import '../sinav/question_spotter.dart';
 import 'app_guard.dart';
@@ -223,7 +224,9 @@ class _ExamScreenState extends State<ExamScreen> {
         if (result.outcome != SttOutcome.text) continue;
         final command = examCommandOf(result.text);
         if (mounted) setState(() => _heard = command == null ? '' : result.text.trim());
-        if (command != null) await runCommand(command, fromVoice: true, number: examAnswerNumber(result.text));
+        if (command != null) {
+          await runCommand(command, fromVoice: true, number: examAnswerNumber(result.text), name: examNamedCommand(result.text));
+        }
       }
     } catch (_) {
       // dinleme açılamadı: düğmeler çalışmaya devam eder
@@ -233,7 +236,7 @@ class _ExamScreenState extends State<ExamScreen> {
   }
 
   /// Düğme ya da sesli komut. Sesle gelen komut yapılamıyorsa nedeni sesli de söylenir.
-  Future<void> runCommand(ExamCommand command, {bool fromVoice = false, int? number}) async {
+  Future<void> runCommand(ExamCommand command, {bool fromVoice = false, int? number, String? name}) async {
     const busyText = 'Önce süren işlem bitmeli ya da durdurulmalı.';
     String? why;
     switch (command) {
@@ -363,6 +366,10 @@ class _ExamScreenState extends State<ExamScreen> {
         }
       case ExamCommand.sayAgain:
         if (!_flow.busy) unawaited(_flow.sayAgain());
+      case ExamCommand.named:
+        // raporlar ve ses / kamera ayarı: iş sürerken de söylenebilir (araya kısa bilgi olarak okunur)
+        _flow.system ??= PhoneSystem(s, live: () => _source != null);
+        if (name != null) unawaited(_flow.named(name));
       case ExamCommand.yes:
       case ExamCommand.no:
       case ExamCommand.goOn:
@@ -667,6 +674,10 @@ class _ExamScreenState extends State<ExamScreen> {
                       onPressed: _flow.busy ? null : () => runCommand(ExamCommand.endSection),
                       child: const Text('Bölümü tamamla'),
                     ),
+                  OutlinedButton(
+                    onPressed: () => runCommand(ExamCommand.named, name: 'report:general'),
+                    child: const Text('Genel rapor'),
+                  ),
                   OutlinedButton(
                     onPressed: _flow.busy ? null : () => runCommand(ExamCommand.end),
                     child: const Text('Testi bitir'),

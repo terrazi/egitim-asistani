@@ -957,6 +957,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          Text('Konuşma sesi: yüzde ${st.speechVolume}'),
+          Slider(
+            value: st.speechVolume.toDouble(),
+            min: 20,
+            max: 100,
+            divisions: 8,
+            label: 'yüzde ${st.speechVolume}',
+            onChanged: (v) async {
+              await st.setSpeechVolume(v.round());
+              if (mounted) setState(() {});
+            },
+          ),
+          const Text('Sesle de değişir: “sesi aç”, “sesi kıs”, “sesi yüzde elli yap”. Daha yüksek ses için telefonun ses tuşlarını kullanın.',
+              style: TextStyle(fontSize: 12)),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Cevabı otomatik sesli oku'),

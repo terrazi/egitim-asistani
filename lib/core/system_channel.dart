@@ -54,6 +54,17 @@ class SystemChannel {
   static Future<double> thermalLoad() async =>
       (await _ch.invokeMethod<double>('thermalLoad')) ?? -1;
 
+  /// Sesli raporlar için cihazın durumu: {battery: 0–100 | -1, charging: bool, lowPower: bool, availRamMb: int | -1,
+  /// usedRamMb: int | -1, thermal: 0–3 | -1, outputs: [{name: String, type: speaker|wired|usb|bluetooth|other}]}.
+  /// Yerel kod yanıt vermezse boş eşlem döner (rapor "okunamadı" der).
+  static Future<Map<String, Object?>> deviceStatus() async {
+    try {
+      return (await _ch.invokeMapMethod<String, Object?>('deviceStatus')) ?? const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// Ses çıkış cihazları. Her öğe: {id: int, name: String, type: String}.
   static Future<List<Map<String, Object?>>> listOutputs() async {
     final raw = await _ch.invokeMethod<List<Object?>>('listOutputs') ?? const [];

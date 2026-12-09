@@ -362,6 +362,7 @@ class AppServices {
       speed: () => settings.speechSpeed,
       outputDeviceId: () => audioDevices.resolveOutputId(settings.outputKey),
       threads: profile.ttsThreads,
+      volume: () => settings.speechVolume,
     );
     stt = SttService(m, threads: profile.asrThreads, releaseAfterUse: profile.lowMemory, language: () => settings.speechLanguage);
 

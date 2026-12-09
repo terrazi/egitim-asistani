@@ -59,6 +59,13 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Konuşma tanıma dili: 'tr' (Türkçe), 'en' (İngilizce) ya da '' (otomatik).
+  /// Programın konuşma sesi (yüzde 20–100). Sesle de değişir: "sesi aç", "sesi kıs", "sesi yüzde elli yap".
+  int get speechVolume => (_p.getInt('speechVolume') ?? 100).clamp(20, 100).toInt();
+  Future<void> setSpeechVolume(int v) async {
+    await _p.setInt('speechVolume', v.clamp(20, 100).toInt());
+    notifyListeners();
+  }
+
   String get speechLanguage => _p.getString('speechLanguage') ?? 'tr';
   Future<void> setSpeechLanguage(String v) async {
     await _p.setString('speechLanguage', v);

@@ -29,7 +29,7 @@ void main() {
     expect(sayNextSectionDefault, "Cevap alamadım. Yeni bölüme geçiyorum.");
     expect(sayAllSectionsDone, "Bütün bölümler tamamlandı.");
     expect(saySectionFolderFailed, "Yeni bölümün klasörü açılamadı. Test tamamlanıyor.");
-    expect(sayHelpText, "Komutlar: Taramayı başlat. Otomatik başlat. Durdur. PDF gönder. Tekrar oku. Cevapları tekrarla. Son cevabı tekrarla. Beşinci sorunun cevabını tekrarla. Cevapsız soruları söyle. Bölümü tamamla. Testi bitir. Yeni test. Durum. Söylediğimi duymadıysanız bir daha söyle deyin.");
+    expect(sayHelpText, "Komutlar: Taramayı başlat. Otomatik başlat. Durdur. PDF gönder. Tekrar oku. Cevapları tekrarla. Son cevabı tekrarla. Beşinci sorunun cevabını tekrarla. Cevapsız soruları söyle. Bölümü tamamla. Testi bitir. Yeni test. Durum. Genel rapor. Sesi aç. Sesi kıs. Söylediğimi duymadıysanız bir daha söyle deyin.");
     expect(reminderLimit, 2);
     expect(menuWait.inSeconds, 10);
     expect(stillWaitingEvery.inSeconds, 15);

@@ -102,6 +102,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "thermalLoad" -> result.success(thermalLoad())
                     "listOutputs" -> result.success(listOutputs())
+                    "deviceStatus" -> result.success(deviceStatus())
                     "playPcm" -> {
                         val pcm = call.argument<ByteArray>("pcm")
                         val rate = call.argument<Int>("sampleRate") ?: 22050
@@ -170,6 +171,34 @@ class MainActivity : FlutterActivity() {
             "bluetooth" -> "Bluetooth kulaklık"
             else -> "Harici ses çıkışı"
         }
+    }
+
+    /** Sesli raporlar: şarj, pil tasarrufu, kalan bellek, programın belleği, ısı ve sesin çıkabileceği cihazlar. */
+    private fun deviceStatus(): Map<String, Any> {
+        val bm = getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+        val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(mi)
+        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            when (pm.currentThermalStatus) {
+                PowerManager.THERMAL_STATUS_NONE -> 0
+                PowerManager.THERMAL_STATUS_LIGHT -> 1
+                PowerManager.THERMAL_STATUS_MODERATE, PowerManager.THERMAL_STATUS_SEVERE -> 2
+                else -> 3
+            }
+        } else -1
+        val outputs = listOutputs().map { mapOf("name" to (it["name"] ?: ""), "type" to (it["type"] ?: "other")) }
+        return mapOf(
+            "battery" to (if (level in 0..100) level else -1),
+            "charging" to bm.isCharging,
+            "lowPower" to pm.isPowerSaveMode,
+            "availRamMb" to (mi.availMem / (1024L * 1024L)).toInt(),
+            "usedRamMb" to (android.os.Debug.getPss() / 1024L).toInt(),
+            "thermal" to thermal,
+            "outputs" to outputs,
+        )
     }
 
     private fun listOutputs(): List<Map<String, Any>> =

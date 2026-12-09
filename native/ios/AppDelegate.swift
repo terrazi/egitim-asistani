@@ -4,6 +4,7 @@
 // didInitializeImplicitFlutterEngine içinde kaydedilir.
 import AppIntents
 import AVFoundation
+import os
 import Flutter
 import UIKit
 import UniformTypeIdentifiers
@@ -47,6 +48,42 @@ import UniformTypeIdentifiers
     packURLs = []
   }
 
+  private func deviceStatus() -> [String: Any] {
+    let device = UIDevice.current
+    device.isBatteryMonitoringEnabled = true
+    let level = device.batteryLevel
+    let state = device.batteryState
+    var thermal = -1
+    switch ProcessInfo.processInfo.thermalState {
+    case .nominal: thermal = 0
+    case .fair: thermal = 1
+    case .serious: thermal = 2
+    case .critical: thermal = 3
+    @unknown default: thermal = -1
+    }
+    var outputs: [[String: Any]] = []
+    for port in AVAudioSession.sharedInstance().currentRoute.outputs {
+      var kind = "other"
+      switch port.portType {
+      case .builtInSpeaker, .builtInReceiver: kind = "speaker"
+      case .headphones: kind = "wired"
+      case .bluetoothA2DP, .bluetoothHFP, .bluetoothLE: kind = "bluetooth"
+      case .usbAudio: kind = "usb"
+      default: kind = "other"
+      }
+      outputs.append(["name": port.portName, "type": kind])
+    }
+    return [
+      "battery": level < 0 ? -1 : Int((level * 100).rounded()),
+      "charging": state == .charging || state == .full,
+      "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
+      "availRamMb": Int(os_proc_available_memory() / 1024 / 1024),
+      "usedRamMb": -1,
+      "thermal": thermal,
+      "outputs": outputs,
+    ]
+  }
+
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any] ?? [:]
     do {
@@ -72,6 +109,10 @@ import UniformTypeIdentifiers
       // iOS'ta çıkış Denetim Merkezi'nden seçilir; uygulama sistem rotasını izler.
       case "listOutputs":
         result([])
+
+      // Sesli raporlar: şarj, düşük güç modu, kalan bellek, ısı ve sesin çıktığı cihazlar.
+      case "deviceStatus":
+        result(deviceStatus())
 
       case "playPcm":
         guard let data = args["pcm"] as? FlutterStandardTypedData else {

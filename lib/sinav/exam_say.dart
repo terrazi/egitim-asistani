@@ -42,7 +42,8 @@ const String saySectionFolderFailed = 'Yeni bölümün klasörü açılamadı. T
 
 const String sayHelpText =
     'Komutlar: Taramayı başlat. Otomatik başlat. Durdur. PDF gönder. Tekrar oku. Cevapları tekrarla. Son cevabı tekrarla. Beşinci sorunun cevabını '
-    'tekrarla. Cevapsız soruları söyle. Bölümü tamamla. Testi bitir. Yeni test. Durum. Söylediğimi duymadıysanız bir daha söyle deyin.';
+    'tekrarla. Cevapsız soruları söyle. Bölümü tamamla. Testi bitir. Yeni test. Durum. Genel rapor. Sesi aç. Sesi kıs. '
+    'Söylediğimi duymadıysanız bir daha söyle deyin.';
 
 const List<String> _ones = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'];
 const List<String> _tens = ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan'];
@@ -641,3 +642,197 @@ bool endsWithCancel(String text) {
 
 /// Kaydın okunan cümlesindeki numarayı değiştirir ("Soru 5, B şıkkı…" -> "Soru 7, B şıkkı…").
 String renumberSpoken(String spoken, int next) => spoken.replaceFirst(RegExp(r'^Soru \d+'), 'Soru $next');
+
+
+// ================= Sesli raporlar ve sesle ayar (eski iPhone Sesli Kontrol: SayReports, SettingCommands) =================
+// Cümleler Windows programındaki sk/say.py ile aynıdır; özdeşlik test/rapor_test.dart ile denetlenir.
+const int lowMemoryMb = 250; // kalan bellek bunun altındaysa "Bellek az."
+const int lowDiskMb = 200; // boş depolama bunun altındaysa "Depolama az."
+const int lowVolume = 30; // konuşma sesi bu yüzdenin altındaysa "Çok düşük" denir
+const int minVolume = 20; // konuşma sesi en az bu yüzde olabilir
+const int volumeStep = 10; // "sesi aç / kıs" adımı (yüzde)
+const List<String> reportKinds = ['internet', 'microphone', 'headphones', 'sound', 'camera', 'battery', 'thermal', 'memory', 'general'];
+
+/// Rapor komutları: ad -> söylenişler (Windows'taki REPORT_COMMANDS).
+const Map<String, String> reportCommands = {
+  'report:internet': 'internet raporu, internet durumu, internet var mı, bağlantı durumu, bağlantı raporu',
+  'report:microphone': 'mikrofon durumu, mikrofon raporu, mikrofon çalışıyor mu, beni duyuyor musun',
+  'report:headphones': 'kulaklık durumu, kulaklık raporu, kulaklık bağlı mı',
+  'report:camera': 'kamera durumu, kamera raporu, kamera ayarları',
+  'report:battery': 'şarj durumu, şarj raporu, şarj kaç, pil durumu, pil raporu, pil kaç',
+  'report:thermal': 'ısı durumu, ısı raporu, sıcaklık durumu, ısındı mı',
+  'report:memory': 'ram durumu, ram raporu, bellek durumu, bellek raporu, hafıza durumu, depolama durumu',
+  'report:general': 'genel rapor, sistem raporu, rapor ver, tüm raporlar, tüm raporları söyle',
+  'report:sound': 'ses seviyesi kaç, ses seviyesi, ses durumu, ses raporu',
+};
+
+/// Kamera ayarı komutları (Windows'taki SETTING_COMMANDS).
+const Map<String, String> settingCommands = {
+  'set:quality:1': 'görüntü kalitesini yüksek yap, kaliteyi yüksek yap, görüntü kalitesi yüksek olsun, kaliteyi yükselt',
+  'set:quality:0': 'görüntü kalitesini düşük yap, kaliteyi düşük yap, görüntü kalitesi düşük olsun, kaliteyi düşür',
+  'set:series_guidance:1': 'toplu çekimde konumlandırmayı aç, konumlandırma desteğini aç',
+  'set:series_guidance:0': 'toplu çekimde konumlandırmayı kapat, konumlandırma desteğini kapat',
+  'set:preview:1': 'canlı önizlemeyi aç, önizlemeyi aç',
+  'set:preview:0': 'canlı önizlemeyi kapat, önizlemeyi kapat',
+};
+
+/// Ses komutları: "sesi yüzde elli yap" (onar onar), "sesi aç", "sesi kıs" (Windows'taki volume_command_phrases).
+Map<String, String> volumeCommandPhrases() {
+  final out = <String, String>{};
+  for (var n = 100; n > 0; n -= 10) {
+    final name = cardinal(n);
+    out['volume:$n'] = 'sesi yüzde $name yap, ses seviyesini yüzde $name yap, ses yüzde $name olsun';
+  }
+  out['volume:100'] = '${out['volume:100']}, sesi sonuna kadar aç, sesi tamamen aç';
+  out['volume:up'] = 'sesi aç, sesi artır, sesi yükselt';
+  out['volume:down'] = 'sesi kıs, sesi azalt, sesi düşür';
+  return out;
+}
+
+/// "412 megabayt", "1,9 gigabayt" (bin megabayt ve üstü gigabayt olarak).
+String megabytes(int mb) {
+  if (mb < 1000) return '${mb < 0 ? 0 : mb} megabayt';
+  final tenths = (mb * 20 + 1024) ~/ 2048; // onda bir gigabayta yuvarlanır (yarım yukarı)
+  return '${tenths % 10 == 0 ? '${tenths ~/ 10}' : '${tenths ~/ 10},${tenths % 10}'} gigabayt';
+}
+
+String _device(bool phone, {bool genitive = false}) =>
+    phone ? (genitive ? 'Telefonun' : 'Telefon') : (genitive ? 'Bilgisayarın' : 'Bilgisayar');
+
+/// [network]: ağa bağlı mı; [reachable]: internete gerçekten çıkılıyor mu; [engines]: (firma adı, sunucusuna ulaşılıyor mu).
+String reportInternet(bool network, bool reachable, {List<(String, bool)> engines = const [], bool phone = false}) {
+  if (!network) return 'İnternet yok. ${_device(phone)} hiçbir ağa bağlı değil.';
+  if (!reachable) return 'Ağa bağlısınız ama internete ulaşılamıyor.';
+  final buf = StringBuffer('İnternet var.');
+  for (final (name, ok) in engines) {
+    buf.write(' $name sunucusuna ${ok ? 'ulaşılıyor' : 'ulaşılamıyor'}.');
+  }
+  return buf.toString();
+}
+
+/// [ok]: kulaklık bağlı mı (null: okunamadı); [outputs]: sesin çıktığı cihazların adları.
+String reportHeadphones(bool? ok, [List<String> outputs = const []]) {
+  final names = outputs.join(', ');
+  if (ok == true) return names.isEmpty ? 'Kulaklık bağlı.' : 'Kulaklık bağlı: $names.';
+  if (ok == null && names.isEmpty) return 'Ses çıkış cihazı okunamadı.';
+  return names.isEmpty ? 'Kulaklık bağlı görünmüyor.' : 'Kulaklık bağlı görünmüyor. Ses şuradan çıkıyor: $names.';
+}
+
+String reportMicrophone(bool ok, [List<String> inputs = const []]) {
+  final names = inputs.join(', ');
+  if (ok) return names.isEmpty ? 'Mikrofon hazır. Sizi duyuyorum.' : 'Mikrofon bağlı: $names. Sizi duyuyorum.';
+  return 'Mikrofon şu anda kullanılamıyor. Sesli komutlar çalışmaz; tarama ekrandaki düğmelerle sürdürülebilir.';
+}
+
+/// Programın konuşma sesi ve sesin gittiği yer.
+String reportSound(int percent, [bool? headphonesOk]) {
+  var text = 'Ses seviyesi yüzde $percent.';
+  if (percent < lowVolume) text += ' Çok düşük; sesi aç diyebilirsiniz.';
+  if (headphonesOk != null) text += headphonesOk ? ' Ses kulaklığa gidiyor.' : ' Ses kulaklığa gitmiyor.';
+  return text;
+}
+
+String reportBattery(int? percent, {bool charging = false, bool lowPower = false, bool phone = false, bool hasBattery = true}) {
+  if (!hasBattery) return 'Bu bilgisayarda pil yok; prize bağlı çalışıyor.';
+  if (percent == null) return '${_device(phone, genitive: true)} şarj durumu okunamıyor.';
+  var text = '${_device(phone, genitive: true)} şarjı yüzde $percent${charging ? ', şarjda.' : '.'}';
+  if (percent <= 20 && !charging) text += ' Şarj düşük; ${phone ? 'telefonu' : 'bilgisayarı'} şarja takın.';
+  if (lowPower) text += ' Düşük güç modu açık.';
+  return text;
+}
+
+/// [level]: 0 normal, 1 biraz ısındı, 2 ısındı, 3 çok sıcak; null: okunamıyor.
+String reportThermal(int? level, {bool phone = false}) {
+  final name = _device(phone), gen = _device(phone, genitive: true);
+  return switch (level) {
+    0 => '$gen ısısı normal.',
+    1 => '$name biraz ısındı.',
+    2 => '$name ısındı ve yavaşlayabilir. Serin bir yere koyun.',
+    3 => '$name çok sıcak. Hemen serin bir yere koyun; kapanabilir.',
+    _ => '$gen ısısı okunamıyor.',
+  };
+}
+
+String reportMemory({int? availableMb, int? footprintMb, int? freeDiskMb}) {
+  final parts = <String>[];
+  if (availableMb != null) {
+    parts.add('Kalan bellek yaklaşık ${megabytes(availableMb)}.${availableMb < lowMemoryMb ? ' Bellek az.' : ' Bellek yeterli.'}');
+  }
+  if (footprintMb != null) parts.add('Program ${megabytes(footprintMb)} kullanıyor.');
+  if (freeDiskMb != null) parts.add('Boş depolama ${megabytes(freeDiskMb)}.${freeDiskMb < lowDiskMb ? ' Depolama az.' : ''}');
+  return parts.isEmpty ? 'Bellek bilgisi okunamadı.' : parts.join(' ');
+}
+
+/// Kamera ve görüntü ayarlarının özeti. [source]: "Wi-Fi kamera", "USB kamera", "PDF dosyası"…
+String reportCamera(String source,
+    {required bool live,
+    required bool highQuality,
+    required bool seriesGuidance,
+    required int scanSeconds,
+    required int captureSeconds,
+    required bool preview}) {
+  return [
+    'Kaynak: $source.',
+    live ? 'Kamera bağlı.' : 'Kamera bağlı değil.',
+    'Görüntü kalitesi ${highQuality ? 'yüksek' : 'düşük'}.',
+    'Toplu çekimde sesli konumlandırma desteği ${seriesGuidance ? 'açık' : 'kapalı'}.',
+    'Tarama süresi $scanSeconds saniye, tek soru çekimi $captureSeconds saniye.',
+    'Canlı önizleme ${preview ? 'açık' : 'kapalı'}.',
+  ].join(' ');
+}
+
+/// "Genel rapor": parçalar sırayla söylenir.
+String reportGeneral(List<String> parts) => 'Genel rapor. ${parts.where((p) => p.isNotEmpty).join(' ')}';
+
+const String sayVolumeAlreadyMax = 'Ses zaten en yüksek düzeyde. Daha fazlası için cihazın ses tuşlarını kullanın.';
+
+String volumeAlreadyMin(int percent) => 'Ses zaten en düşük sınırda, yüzde $percent. Daha fazla kısılmaz.';
+
+String volumeSame(int percent) => 'Ses zaten yüzde $percent.';
+
+/// [action]: "up" | "down" | "set"; [floored]: istenen değer alt sınırın altındaysa uygulanan alt sınır.
+String volumeChanged(int percent, String action, {int? floored}) {
+  var text = switch (action) {
+    'up' => 'Ses açıldı. Ses seviyesi yüzde $percent.',
+    'down' => 'Ses kısıldı. Ses seviyesi yüzde $percent.',
+    _ => 'Ses seviyesi yüzde $percent yapıldı.',
+  };
+  if (floored != null) text = 'Ses en az yüzde $floored olabilir. $text';
+  return text;
+}
+
+/// (yeni yüzde, söylenecek cümle). [action]: "up" | "down" | 0…100 arası yüzde (int). Değişmiyorsa yeni yüzde eskisiyle aynıdır.
+(int, String) volumeTarget(int before, Object action) {
+  if (action == 'up') {
+    if (before >= 100) return (before, sayVolumeAlreadyMax);
+    final target = before + volumeStep > 100 ? 100 : before + volumeStep;
+    return (target, volumeChanged(target, 'up'));
+  }
+  if (action == 'down') {
+    if (before <= minVolume) return (before, volumeAlreadyMin(before));
+    final target = before - volumeStep < minVolume ? minVolume : before - volumeStep;
+    return (target, volumeChanged(target, 'down'));
+  }
+  final asked = (action as int).clamp(0, 100).toInt();
+  final floored = asked < minVolume ? minVolume : null;
+  final target = floored ?? asked;
+  if (target == before) return (before, volumeSame(before));
+  return (target, volumeChanged(target, 'set', floored: floored));
+}
+
+const String sayCameraSettingBusy = 'Kamera çalışırken ayar değiştirilemez. Çekim bitince tekrar söyleyin.';
+
+String cameraQuality(bool high, {required bool already}) =>
+    already ? 'Görüntü kalitesi zaten ${high ? 'yüksek' : 'düşük'}.' : 'Görüntü kalitesi ${high ? 'yüksek' : 'düşük'} yapıldı.';
+
+String cameraSeriesGuidance(bool on, {required bool already}) {
+  if (already) return 'Toplu çekimde sesli konumlandırma zaten ${on ? 'açık' : 'kapalı'}.';
+  return on
+      ? 'Toplu çekimde sesli konumlandırma açıldı. Çekim sürerken kamera kadrajı sesle tarif edecek.'
+      : 'Toplu çekimde sesli konumlandırma kapatıldı. Çekim sırasında sessiz kalınacak.';
+}
+
+String cameraPreview(bool on, {required bool already}) {
+  if (already) return 'Canlı önizleme zaten ${on ? 'açık' : 'kapalı'}.';
+  return on ? 'Canlı önizleme açıldı.' : 'Canlı önizleme kapatıldı. Pil tasarrufu için ekranda görüntü görünmez.';
+}

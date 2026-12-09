@@ -24,7 +24,11 @@ class TtsService {
     required this.speed,
     required this.outputDeviceId,
     this.threads = 2,
+    this.volume,
   });
+
+  /// Konuşma sesi (yüzde 20–100); null ya da 100: ses aynen çalınır.
+  final int Function()? volume;
 
   final ModelPack models;
   final double Function() speed;
@@ -195,7 +199,7 @@ class TtsService {
           _prefetched = nextText;
           next = _synth(worker, nextText);
         }
-        if (pcm != null) await SystemChannel.playPcm(pcm.bytes, pcm.sampleRate, deviceId);
+        if (pcm != null) await SystemChannel.playPcm(scalePcm16(pcm.bytes, volume?.call() ?? 100), pcm.sampleRate, deviceId);
       }
     } catch (e) {
       debugPrint('Seslendirme hatası: $e');
@@ -340,4 +344,17 @@ void _ttsWorkerMain(SendPort main) {
     }
     throw ArgumentError('Bilinmeyen istek: $op');
   });
+}
+
+
+/// 16 bit sesi konuşma sesi yüzdesine göre kısar (yüzde 100 ve üstü: aynen).
+Uint8List scalePcm16(Uint8List pcm, int percent) {
+  if (percent >= 100 || pcm.isEmpty) return pcm;
+  final k = (percent < 0 ? 0 : percent) / 100.0;
+  final src = ByteData.sublistView(pcm);
+  final out = ByteData(pcm.length - pcm.length % 2);
+  for (var i = 0; i + 1 < pcm.length; i += 2) {
+    out.setInt16(i, (src.getInt16(i, Endian.little) * k).truncate(), Endian.little);
+  }
+  return out.buffer.asUint8List();
 }

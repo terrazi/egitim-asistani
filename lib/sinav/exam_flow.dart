@@ -17,6 +17,7 @@ import 'exam_frames.dart';
 import 'exam_prompts.dart';
 import 'exam_say.dart';
 import 'exam_session.dart';
+import 'exam_system.dart';
 import 'jpeg_pdf.dart';
 import 'pdf_pages.dart';
 import 'question_spotter.dart';
@@ -369,6 +370,120 @@ class ExamFlow extends ChangeNotifier {
       await _saveAnswersState();
     }
     return folders.length;
+  }
+
+  // ---------------------------------------------------------------- sesli raporlar ve sesle ayar
+  /// Raporların bilgi kaynağı (ekran verir); null ise okunamayanlar "okunamadı" diye söylenir.
+  ExamSystem? system;
+
+  /// Bilgi komutu: boştayken olağan okuma; iş sürerken (tarama, gönderme) araya kısa bilgi olarak söylenir.
+  Future<bool> _inform(Future<String> Function() make) async {
+    if (!busy) {
+      _cancel = false;
+      _set(ExamPhase.reading, 'Bilgi hazırlanıyor…');
+      final text = await make();
+      await _say(text);
+      _set(ExamPhase.idle, _readyText);
+      return true;
+    }
+    _sayAside(await make());
+    return true;
+  }
+
+  /// Raporun cümlesi (ağ yoklaması birkaç saniye sürebilir).
+  Future<String> reportText(String kind) async {
+    final sys = system;
+    final phone = sys?.phone ?? true;
+    Future<T> read<T>(Future<T> Function(ExamSystem) get, T fallback) async {
+      if (sys == null) return fallback;
+      try {
+        return await get(sys);
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    switch (kind) {
+      case 'internet':
+        final (network, reachable, engines) = await read((x) => x.internet(), (false, false, const <(String, bool)>[]));
+        return reportInternet(network, reachable, engines: engines, phone: phone);
+      case 'microphone':
+        final (ok, names) = await read((x) => x.microphone(), (listener != null, const <String>[]));
+        return reportMicrophone(ok, names);
+      case 'headphones':
+        final (ok, names) = await read<(bool?, List<String>)>((x) => x.outputs(), (null, const <String>[]));
+        return reportHeadphones(ok, names);
+      case 'sound':
+        final (ok, _) = await read<(bool?, List<String>)>((x) => x.outputs(), (null, const <String>[]));
+        return reportSound(s.settings.speechVolume, ok);
+      case 'battery':
+        final b = await read<BatteryInfo?>((x) => x.battery(), null);
+        if (b == null) return reportBattery(null, phone: phone);
+        return reportBattery(b.percent, charging: b.charging, lowPower: b.lowPower, phone: phone, hasBattery: b.hasBattery);
+      case 'thermal':
+        return reportThermal(await read<int?>((x) => x.thermal(), null), phone: phone);
+      case 'memory':
+        final (available, footprint, disk) = await read<(int?, int?, int?)>((x) => x.memory(), (null, null, null));
+        return reportMemory(availableMb: available, footprintMb: footprint, freeDiskMb: disk);
+      case 'camera':
+        final camera = s.settings.camera;
+        return reportCamera(cameraSourceName(camera.kind),
+            live: sys?.cameraLive ?? false,
+            highQuality: camera.highQuality,
+            seriesGuidance: s.settings.examSeriesGuidance,
+            scanSeconds: s.settings.examScanSeconds,
+            captureSeconds: s.settings.examCaptureSeconds,
+            preview: !s.settings.examPreviewOff);
+      case 'general':
+        return reportGeneral([
+          for (final k in const ['internet', 'headphones', 'microphone', 'sound', 'battery', 'thermal', 'memory']) await reportText(k),
+        ]);
+    }
+    return sayNothingToRepeat;
+  }
+
+  /// "İnternet raporu", "şarj durumu", "ram durumu", "genel rapor"…
+  Future<bool> report(String kind) async {
+    if (!reportKinds.contains(kind)) return false;
+    return _inform(() => reportText(kind));
+  }
+
+  /// "Sesi aç", "sesi kıs", "sesi yüzde elli yap": programın konuşma sesi. [action]: "up" | "down" | yüzde (int).
+  Future<bool> changeVolume(Object action) async {
+    final before = s.settings.speechVolume;
+    final (target, text) = volumeTarget(before, action);
+    if (target != before) await s.settings.setSpeechVolume(target);
+    return _inform(() async => text);
+  }
+
+  /// Sesle kamera ayarı: "quality" (yüksek / düşük), "series_guidance", "preview". Çekim sürerken değiştirilmez.
+  Future<bool> changeSetting(String name, bool on) async {
+    if (phase == ExamPhase.scanning || phase == ExamPhase.listening) return _inform(() async => sayCameraSettingBusy);
+    final String text;
+    switch (name) {
+      case 'quality':
+        final camera = s.settings.camera;
+        text = cameraQuality(on, already: camera.highQuality == on);
+        if (camera.highQuality != on) await s.settings.setCamera(camera.copyWith(highQuality: on));
+      case 'series_guidance':
+        text = cameraSeriesGuidance(on, already: s.settings.examSeriesGuidance == on);
+        await s.settings.setExamSeriesGuidance(on);
+      case 'preview':
+        text = cameraPreview(on, already: s.settings.examPreviewOff == !on);
+        await s.settings.setExamPreviewOff(!on);
+      default:
+        return false;
+    }
+    return _inform(() async => text);
+  }
+
+  /// Adlandırılmış komut: "report:battery", "volume:50", "volume:up", "set:preview:0" (bkz. examNamedCommand).
+  Future<bool> named(String name) {
+    final parts = name.split(':');
+    if (parts.length == 2 && parts[0] == 'report') return report(parts[1]);
+    if (parts.length == 2 && parts[0] == 'volume') return changeVolume(int.tryParse(parts[1]) ?? parts[1]);
+    if (parts.length == 3 && parts[0] == 'set') return changeSetting(parts[1], parts[2] == '1');
+    return Future.value(false);
   }
 
   // ---------------------------------------------------------------- sesle soru okuma ve ortak paragraf
