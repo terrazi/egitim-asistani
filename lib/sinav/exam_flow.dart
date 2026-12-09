@@ -17,6 +17,7 @@ import 'exam_frames.dart';
 import 'exam_prompts.dart';
 import 'exam_session.dart';
 import 'jpeg_pdf.dart';
+import 'pdf_pages.dart';
 
 enum ExamPhase { idle, scanning, preparing, sending, reading }
 
@@ -24,20 +25,32 @@ const double scanGrace = 6.0; // süre dolduktan sonra son kare için beklenen s
 const double stallSeconds = 8.0; // bu kadar süre kare gelmezse kamera kopmuş sayılır
 const List<int> scanCues = [30, 10]; // kalan süre bu saniyelere inince söylenir
 const int maxRejected = 2; // art arda en çok bu kadar tarama "gönderilmeyecek kadar kötü" diye geri çevrilir
+const int pdfParallel = 3; // PDF parçalarından aynı anda en çok bu kadarı sorulur
 const double repeatGap = 1.0; // tekrarda cevaplar arasındaki bekleme (sn)
 const String rejectedText =
     'Tarama gönderilmedi: karelerin neredeyse hiçbirinde net görüntü yok. Kamerayı sayfaya doğrultup yeniden tarayın.';
 const String forcedText = 'Tarama yine kötü görünüyor; bu kez gönderiliyor.';
 
 class ExamFlow extends ChangeNotifier {
-  ExamFlow(this.s, {Future<FrameMeasure?> Function(Uint8List jpeg)? measure, Future<Directory?> Function()? root})
-      : _measure = measure ?? ((jpeg) => Isolate.run(() => FrameMeasure.ofJpeg(jpeg))),
+  ExamFlow(
+    this.s, {
+    Future<FrameMeasure?> Function(Uint8List jpeg)? measure,
+    Future<Directory?> Function()? root,
+    Future<List<PdfPageShot>> Function(String path, {void Function(int done, int total)? onPage, bool Function()? cancelled})?
+        pdfReader,
+  })  : _measure = measure ?? ((jpeg) => Isolate.run(() => FrameMeasure.ofJpeg(jpeg))),
         _root = root ?? _defaultRoot,
+        _pdfReader = pdfReader ?? readPdfPages,
         session = ExamSession.decode(s.settings.examSession);
 
   final AppServices s;
   final Future<FrameMeasure?> Function(Uint8List jpeg) _measure;
   final Future<Directory?> Function() _root;
+  final Future<List<PdfPageShot>> Function(String path, {void Function(int done, int total)? onPage, bool Function()? cancelled})
+      _pdfReader;
+
+  /// Son gönderimle ilgili notlar (ör. cevaplanamayan PDF parçası).
+  final List<String> notes = [];
 
   /// Cevaplar ve sıradaki soru (program kapanıp açılınca kaldığı yerden devam eder).
   ExamSession session;
@@ -193,17 +206,21 @@ class ExamFlow extends ChangeNotifier {
     _set(ExamPhase.idle, _ready);
   }
 
+  bool _modelsReady() {
+    if (s.activeModels(AiScope.sinav).isNotEmpty) return true;
+    error = 'Sınav için işaretli yapay zeka modeli yok. Ayarlar > Yapay zeka firmaları ve modelleri bölümünde '
+        'anahtarı girip en az bir modeli "Sınav" için işaretleyin (internetteki yapay zeka açık olmalı).';
+    _set(ExamPhase.idle, 'Hazır.');
+    return false;
+  }
+
   /// Kamera taraması: [grab] her çağrıda bir kare (JPEG) verir. Süre dolunca kareler seçilir ve gönderilir.
   Future<void> startScan(Future<Uint8List?> Function() grab) async {
     if (busy) return;
-    if (s.activeModels(AiScope.sinav).isEmpty) {
-      error = 'Sınav için işaretli yapay zeka modeli yok. Ayarlar > Yapay zeka firmaları ve modelleri bölümünde '
-          'anahtarı girip en az bir modeli "Sınav" için işaretleyin (internetteki yapay zeka açık olmalı).';
-      _set(ExamPhase.idle, 'Hazır.');
-      return;
-    }
+    if (!_modelsReady()) return;
     _cancel = false;
     error = '';
+    notes.clear();
     final seconds = s.settings.examScanSeconds, rate = s.settings.examScanRate;
     final collector = ScanCollector(seconds.toDouble(), rate: rate);
     scanLeft = seconds;
@@ -278,6 +295,128 @@ class ExamFlow extends ChangeNotifier {
     await _say(verdict.bad ? forcedText : 'Tarama bitti. Gönderiliyor.');
     final text = pageText(session.expected, sel.labels.length, sel.labels, extra: s.settings.examExtraInstruction);
     await _ask(images, pageSystem, text, 'kamera');
+  }
+
+  /// Soru PDF'ini gönderir. Belge az sayfalı parçalar hâlinde gider (bir istekte az soru olunca model
+  /// her soruyu daha dikkatli çözer); parçaların [pdfParallel] tanesi aynı anda sorulur, cevaplar
+  /// belge sırasıyla işlenir. Sayfalar modele görüntü + (varsa) metin olarak verilir.
+  Future<void> sendPdf(String path, {String name = ''}) async {
+    if (busy) return;
+    if (!_modelsReady()) return;
+    _cancel = false;
+    error = '';
+    notes.clear();
+    _set(ExamPhase.preparing, 'PDF okunuyor: $name');
+    final List<PdfPageShot> pages;
+    try {
+      pages = await _pdfReader(
+        path,
+        onPage: (done, total) => _set(ExamPhase.preparing, 'PDF okunuyor: $name ($done/$total sayfa)'),
+        cancelled: () => _cancel,
+      );
+    } catch (e) {
+      await _fail('Seçilen dosya PDF olarak okunamadı: $name');
+      return;
+    }
+    if (_cancel) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return;
+    }
+    if (pages.isEmpty) {
+      await _fail('PDF\'te okunabilir sayfa yok: $name');
+      return;
+    }
+    final total = pages.length;
+    final per = s.settings.examPdfPages < 1 ? total : s.settings.examPdfPages;
+    final parts = <(int, int)>[for (var a = 0; a < total; a += per) (a + 1, a + per > total ? total : a + per)];
+    final count = parts.length;
+    await _say('PDF gönderiliyor.');
+    final firstNumber = session.expected;
+    final extra = s.settings.examExtraInstruction;
+    final models = s.activeModels(AiScope.sinav);
+    final cfg = s.settings.engines;
+    var stopAll = false;
+    String waiting(int done) => count == 1
+        ? 'Yapay zekaya gönderildi, cevap bekleniyor…'
+        : 'Yapay zekaya $count parça hâlinde gönderildi, cevap bekleniyor… ($done/$count parça tamam)';
+
+    Future<RaceAnswer?> ask(int i) async {
+      if (_cancel || stopAll) return null;
+      final (first, last) = parts[i];
+      final chunk = pages.sublist(first - 1, last);
+      // Sıradaki soru ipucu yalnız ilk parçada bilinir; sonraki parçalarda numara belgeden okunur.
+      var text = docText(i == 0 ? firstNumber : null, name: name, extra: extra, pages: (first, last, total));
+      final written = [for (final p in chunk) if (p.text.isNotEmpty) p.text].join('\n\n');
+      if (written.isNotEmpty) text += '\n\nPDF metni:\n$written';
+      final images = [for (final p in chunk) p.jpeg];
+      return raceModels(
+        models,
+        (m) => s.askModel(m, system: docSystem, text: text, jpegs: images),
+        count: cfg.raceCount,
+        override: cfg.raceOverride,
+        reread: false,
+        wait: Duration(seconds: cfg.raceWaitSeconds),
+        cancelled: () => _cancel || stopAll,
+      );
+    }
+
+    _set(ExamPhase.sending, waiting(0));
+    // Parçalar sırayla başlatılır; aynı anda en çok [pdfParallel] istek sürer.
+    final futures = List<Future<RaceAnswer?>?>.filled(count, null);
+    var started = 0;
+    void startMore(int doneCount) {
+      while (started < count && started - doneCount < pdfParallel) {
+        final f = ask(started);
+        f.ignore();
+        futures[started] = f;
+        started++;
+      }
+    }
+
+    final rows = <ExamRow>[];
+    Object? lastError;
+    for (var i = 0; i < count; i++) {
+      startMore(i);
+      final (first, last) = parts[i];
+      RaceAnswer? reply;
+      try {
+        reply = await futures[i]!;
+      } catch (e) {
+        if (_cancel) break;
+        lastError = e;
+        final message = e is EngineError ? e.message : '$e';
+        if (count == 1 || (e is EngineError && (e.status == 401 || e.status == 403))) {
+          stopAll = true;
+          await _fail(message);
+          return;
+        }
+        notes.add('Sayfa $first-$last cevaplanamadı: $message');
+        _set(ExamPhase.sending, waiting(i + 1));
+        continue;
+      }
+      if (reply == null || _cancel) break;
+      final items = parseAnswerLines(answersPart(reply.text));
+      if (items.isNotEmpty) {
+        rows.addAll(session.record(items, origin: 'pdf', model: reply.model.label, time: _clock()));
+        await _saveAnswers();
+      }
+      _set(ExamPhase.sending, waiting(i + 1));
+    }
+    stopAll = true;
+    if (_cancel) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return;
+    }
+    if (rows.isEmpty) {
+      if (lastError != null) {
+        await _fail(lastError is EngineError ? lastError.message : 'Yapay zeka cevap vermedi: $lastError');
+        return;
+      }
+      _set(ExamPhase.idle, 'Gönderilen belgede soru bulunamadı.');
+      await _say('Soru bulunamadı.');
+      return;
+    }
+    await _read(rows, announceNext: true);
   }
 
   /// Kareleri Sınav için işaretli modellere AYNI ANDA sorar: ilk gelen cevap kaydedilir ve okunur;

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
+import 'lookcam_camera_source.dart';
 import 'mjpeg_camera_source.dart';
 import 'phone_camera_source.dart';
 import 'rtsp_camera_source.dart';
@@ -22,6 +23,10 @@ enum CameraKind {
   /// HTTP üzerinden JPEG anlık görüntü veren kaynak (ESP32-CAM `/capture`,
   /// go2rtc `/api/frame.jpeg?src=...` vb.).
   httpJpeg,
+
+  /// LookCam / tcam Wi-Fi kamerası (Sesli Kontrol'ün kamerası): kameranın kendi Wi-Fi ağına
+  /// bağlanılır, kimlik (UID) ve parola ile görüntü alınır.
+  lookcam,
 }
 
 extension CameraKindLabel on CameraKind {
@@ -30,11 +35,20 @@ extension CameraKindLabel on CameraKind {
         CameraKind.usb => 'USB kamera (Android)',
         CameraKind.rtsp => 'Wi-Fi kamera (RTSP)',
         CameraKind.httpJpeg => 'Wi-Fi kamera (HTTP JPEG)',
+        CameraKind.lookcam => 'Wi-Fi kamera (LookCam)',
       };
 }
 
 class CameraSourceConfig {
-  const CameraSourceConfig({required this.kind, this.phoneCameraName, this.url});
+  const CameraSourceConfig({
+    required this.kind,
+    this.phoneCameraName,
+    this.url,
+    this.uid,
+    this.password,
+    this.cameraIp,
+    this.highQuality = true,
+  });
 
   final CameraKind kind;
 
@@ -45,10 +59,33 @@ class CameraSourceConfig {
   /// şifre gerekiyorsa gerçek uygulamada flutter_secure_storage'da tutulmalı.
   final String? url;
 
+  /// [CameraKind.lookcam]: kamera kimliği (ör. GHBB-123456-ABCDE), parola (boşsa 123456),
+  /// elle girilen kamera adresi (boşsa program kendisi bulur) ve görüntü kalitesi
+  /// (true: 1920x1080, false: 640x360).
+  final String? uid;
+  final String? password;
+  final String? cameraIp;
+  final bool highQuality;
+
+  CameraSourceConfig copyWith({String? url, String? uid, String? password, String? cameraIp, bool? highQuality}) =>
+      CameraSourceConfig(
+        kind: kind,
+        phoneCameraName: phoneCameraName,
+        url: url ?? this.url,
+        uid: uid ?? this.uid,
+        password: password ?? this.password,
+        cameraIp: cameraIp ?? this.cameraIp,
+        highQuality: highQuality ?? this.highQuality,
+      );
+
   Map<String, dynamic> toJson() => {
         'kind': kind.name,
         'phoneCameraName': phoneCameraName,
         'url': url,
+        'uid': uid,
+        'password': password,
+        'cameraIp': cameraIp,
+        'highQuality': highQuality,
       };
 
   factory CameraSourceConfig.fromJson(Map<String, dynamic> j) => CameraSourceConfig(
@@ -58,6 +95,10 @@ class CameraSourceConfig {
         ),
         phoneCameraName: j['phoneCameraName'] as String?,
         url: j['url'] as String?,
+        uid: j['uid'] as String?,
+        password: j['password'] as String?,
+        cameraIp: j['cameraIp'] as String?,
+        highQuality: j['highQuality'] != false,
       );
 }
 
@@ -83,4 +124,10 @@ CameraSource createCameraSource(CameraSourceConfig c, {bool detailed = false}) =
       CameraKind.usb => UvcCameraSource(),
       CameraKind.rtsp => RtspCameraSource(url: c.url ?? ''),
       CameraKind.httpJpeg => HttpJpegCameraSource(url: c.url ?? ''),
+      CameraKind.lookcam => LookcamCameraSource(
+          uid: c.uid ?? '',
+          password: (c.password ?? '').isEmpty ? '123456' : c.password!,
+          manualIp: c.cameraIp ?? '',
+          highQuality: c.highQuality,
+        ),
     };

@@ -294,6 +294,13 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Cevapları sesli oku.
+  /// Sınav ekranı açıkken sesli komutlar dinlensin ("taramayı başlat", "durdur", "tekrar oku", "yeni test", "durum").
+  bool get examVoiceCommands => _p.getBool('examVoiceCommands') ?? true;
+  Future<void> setExamVoiceCommands(bool v) async {
+    await _p.setBool('examVoiceCommands', v);
+    notifyListeners();
+  }
+
   bool get examReadAnswers => _p.getBool('examReadAnswers') ?? true;
   Future<void> setExamReadAnswers(bool v) async {
     await _p.setBool('examReadAnswers', v);

@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../camera/camera_source.dart';
+import '../core/system_channel.dart';
+import '../audio/stt_service.dart';
+import '../sinav/exam_commands.dart';
 import '../sinav/exam_flow.dart';
 import 'app_guard.dart';
 import 'main_shell.dart';
@@ -31,6 +34,10 @@ class _ExamScreenState extends State<ExamScreen> {
   late final ExamFlow _flow = widget.flow ?? ExamFlow(widget.services);
   CameraSource? _source;
   bool _opening = false;
+  bool _disposed = false;
+  bool _voiceRunning = false;
+  String _heard = '';
+  ({String path, String name})? _lastPdf;
   String? _cameraError;
 
   AppServices get s => widget.services;
@@ -44,7 +51,9 @@ class _ExamScreenState extends State<ExamScreen> {
 
   @override
   void dispose() {
+    _disposed = true;
     MainShell.active.removeListener(_onTab);
+    s.stt?.stopListening();
     unawaited(_closeCamera());
     if (widget.flow == null) _flow.dispose();
     super.dispose();
@@ -55,9 +64,93 @@ class _ExamScreenState extends State<ExamScreen> {
     if (!widget.openCamera) return;
     if (MainShell.active.value == 'sinav') {
       unawaited(_openCamera());
-    } else if (!_flow.busy) {
-      unawaited(_closeCamera());
+      unawaited(_voiceLoop());
+    } else {
+      if (_voiceRunning) s.stt?.stopListening(); // başka sekmenin mikrofonuyla çakışmasın
+      if (!_flow.busy) unawaited(_closeCamera());
     }
+  }
+
+  bool get _voiceWanted =>
+      mounted && !_disposed && widget.openCamera && MainShell.active.value == 'sinav' && s.settings.examVoiceCommands;
+
+  /// Sınav sekmesi görünürken mikrofonu dinler; duyulan söz bir komutsa uygular (Windows'taki sesli
+  /// komutların aynısı). Konuşma tanıma (model paketi) yoksa sessizce çalışmaz; düğmeler her zaman çalışır.
+  Future<void> _voiceLoop() async {
+    if (_voiceRunning) return;
+    final stt = s.stt;
+    if (stt == null || !_voiceWanted) return;
+    _voiceRunning = true;
+    try {
+      if (!await stt.hasPermission()) return;
+      var errors = 0;
+      while (_voiceWanted) {
+        final mic = await s.resolveMic();
+        final result = await stt.listenOnce(device: mic?.device);
+        if (!_voiceWanted) break;
+        if (result.outcome == SttOutcome.error) {
+          if (++errors >= 3) break; // mikrofon kullanılamıyor: ısrar etme
+          await Future<void>.delayed(const Duration(seconds: 2));
+          continue;
+        }
+        errors = 0;
+        if (result.outcome != SttOutcome.text) continue;
+        final command = examCommandOf(result.text);
+        if (mounted) setState(() => _heard = command == null ? '' : result.text.trim());
+        if (command != null) await runCommand(command, fromVoice: true);
+      }
+    } catch (_) {
+      // dinleme açılamadı: düğmeler çalışmaya devam eder
+    } finally {
+      _voiceRunning = false;
+    }
+  }
+
+  /// Düğme ya da sesli komut. Sesle gelen komut yapılamıyorsa nedeni sesli de söylenir.
+  Future<void> runCommand(ExamCommand command, {bool fromVoice = false}) async {
+    String? why;
+    switch (command) {
+      case ExamCommand.scan:
+        if (_flow.busy) {
+          why = 'Önce süren işlem bitmeli ya da durdurulmalı.';
+        } else {
+          unawaited(_scan());
+        }
+      case ExamCommand.stop:
+        await _flow.stop();
+      case ExamCommand.pdf:
+        final last = _lastPdf;
+        if (_flow.busy) {
+          why = 'Önce süren işlem bitmeli ya da durdurulmalı.';
+        } else if (last == null) {
+          why = 'Önce ekrandan bir PDF dosyası seçin.';
+        } else {
+          unawaited(_flow.sendPdf(last.path, name: last.name));
+        }
+      case ExamCommand.repeat:
+        if (_flow.busy) {
+          why = 'Önce süren işlem bitmeli ya da durdurulmalı.';
+        } else if (_flow.session.rows.isEmpty) {
+          why = 'Okunacak cevap yok.';
+        } else {
+          unawaited(_flow.repeat());
+        }
+      case ExamCommand.clear:
+        if (!await _flow.clear()) why = 'Önce süren işlem bitmeli ya da durdurulmalı.';
+      case ExamCommand.status:
+        unawaited(_speak(_flow.status));
+    }
+    if (why != null) {
+      _snack(why);
+      if (fromVoice) unawaited(_speak(why));
+    }
+  }
+
+  Future<void> _speak(String text) async {
+    if (!s.settings.examReadAnswers) return;
+    try {
+      await s.tts?.speak(text);
+    } catch (_) {}
   }
 
   Future<void> _openCamera() async {
@@ -86,6 +179,24 @@ class _ExamScreenState extends State<ExamScreen> {
       await source.close();
     } catch (_) {}
     if (mounted) setState(() {});
+  }
+
+  /// "PDF'i gönder": soru PDF'i seçilir, sayfaları yapay zekaya gönderilir (Windows'taki düğmenin aynısı).
+  Future<void> _sendPdf() async {
+    ({String path, String name, String ext})? picked;
+    try {
+      picked = await SystemChannel.pickDocument();
+    } catch (e) {
+      _snack('Dosya seçilemedi: $e');
+      return;
+    }
+    if (picked == null) return;
+    if (picked.ext != 'pdf') {
+      _snack('Seçilen dosya PDF değil: ${picked.name}');
+      return;
+    }
+    _lastPdf = (path: picked.path, name: picked.name);
+    await _flow.sendPdf(picked.path, name: picked.name);
   }
 
   Future<void> _scan() async {
@@ -140,6 +251,11 @@ class _ExamScreenState extends State<ExamScreen> {
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(_flow.scanReport, style: theme.textTheme.bodySmall),
                         ),
+                      for (final note in _flow.notes)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(note, style: theme.textTheme.bodySmall),
+                        ),
                       if (_flow.error.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
@@ -183,6 +299,11 @@ class _ExamScreenState extends State<ExamScreen> {
                     label: const Text('Taramayı başlat'),
                   ),
                   OutlinedButton.icon(
+                    onPressed: _flow.busy ? null : _sendPdf,
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('PDF\'i gönder'),
+                  ),
+                  OutlinedButton.icon(
                     onPressed: _flow.busy ? _flow.stop : null,
                     icon: const Icon(Icons.stop),
                     label: const Text('Durdur'),
@@ -204,6 +325,15 @@ class _ExamScreenState extends State<ExamScreen> {
                   ),
                 ],
               ),
+              if (s.stt != null && s.settings.examVoiceCommands)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Sesli komutlar: “taramayı başlat”, “durdur”, “PDF gönder”, “tekrar oku”, “yeni test”, “durum”.'
+                    '${_heard.isEmpty ? '' : ' Duyulan: $_heard'}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
               const SizedBox(height: 16),
               Text('Cevaplar (sıradaki soru: ${_flow.session.expected})', style: theme.textTheme.titleMedium),
               const SizedBox(height: 8),

@@ -32,6 +32,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<SpeakerOption> _outputs = const [];
   List<CameraDescription> _phoneCams = const [];
   final _urlCtrl = TextEditingController();
+  final _uidCtrl = TextEditingController();
+  final _camPassCtrl = TextEditingController();
+  final _camIpCtrl = TextEditingController();
   final _cloudCtrl = TextEditingController();
   final _extraCtrl = TextEditingController();
   bool _testingMic = false;
@@ -45,6 +48,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _urlCtrl.text = s.settings.camera.url ?? '';
+    _uidCtrl.text = s.settings.camera.uid ?? '';
+    _camPassCtrl.text = s.settings.camera.password ?? '';
+    _camIpCtrl.text = s.settings.camera.cameraIp ?? '';
     _cloudCtrl.text = s.settings.cloudUrl;
     _extraCtrl.text = s.settings.examExtraInstruction;
     if (s.models == null) _open = 'Model paketi'; // ana ekrandaki uyarıdan gelen kullanıcı kurulumu hemen görsün
@@ -54,6 +60,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     _urlCtrl.dispose();
+    _uidCtrl.dispose();
+    _camPassCtrl.dispose();
+    _camIpCtrl.dispose();
     _cloudCtrl.dispose();
     _extraCtrl.dispose();
     super.dispose();
@@ -348,45 +357,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          _IntChoice(
+            label: 'PDF: istek başına sayfa',
+            value: st.examPdfPages,
+            values: const [1, 2, 3, 4, 5, 6, 8, 10, 15, 20],
+            onChanged: (v) async {
+              await st.setExamPdfPages(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Sesli komutlar'),
+            subtitle: const Text('Sınav ekranı açıkken: “taramayı başlat”, “durdur”, “PDF gönder”, “tekrar oku”, '
+                '“yeni test”, “durum”. Konuşma tanıma için model paketi kurulu olmalı.'),
+            value: st.examVoiceCommands,
+            onChanged: (v) async {
+              await st.setExamVoiceCommands(v);
+              if (mounted) setState(() {});
+            },
+          ),
           TextFormField(
             initialValue: st.examExtraInstruction,
             minLines: 1,
             maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'Ek talimat (isteğe bağlı)',
-              helperText: 'Program kendi talimatını zaten gönderir; buraya yazdığın metin ona eklenir.',
-              helperMaxLines: 2,
-            ),
-            onChanged: (v) => st.setExamExtraInstruction(v),
-          ),
-          const _Sub('Tarama (Sınav sekmesi)'),
-          _intTile('Tarama süresi (sn)', st.examScanSeconds, const [10, 20, 30, 45, 60, 75, 90, 125, 180, 240, 300],
-              (v) => st.setExamScanSeconds(v)),
-          _intTile('Saniyede seçilen kare', st.examScanRate, const [1, 2, 3, 4], (v) => st.setExamScanRate(v)),
-          _intTile('Yapay zekaya giden kare (saniyede)', st.examSentPerSecond, const [1, 2], (v) => st.setExamSentPerSecond(v)),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Benzer ve bulanık kareleri azalt'),
-            value: st.examThinFrames,
-            onChanged: (v) async {
-              await st.setExamThinFrames(v);
-              if (mounted) setState(() {});
-            },
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Cevapları sesli oku'),
-            value: st.examReadAnswers,
-            onChanged: (v) async {
-              await st.setExamReadAnswers(v);
-              if (mounted) setState(() {});
-            },
-          ),
-          _intTile('Cevaplar arası bekleme (sn)', st.examAnswerGap, const [0, 1, 2, 3, 4, 5, 6, 8, 10], (v) => st.setExamAnswerGap(v)),
-          TextField(
-            controller: _extraCtrl,
-            minLines: 1,
-            maxLines: 4,
             decoration: const InputDecoration(
               labelText: 'Ek talimat (isteğe bağlı)',
               helperText: 'Program kendi talimatını zaten gönderir; buraya yazdığın metin ona eklenir.',
@@ -408,7 +402,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
             onChanged: (k) async {
               if (k == null) return;
-              await st.setCamera(CameraSourceConfig(kind: k, url: _urlCtrl.text.trim()));
+              await st.setCamera(CameraSourceConfig(
+                kind: k,
+                url: _urlCtrl.text.trim(),
+                uid: cam.uid,
+                password: cam.password,
+                cameraIp: cam.cameraIp,
+                highQuality: cam.highQuality,
+              ));
               if (mounted) setState(() {});
             },
           ),
@@ -426,7 +427,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
               ],
               onChanged: (name) async {
-                await st.setCamera(CameraSourceConfig(kind: CameraKind.dahili, phoneCameraName: name));
+                await st.setCamera(CameraSourceConfig(
+                  kind: CameraKind.dahili,
+                  phoneCameraName: name,
+                  url: cam.url,
+                  uid: cam.uid,
+                  password: cam.password,
+                  cameraIp: cam.cameraIp,
+                  highQuality: cam.highQuality,
+                ));
                 if (mounted) setState(() {});
               },
             ),
@@ -442,7 +451,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 hintText: cam.kind == CameraKind.rtsp ? 'rtsp://192.168.1.50:554/stream1' : 'http://192.168.4.1/capture',
               ),
               onSubmitted: (v) async {
-                await st.setCamera(CameraSourceConfig(kind: cam.kind, url: v.trim()));
+                await st.setCamera(st.camera.copyWith(url: v.trim()));
                 if (mounted) setState(() {});
               },
             ),
@@ -452,13 +461,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'Telefonu kameranın Wi-Fi\'sine bağla ve üreticinin RTSP veya JPEG adresini gir. İnternet gerekmez.'),
             ),
           ],
+          if (cam.kind == CameraKind.lookcam) ...[
+            TextField(
+              controller: _uidCtrl,
+              autocorrect: false,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Kamera kimliği (UID)',
+                hintText: 'GHBB-123456-ABCDE',
+                helperText: 'Kameranın üstündeki etikette ya da LookCam uygulamasında yazar.',
+              ),
+              onChanged: (v) => st.setCamera(st.camera.copyWith(uid: v.trim())),
+            ),
+            TextField(
+              controller: _camPassCtrl,
+              autocorrect: false,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Kamera parolası', helperText: 'Boş bırakırsan 123456 kullanılır.'),
+              onChanged: (v) => st.setCamera(st.camera.copyWith(password: v.trim())),
+            ),
+            TextField(
+              controller: _camIpCtrl,
+              autocorrect: false,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Kamera adresi (isteğe bağlı)',
+                hintText: '192.168.100.1',
+                helperText: 'Boş bırakırsan program kamerayı ağda kendisi bulur.',
+              ),
+              onChanged: (v) => st.setCamera(st.camera.copyWith(cameraIp: v.trim())),
+            ),
+            DropdownButton<bool>(
+              isExpanded: true,
+              value: cam.highQuality,
+              items: const [
+                DropdownMenuItem<bool>(value: true, child: Text('Görüntü: yüksek (1920×1080)')),
+                DropdownMenuItem<bool>(value: false, child: Text('Görüntü: düşük (640×360)')),
+              ],
+              onChanged: (v) async {
+                if (v == null) return;
+                await st.setCamera(st.camera.copyWith(highQuality: v));
+                if (mounted) setState(() {});
+              },
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Önce telefonun Wi-Fi ayarlarından kameranın kendi ağına bağlan (internet yok uyarısı çıkarsa '
+                  '"bağlı kal" de). iPhone ilk bağlantıda "yerel ağdaki cihazları bulma" izni ister: izin ver.'),
+            ),
+          ],
           const SizedBox(height: 8),
           OutlinedButton.icon(
             icon: const Icon(Icons.videocam_outlined),
             label: const Text('Kamerayı dene'),
             onPressed: () async {
               if (cam.kind == CameraKind.rtsp || cam.kind == CameraKind.httpJpeg) {
-                await st.setCamera(CameraSourceConfig(kind: cam.kind, url: _urlCtrl.text.trim()));
+                await st.setCamera(st.camera.copyWith(url: _urlCtrl.text.trim()));
               }
               if (!context.mounted) return;
               await Navigator.push(context, MaterialPageRoute<String>(builder: (_) => CameraScreen(services: s)));

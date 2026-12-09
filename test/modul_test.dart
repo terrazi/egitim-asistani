@@ -5,9 +5,11 @@ import 'dart:typed_data';
 import 'package:egitim_asistani/app_services.dart';
 import 'package:egitim_asistani/core/exam_timer.dart';
 import 'package:egitim_asistani/rag/cloud_engines.dart';
+import 'package:egitim_asistani/sinav/exam_commands.dart';
 import 'package:egitim_asistani/sinav/exam_flow.dart';
 import 'package:egitim_asistani/sinav/exam_frames.dart';
 import 'package:egitim_asistani/sinav/exam_session.dart';
+import 'package:egitim_asistani/sinav/pdf_pages.dart';
 import 'package:egitim_asistani/ui/engines_screen.dart';
 import 'package:egitim_asistani/ui/learn_screen.dart';
 import 'package:egitim_asistani/ui/main_shell.dart';
@@ -319,6 +321,81 @@ void main() {
     expect(flow.session.rows, isEmpty);
     expect(flow.session.expected, 1);
     flow.dispose();
+  });
+
+  testWidgets('Sınav: PDF parçalar hâlinde gider, cevaplar belge sırasıyla kaydedilir; bozuk parça not edilir', (tester) async {
+    final s = await services(tester, const {'cloudEnabled': true, 'examReadAnswers': false, 'examPdfPages': 2});
+    final cfg = EngineConfig.defaults()
+        .withKey(AiFirm.gemini, 'ANAHTAR')
+        .withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Gemini X', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    final bodies = <String>[];
+    var running = 0, peak = 0;
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
+      bodies.add(body);
+      running++;
+      if (running > peak) peak = running;
+      // İlk parça EN GEÇ cevaplanır: kayıt yine belge sırasıyla olmalı.
+      final first = body.contains('1-2. sayfa');
+      await Future<void>.delayed(Duration(milliseconds: first ? 300 : 30));
+      running--;
+      if (body.contains('5-6. sayfa')) return (status: 500, body: '{"error":{"message":"sunucu hatası"}}');
+      final n = first ? 1 : (body.contains('3-4. sayfa') ? 3 : 7);
+      return (
+        status: 200,
+        body: jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'text': '=== CEVAPLAR ===\nSoru $n, A, bir || iz $n || x\nSoru ${n + 1}, B, iki || iz ${n + 1} || y'},
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    });
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_pdf'));
+    final flow = ExamFlow(
+      s,
+      root: () async => dir,
+      pdfReader: (path, {onPage, cancelled}) async => [
+        for (var i = 1; i <= 7; i++) PdfPageShot(Uint8List.fromList([0xFF, 0xD8, i]), i == 1 ? 'Birinci sayfanın metni' : ''),
+      ],
+    );
+    await tester.runAsync(() => flow.sendPdf('/yok/sorular.pdf', name: 'sorular.pdf'));
+    expect(flow.error, '');
+    expect(bodies.length, 4, reason: '7 sayfa, 2 sayfalık 4 parça');
+    expect(peak, lessThanOrEqualTo(pdfParallel));
+    expect(peak, greaterThan(1), reason: 'parçalar aynı anda sorulur');
+    final firstBody = bodies.firstWhere((b) => b.contains('1-2. sayfa'));
+    expect(firstBody, contains('Birinci sayfanın metni'));
+    expect(firstBody, contains('sorular.pdf'));
+    expect('inlineData'.allMatches(firstBody).length, 2, reason: 'parçanın iki sayfası görüntü olarak gider');
+    expect(flow.session.rows.map((r) => r.fileLine.split(' / ').first).toList(), ['1. Soru', '2. Soru', '3. Soru', '4. Soru', '7. Soru', '8. Soru']);
+    expect(flow.notes.single, startsWith('Sayfa 5-6 cevaplanamadı'));
+    expect(flow.session.expected, 9);
+    flow.dispose();
+  });
+
+  test('Sınav sesli komutları: Windows ile aynı söylenişler', () {
+    expect(examCommandOf('Taramayı başlat.'), ExamCommand.scan);
+    expect(examCommandOf('başlat'), ExamCommand.scan);
+    expect(examCommandOf('Durdur!'), ExamCommand.stop);
+    expect(examCommandOf('dur'), ExamCommand.stop);
+    expect(examCommandOf("PDF'i gönder"), ExamCommand.pdf);
+    expect(examCommandOf('tekrar oku'), ExamCommand.repeat);
+    expect(examCommandOf('cevapları oku lütfen'), ExamCommand.repeat);
+    expect(examCommandOf('Yeni test'), ExamCommand.clear);
+    expect(examCommandOf('durum nedir'), ExamCommand.status);
+    expect(examCommandOf('DURUM'), ExamCommand.status);
+    // Komut olmayanlar: okunan cevabın yankısı, uzun cümleler, benzer sözcükler
+    expect(examCommandOf('Soru 1, A şıkkı'), isNull);
+    expect(examCommandOf('Tarama başladı. 60 saniye.'), isNull);
+    expect(examCommandOf('bence taramayı başlat demek için henüz erken'), isNull);
+    expect(examCommandOf('durumu'), isNull);
+    expect(examCommandOf(''), isNull);
   });
 
   testWidgets('Öğrenme: dosyadan yüklenen sorular havuza girer ve hemen sorulur', (tester) async {
