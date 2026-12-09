@@ -116,6 +116,22 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   taranırsa cevabı yenilenir, aynı numaralı başka soru "Başka Bölüm" diye ayrı saklanır. Kayıtlar uygulamanın
   `Sinav/<tarih-saat>` klasörüne yazılır (`cevaplar.txt`, `tarama_*.pdf`); uygulama kapanıp açılınca kaldığı yerden
   devam eder. Tarama ayarları: Ayarlar → Sınav → Tarama.
+- **PDF'i gönder:** Sınav sekmesinde soru PDF'ini seçersin; belge az sayfalı parçalar hâlinde (Ayarlar > Sınav >
+  "PDF: istek başına sayfa") yapay zekaya gider, cevaplar belge sırasıyla kaydedilir ve okunur.
+- **Sınav sorularını kim çözsün** (Ayarlar > Yapay zeka firmaları): "Yalnız Gemini / Claude / ChatGPT / Modal" seçiliyken
+  o firmanın anahtarı ve kimliği dolu modelleri yuva sırasıyla denenir; "Çoklu"da "Sınav" işaretli modellerin hepsine
+  aynı anda sorulur. Varsayılan, Windows programındaki gibi "Yalnız Gemini"dir.
+- **Sesli komutlar** (Sınav sekmesi açıkken; model paketi kurulu olmalı): "taramayı başlat", "durdur", "PDF gönder",
+  "tekrar oku", "yeni test", "durum". Ayarlar > Sınav > "Sesli komutlar" ile kapatılır.
+- **Kaynaklara göre cevaplama:** Ayarlar > Sınav > "Soruları verilen kaynaklara göre cevapla" > "Kaynakları yönet".
+  Kitaplarını ve notlarını (PDF, .docx, .txt, .md) yüklersin; Gemini soruları bu kaynaklara bakarak cevaplar.
+  Kaynaklar Gemini anahtarına bağlı depoda durur: Windows programından yüklediklerin telefonda da görünür.
+- **LookCam Wi-Fi kamerası:** Ayarlar > Sınav > Kamera > "Wi-Fi kamera (LookCam)". Kameranın kimliğini (UID) ve
+  parolasını gir (parola boşsa 123456). Önce telefonun Wi-Fi ayarlarından kameranın kendi ağına bağlan; "internet yok"
+  uyarısında "bağlı kal" de. iPhone ilk bağlantıda "yerel ağdaki cihazları bulma" izni ister: izin ver. Bu kamera
+  telefonlarda gerçek kamerayla denenemedi; görüntü gelmezse önizlemenin altındaki durum yazısını bildir.
+- **Zamanlayıcı:** saat gelince Sınav açılır; "Saat gelince taramayı da başlat" açıksa kamera görüntüsü gelince tarama
+  kendiliğinden başlar.
 - **Ekran kilidi:** ana ekrandaki ya da Sınav sekmesindeki kilit düğmesi bütün dokunuşları kapatır; program, ses ve
   tarama çalışmaya devam eder. Kilidi açmak için alttaki düğmeye **3 saniye basılı tut**. Samsung'da kilit açıkken
   ekran ayrıca sabitlenir (ilk seferde Android onay ister); Ana ekran ve Son uygulamalar tuşları çalışmaz.
