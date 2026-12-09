@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:egitim_asistani/rag/cloud_engines.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -270,6 +271,52 @@ void main() {
       expect(await e.ask(m, 'https://a.modal.run/v1/', system: 's', text: 'çöz'), 'Soru 1: A şıkkı');
       expect(await e.ask(m, 'https://b.modal.run', system: 's', text: 'çöz'), 'Kaynaklı cevap');
       expect(seen, ['https://a.modal.run/v1/chat/completions', 'https://b.modal.run']);
+    });
+
+    test('gerçek ağ katmanı: yerel sunucuya HTTP ile gider, Türkçe metin bozulmadan döner', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      late Map<String, dynamic> got;
+      String? auth;
+      String? type;
+      server.listen((request) async {
+        auth = request.headers.value('authorization');
+        type = request.headers.contentType?.mimeType;
+        got = (jsonDecode(await utf8.decoder.bind(request).join()) as Map).cast<String, dynamic>();
+        request.response.headers.contentType = ContentType('application', 'json', charset: 'utf-8');
+        request.response.add(utf8.encode(jsonEncode({
+          'choices': [
+            {
+              'message': {'content': 'Soru 3: Ç şıkkı — öğrenci ığdır'},
+            },
+          ],
+        })));
+        await request.response.close();
+      });
+      try {
+        final out = await CloudEngines().ask(
+          _m(AiFirm.modal, 'qwen-vision'),
+          'http://127.0.0.1:${server.port}/v1',
+          system: 'şöyle çöz',
+          text: 'Soruyu çöz: ığüşöç',
+          jpeg: utf8.encode('jpg'),
+        );
+        expect(out, 'Soru 3: Ç şıkkı — öğrenci ığdır');
+        expect(auth, 'Bearer modal');
+        expect(type, 'application/json');
+        final messages = got['messages'] as List;
+        expect((messages.first as Map)['content'], 'şöyle çöz');
+        final content = (messages.last as Map)['content'] as List;
+        expect(((content.first as Map)['image_url'] as Map)['url'], startsWith('data:image/jpeg;base64,'));
+        expect((content.last as Map)['text'], 'Soruyu çöz: ığüşöç');
+      } finally {
+        await server.close(force: true);
+      }
+      // Sunucu kapalıyken anlaşılır hata (uygulama yedek yola geçer).
+      await expectLater(
+        CloudEngines(timeout: const Duration(seconds: 5))
+            .ask(_m(AiFirm.modal, 'qwen-vision'), 'http://127.0.0.1:${server.port}/v1', system: '', text: 'x'),
+        throwsA(isA<EngineError>()),
+      );
     });
 
     test('anahtar yok, yetkisiz anahtar, kota ve boş cevap anlaşılır hata verir', () async {
