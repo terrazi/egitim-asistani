@@ -78,6 +78,28 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(null)
                     }
+                    // Ekran kilidi açıkken uygulamadan çıkılmasın: ekran sabitleme (Ana ekran / Son uygulamalar çalışmaz).
+                    "lockTask" -> {
+                        val on = call.argument<Boolean>("on") ?: false
+                        runOnUiThread {
+                            try {
+                                if (on) startLockTask() else stopLockTask()
+                            } catch (e: Exception) {
+                            }
+                        }
+                        result.success(null)
+                    }
+                    // "Programı kapat": uygulama bilerek kapatılır.
+                    "exitApp" -> {
+                        result.success(null)
+                        runOnUiThread {
+                            try {
+                                stopLockTask()
+                            } catch (e: Exception) {
+                            }
+                            finishAndRemoveTask()
+                        }
+                    }
                     "thermalLoad" -> result.success(thermalLoad())
                     "listOutputs" -> result.success(listOutputs())
                     "playPcm" -> {

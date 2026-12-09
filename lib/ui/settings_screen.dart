@@ -623,6 +623,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
 
+          // ------------------------------------------------ Koruma
+          const _Header('Koruma', icon: Icons.shield_outlined,
+              subtitle: 'Kapanma engeli, ekran kilidi'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Kapanma engeli (yalnız “Programı kapat” ile kapanır)'),
+            subtitle: const Text('Açıkken geri tuşu programdan çıkmaz. Program başka bir yolla kapanırsa telefonun '
+                'otomasyonu yeniden açar (kurulumu KURULUM.md\'de: iPhone\'da Kestirmeler, Samsung\'da Modlar ve Rutinler).'),
+            value: st.closeGuard,
+            onChanged: (v) async {
+              await st.setCloseGuard(v);
+              await st.setReopenAllowed(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Ekran kilitliyken ekranı karart'),
+            subtitle: const Text('Ekran kilidi ana ekrandaki ve Sınav ekranındaki kilit düğmesiyle açılır; '
+                'kilidi kaldırmak için düğmeye 3 saniye basılı tutulur.'),
+            value: st.dimOnLock,
+            onChanged: (v) async {
+              await st.setDimOnLock(v);
+              if (mounted) setState(() {});
+            },
+          ),
+
           // ------------------------------------------------ Hakkında
           const _Header('Hakkında', icon: Icons.info_outline,
               subtitle: 'Eğitim Asistanım 2.1 · telefon bilgisi ve gizlilik'),

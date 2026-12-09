@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_services.dart';
 import '../camera/camera_source.dart';
 import '../sinav/exam_flow.dart';
+import 'app_guard.dart';
 import 'main_shell.dart';
 import 'widgets.dart';
 
@@ -108,7 +109,12 @@ class _ExamScreenState extends State<ExamScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Sınav')),
+      appBar: AppBar(
+        title: const Text('Sınav'),
+        actions: [
+          IconButton(tooltip: 'Ekranı kilitle', icon: const Icon(Icons.lock_outline), onPressed: AppGuard.lock),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: _flow,
         builder: (context, _) {

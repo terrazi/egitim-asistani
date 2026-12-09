@@ -3,6 +3,7 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 
 import 'app_services.dart';
+import 'ui/app_guard.dart';
 import 'ui/app_theme.dart';
 import 'ui/setup_screen.dart';
 
@@ -27,6 +28,8 @@ class EgitimAsistaniApp extends StatelessWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
+      // Koruma katmanı: dokunma kilidi ve kapanınca yeniden açma bayrağı (bütün ekranların üstünde).
+      builder: (context, child) => AppGuardLayer(services: services, child: child ?? const SizedBox.shrink()),
       home: SetupScreen(services: services),
     );
   }

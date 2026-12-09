@@ -73,6 +73,20 @@ class SystemChannel {
   static Future<void> stopPlayback() => _ch.invokeMethod<void>('stopPlayback');
 
   /// Uzun işlerde (alıştırma) ekranın kapanmasını engeller.
+  /// Android: ekran sabitleme (açıkken Ana ekran / Son uygulamalar çalışmaz). iPhone'da etkisizdir.
+  static Future<void> lockTask(bool on) async {
+    try {
+      await _ch.invokeMethod<void>('lockTask', {'on': on});
+    } catch (_) {}
+  }
+
+  /// "Programı kapat": uygulamayı bilerek kapatır.
+  static Future<void> exitApp() async {
+    try {
+      await _ch.invokeMethod<void>('exitApp');
+    } catch (_) {}
+  }
+
   static Future<void> keepScreenOn(bool on) async {
     try {
       await _ch.invokeMethod<void>('keepScreenOn', {'on': on});

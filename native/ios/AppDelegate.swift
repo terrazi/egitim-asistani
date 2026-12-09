@@ -2,6 +2,7 @@
 // tools/ios_yamala.py bunu ios/Runner/AppDelegate.swift olarak kopyalar.
 // Flutter 3.41+ UIScene yaşam döngüsü: eklentiler ve kanal
 // didInitializeImplicitFlutterEngine içinde kaydedilir.
+import AppIntents
 import AVFoundation
 import Flutter
 import UIKit
@@ -92,6 +93,11 @@ import UniformTypeIdentifiers
         let on = args["on"] as? Bool ?? false
         DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on }
         result(nil)
+
+      // "Programı kapat": uygulama bilerek kapatılır (Kestirmeler otomasyonu yeniden açmaz).
+      case "exitApp":
+        result(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { exit(0) }
 
       case "pickDocument":
         pickFiles(pack: false, result: result)
@@ -242,5 +248,25 @@ import UniformTypeIdentifiers
     let r = pendingPick
     pendingPick = nil
     r?(nil)
+  }
+}
+
+/// Kestirmeler'deki "Eğitim Asistanım kapatılınca yeniden aç" otomasyonu programa sorar (eski Sesli Kontrol'deki düzen):
+/// Otomasyon > Uygulama > Eğitim Asistanım > "Kapatıldığında" > bu eylem > "Eğer Evet ise" > "Uygulamayı Aç: Eğitim Asistanım".
+/// Program "Programı kapat" düğmesiyle bilerek kapatıldıysa ya da "Kapanma engeli" kapalıysa Hayır; başka her kapanmada Evet döner.
+/// Bayraklar uygulamanın ayarlarından okunur (shared_preferences: "flutter." önekli anahtarlar).
+@available(iOS 16.0, *)
+struct ReopenQuestionIntent: AppIntent {
+  static var title: LocalizedStringResource = "Yeniden açılsın mı"
+  static var description = IntentDescription(
+    "Eğitim Asistanım bilerek kapatıldıysa Hayır, başka her kapanmada Evet döner. Otomasyonda: Evet ise Eğitim Asistanım'ı aç.")
+  static var openAppWhenRun: Bool = false
+
+  @MainActor
+  func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
+    let defaults = UserDefaults.standard
+    let guardOn = defaults.object(forKey: "flutter.closeGuard") as? Bool ?? true
+    let allowed = defaults.object(forKey: "flutter.reopenAllowed") as? Bool ?? false
+    return .result(value: guardOn && allowed)
   }
 }

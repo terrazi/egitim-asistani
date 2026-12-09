@@ -244,6 +244,28 @@ class SettingsStore extends ChangeNotifier {
     await _p.setBool('serialCamera', v);
   }
 
+  // ----------------------------------------------------------- koruma (eski Sesli Kontrol'deki gibi)
+
+  /// Kapanma engeli: program yalnız "Programı kapat" düğmesiyle kapanır (geri tuşu çıkmaz;
+  /// başka yolla kapanırsa telefonun otomasyonu yeniden açar).
+  bool get closeGuard => _p.getBool('closeGuard') ?? true;
+  Future<void> setCloseGuard(bool v) async {
+    await _p.setBool('closeGuard', v);
+  }
+
+  /// Program kapanınca yeniden açılsın mı (iPhone'daki "Yeniden açılsın mı" eylemi bunu okur):
+  /// program öne gelince true, "Programı kapat" ile kapatılınca false.
+  bool get reopenAllowed => _p.getBool('reopenAllowed') ?? false;
+  Future<void> setReopenAllowed(bool v) async {
+    await _p.setBool('reopenAllowed', v);
+  }
+
+  /// Ekran kilitliyken ekranı karart (pil ve dikkat dağılmaması için).
+  bool get dimOnLock => _p.getBool('dimOnLock') ?? true;
+  Future<void> setDimOnLock(bool v) async {
+    await _p.setBool('dimOnLock', v);
+  }
+
   // ----------------------------------------------------------- Sınav (tarama) ayarları
   // Varsayılanlar ve sınırlar Windows programıyla aynıdır.
 

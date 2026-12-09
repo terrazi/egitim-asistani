@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../core/exam_timer.dart';
+import 'app_guard.dart';
 import 'app_theme.dart';
 import 'main_shell.dart';
 import 'settings_screen.dart';
@@ -122,6 +123,20 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    // Kapanma engeli: geri tuşu programdan çıkmaz; program yalnız "Programı kapat" ile kapanır.
+    return PopScope(
+      canPop: !widget.services.settings.closeGuard,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('Programı kapatmak için "Programı kapat" düğmesini kullanın.')));
+      },
+      child: _body(context, theme, muted),
+    );
+  }
+
+  Widget _body(BuildContext context, ThemeData theme, Color muted) {
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -201,6 +216,26 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
                     subtitle: 'Yapay zeka sana soru sorsun, yanlışını açıklasın; kitaplarını ve bilgi bankanı çalış.',
                     color: AppTheme.egitim,
                     onTap: () => _open(ShellMode.egitim),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: AppGuard.lock,
+                          icon: const Icon(Icons.lock_outline),
+                          label: const Text('Ekranı kilitle'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => AppGuard.closeApp(widget.services),
+                          icon: const Icon(Icons.power_settings_new),
+                          label: const Text('Programı kapat'),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 14),
                   Card(
