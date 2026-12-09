@@ -169,6 +169,14 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Öğrenme modunda: cevap verilince açıklama kendiliğinden gelsin
+  /// (her seferinde "Açıkla"ya basmaya gerek kalmaz).
+  bool get autoExplain => _p.getBool('autoExplain') ?? false;
+  Future<void> setAutoExplain(bool v) async {
+    await _p.setBool('autoExplain', v);
+    notifyListeners();
+  }
+
   // ----------------------------------------------------------- kamera
 
   CameraSourceConfig get camera {

@@ -135,6 +135,10 @@ class _LearnScreenState extends State<LearnScreen> {
     if (q != null && s.tts != null && (s.settings.interactionMode != 'goruntulu')) {
       s.tts!.speak(letter == q.answer ? 'Doğru.' : 'Yanlış. Doğru cevap ${q.answer} şıkkı.');
     }
+    // Ayarda "otomatik açıkla" açıksa, butona basmadan açıklamayı getir.
+    if (s.settings.autoExplain) {
+      _explain();
+    }
   }
 
   Future<void> _explain() async {

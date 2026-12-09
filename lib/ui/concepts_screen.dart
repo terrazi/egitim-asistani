@@ -27,17 +27,17 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
   @override
   void initState() {
     super.initState();
-    MainShell.tab.addListener(_onTab);
+    MainShell.active.addListener(_onTab);
     _load();
   }
 
   void _onTab() {
-    if (MainShell.tab.value == 3 && mounted) _load();
+    if (MainShell.active.value == 'kavram' && mounted) _load();
   }
 
   @override
   void dispose() {
-    MainShell.tab.removeListener(_onTab);
+    MainShell.active.removeListener(_onTab);
     _search.dispose();
     super.dispose();
   }

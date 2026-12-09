@@ -33,12 +33,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    MainShell.tab.addListener(_onTab);
+    MainShell.active.addListener(_onTab);
     _learnOld();
   }
 
   void _onTab() {
-    if (MainShell.tab.value == 2 && mounted) _refresh();
+    if (MainShell.active.value == 'kitaplar' && mounted) _refresh();
   }
 
   /// Önceki sürümde eklenmiş belgelerden kavram ve tanımları öğrenir.
@@ -53,7 +53,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _releaseTimer?.cancel();
-    MainShell.tab.removeListener(_onTab);
+    MainShell.active.removeListener(_onTab);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

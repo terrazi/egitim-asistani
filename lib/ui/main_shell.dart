@@ -7,70 +7,106 @@ import 'home_screen.dart';
 import 'learn_screen.dart';
 import 'settings_screen.dart';
 
-/// Ana yapı: alt menüden dört bölüm. Bölümler arasında geçince açık sohbet
-/// ve okuma korunur (IndexedStack).
+/// "Eğitim Asistanım"ın iki ayrı modülü. Ana ekrandan (ModuleHome) seçilir.
+enum ShellMode { sinav, egitim }
+
+/// Bir modülün içi: alt menüden o modülün bölümleri. Bölümler arasında geçince
+/// açık sohbet ve okuma korunur (IndexedStack). Son düğme ("Modüller") ana
+/// ekrandaki modül seçimine döner.
+///  - Sınav : Soru Çöz · Ayarlar
+///  - Eğitim: Öğrenme · Kitaplarım · Bilgi Bankası · Ayarlar
 class MainShell extends StatefulWidget {
-  const MainShell({super.key, required this.services, this.initialIndex = 0});
+  const MainShell({super.key, required this.services, this.mode = ShellMode.egitim, this.initialIndex = 0});
   final AppServices services;
+  final ShellMode mode;
   final int initialIndex;
 
-  /// Bölüm değişince artar; bölümler kendini tazeler.
-  static final ValueNotifier<int> tab = ValueNotifier<int>(0);
+  /// Görünen bölümün kimliği (ask / learn / kitaplar / kavram / ayarlar).
+  /// Bölümler kendi kimliği görününce kendini tazeler.
+  static final ValueNotifier<String> active = ValueNotifier<String>('');
 
   @override
   State<MainShell> createState() => _MainShellState();
 }
 
+class _Section {
+  const _Section(this.id, this.icon, this.selectedIcon, this.label, this.child);
+  final String id;
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final Widget child;
+}
+
 class _MainShellState extends State<MainShell> {
-  late int _index = widget.initialIndex;
+  late final List<_Section> _sections = _build();
+  late int _index = widget.initialIndex.clamp(0, _sections.length - 1).toInt();
+
+  List<_Section> _build() {
+    final s = widget.services;
+    final settings = _Section('ayarlar', Icons.settings_outlined, Icons.settings, 'Ayarlar', SettingsScreen(services: s));
+    if (widget.mode == ShellMode.sinav) {
+      return [
+        _Section('ask', Icons.fact_check_outlined, Icons.fact_check, 'Soru Çöz', AskScreen(services: s)),
+        settings,
+      ];
+    }
+    return [
+      _Section('learn', Icons.school_outlined, Icons.school, 'Öğrenme', LearnScreen(services: s)),
+      _Section(
+        'kitaplar',
+        Icons.library_books_outlined,
+        Icons.library_books,
+        'Kitaplarım',
+        HomeScreen(services: s, onOpenAssistant: _openExam),
+      ),
+      _Section('kavram', Icons.psychology_outlined, Icons.psychology, 'Bilgi Bankası', ConceptsScreen(services: s)),
+      settings,
+    ];
+  }
 
   @override
   void initState() {
     super.initState();
-    MainShell.tab.value = _index;
+    MainShell.active.value = _sections[_index].id;
+  }
+
+  /// Eğitim modülünden "asistana sor": Sınav modülü (Soru Çöz) açılır.
+  void _openExam() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => MainShell(services: widget.services, mode: ShellMode.sinav)),
+    );
   }
 
   void _select(int i) {
+    if (i >= _sections.length) {
+      // "Modüller": ana ekrandaki modül seçimine dön.
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      return;
+    }
     setState(() => _index = i);
-    MainShell.tab.value = i;
+    MainShell.active.value = _sections[i].id;
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.services;
     return Scaffold(
       body: IndexedStack(
         index: _index,
-        children: [
-          AskScreen(services: s),
-          LearnScreen(services: s),
-          HomeScreen(services: s, onOpenAssistant: () => _select(0)),
-          ConceptsScreen(services: s),
-          SettingsScreen(services: s),
-        ],
+        children: [for (final t in _sections) t.child],
       ),
       // Klavye açıkken alt menü gizlenir (yazı alanı daralmasın).
       bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
           ? null
           : NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: _select,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.forum_outlined), selectedIcon: Icon(Icons.forum), label: 'Asistan'),
-          NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'Öğrenme'),
-          NavigationDestination(
-            icon: Icon(Icons.library_books_outlined),
-            selectedIcon: Icon(Icons.library_books),
-            label: 'Kitaplarım',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.psychology_outlined),
-            selectedIcon: Icon(Icons.psychology),
-            label: 'Bilgi Bankası',
-          ),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Ayarlar'),
-        ],
-      ),
+              selectedIndex: _index,
+              onDestinationSelected: _select,
+              destinations: [
+                for (final t in _sections)
+                  NavigationDestination(icon: Icon(t.icon), selectedIcon: Icon(t.selectedIcon), label: t.label),
+                const NavigationDestination(icon: Icon(Icons.apps_outlined), label: 'Modüller'),
+              ],
+            ),
     );
   }
 }

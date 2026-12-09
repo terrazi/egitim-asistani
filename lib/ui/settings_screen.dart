@@ -183,6 +183,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 4),
           Text('Sesli: mikrofonla sor, cevap sesli okunur. Görüntülü: soruyu kameraya göster, cevap sesli '
               'okunur. Hibrit: hem mikrofon hem kamera açık.', style: Theme.of(context).textTheme.bodySmall),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Öğrenme modunda otomatik açıkla'),
+            subtitle: const Text('Açıkken, soruyu cevapladığında açıklama kendiliğinden gelir; '
+                'kapalıyken "Açıkla" düğmesine basman gerekir.'),
+            value: st.autoExplain,
+            onChanged: (v) async {
+              await st.setAutoExplain(v);
+              if (mounted) setState(() {});
+            },
+          ),
 
           // ------------------------------------------------ Mikrofon
           const _Header('Mikrofon', icon: Icons.mic_none, subtitle: 'Sesli soru ve söz kesme için kullanılır'),

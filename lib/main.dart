@@ -22,7 +22,7 @@ class EgitimAsistaniApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Eğitim Asistanı',
+      title: 'Eğitim Asistanım',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),

@@ -7,7 +7,7 @@ import '../app_services.dart';
 import '../core/model_pack.dart';
 import '../core/system_channel.dart';
 import 'library_section.dart';
-import 'main_shell.dart';
+import 'module_home.dart';
 
 enum _Stage { checking, needPack, importing, error }
 
@@ -164,15 +164,16 @@ class _SetupScreenState extends State<SetupScreen> {
 
   Future<void> _goHome() async {
     // iPhone: kütüphane paketleri de kopyalandıysa kurulabilecekleri Ayarlar açılır.
-    var tab = 0;
+    var openSettings = false;
     if (Platform.isIOS && s.libraries.isEmpty) {
       try {
-        if ((await findCopiedLibraryParts()).isNotEmpty) tab = 4;
+        if ((await findCopiedLibraryParts()).isNotEmpty) openSettings = true;
       } catch (_) {}
     }
     if (!mounted) return;
+    // Ana ekran: modül seçimi (Sınav / Eğitim).
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => MainShell(services: s, initialIndex: tab)),
+      MaterialPageRoute<void>(builder: (_) => ModuleHome(services: s, openSettings: openSettings)),
     );
   }
 
@@ -198,7 +199,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 children: [
                   Icon(Icons.school_outlined, size: 64, color: theme.colorScheme.primary),
                   const SizedBox(height: 16),
-                  Text('Eğitim Asistanı', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
+                  Text('Eğitim Asistanım', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
                   const SizedBox(height: 24),
                   ...switch (_stage) {
                     _Stage.checking => [const Center(child: CircularProgressIndicator())],
