@@ -12,6 +12,7 @@ import 'package:egitim_asistani/sinav/exam_frames.dart';
 import 'package:egitim_asistani/sinav/exam_say.dart';
 import 'package:egitim_asistani/sinav/exam_session.dart';
 import 'package:egitim_asistani/sinav/pdf_pages.dart';
+import 'package:egitim_asistani/sinav/question_spotter.dart';
 import 'package:egitim_asistani/ui/engines_screen.dart';
 import 'package:egitim_asistani/ui/learn_screen.dart';
 import 'package:egitim_asistani/ui/main_shell.dart';
@@ -588,6 +589,112 @@ void main() {
     flow.dispose();
   });
 
+  testWidgets('Sınav: otomatik tarama (soru görülünce geri sayım, tarama, soru sayısında kendiliğinden tamamlama; Başla; durdur)', (tester) async {
+    final s = await services(tester, const {
+      'cloudEnabled': true, 'examScanSeconds': 10, 'examAnswerGap': 0, 'examSpokenProgress': false, 'examGapNarration': false,
+      'examAutoQuestionCount': 2,
+    });
+    final cfg = EngineConfig.defaults()
+        .withKey(AiFirm.gemini, 'ANAHTAR')
+        .withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Gemini X', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    var requests = 0;
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
+      requests++;
+      return (
+        status: 200,
+        body: jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'text': '=== CEVAPLAR ===\nSoru 1, A, bir\nSoru 2, B, iki'},
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    });
+    // Sınama hızlı sürsün diye bekleme süreleri kısaltılır (kurallar aynı)
+    final saved = (AutoTiming.gateTick, AutoTiming.gapSeconds, AutoTiming.sequentialMaxWait, AutoTiming.minGap);
+    AutoTiming.gateTick = 0.03;
+    AutoTiming.gapSeconds = 1;
+    AutoTiming.sequentialMaxWait = 0.4;
+    AutoTiming.minGap = 0.3;
+    addTearDown(() {
+      AutoTiming.gateTick = saved.$1;
+      AutoTiming.gapSeconds = saved.$2;
+      AutoTiming.sequentialMaxWait = saved.$3;
+      AutoTiming.minGap = saved.$4;
+    });
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_oto'));
+    var k = 0;
+    ExamFlow make() => ExamFlow(
+          s,
+          measure: (jpeg) async => FrameMeasure(
+            400,
+            1.0,
+            Float32List(signatureRows * signatureCols)..fillRange(0, signatureRows * signatureCols, (k++ * 5).toDouble()),
+            null,
+          ),
+          root: () async => dir,
+        );
+    var flow = make();
+    final said = <String>[];
+    flow.onSay = said.add;
+    var n = 0;
+    Future<Uint8List?> grab() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      return Uint8List.fromList([0xFF, 0xD8, n++ & 0xFF]);
+    }
+
+    var seen = <int>{};
+    Future<QuestionSight?> sighter(Uint8List jpeg) async => QuestionSight()
+      ..numbers.addAll(seen)
+      ..looks = seen.isNotEmpty;
+
+    await tester.runAsync(() async {
+      final done = flow.startAuto(grab, sighter: sighter);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(said, ['Kameranın başlaması için lütfen 1. soruyu okutunuz.']);
+      expect(flow.auto, isTrue);
+      expect(flow.busy, isTrue);
+      seen = {2};
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(said.length, 1, reason: 'başka soru (2) ilk taramayı başlatmaz');
+      seen = {1, 2};
+      await done;
+    });
+    expect(said.sublist(1, 7), ['1. soru görüldü.', 'Beş', 'Dört', 'Üç', 'İki', 'Bir']);
+    expect(requests, 1);
+    expect(flow.session.finished, isTrue, reason: 'soru sayısına ulaşılınca sınav kendiliğinden tamamlanır');
+    expect(said.last, '2 sorunun cevabı okundu. Başka cevap yok. Test tamamlandı. 2 cevap kaydedildi.');
+    expect(said, contains('2 cevap kaydedildi. Bitirmeden önce cevaplar sırayla okunuyor.'));
+    expect([flow.auto, flow.busy], [false, false]);
+
+    // "Başla": beklemeden ve geri sayımsız başlatır; "Durdur" otomatik taramayı bitirir. Yazı tanıma yoksa bu söylenir.
+    await tester.runAsync(() => s.settings.setExamAutoQuestionCount(0));
+    flow.dispose();
+    flow = make()..onSay = said.add;
+    said.clear();
+    expect(flow.autoGo(), isFalse, reason: 'otomatik tarama yokken Başla reddedilir');
+    await tester.runAsync(() async {
+      final done = flow.startAuto(grab);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(said.first, sayStartingNew, reason: 'tamamlanan testten sonra yeni sınav');
+      expect(said, contains(sayAutoNoReader));
+      expect(flow.autoGo(), isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(flow.phase, ExamPhase.scanning);
+      expect(said, isNot(contains('Beş')));
+      await flow.stop();
+      await done;
+    });
+    expect([flow.auto, flow.busy, flow.status], [false, false, sayAutoStopped]);
+    flow.dispose();
+  });
+
   test('Sınav sesli komutları: Windows ile aynı söylenişler', () {
     expect(examCommandOf('Taramayı başlat.'), ExamCommand.scan);
     expect(examCommandOf('başlat'), ExamCommand.scan);
@@ -618,6 +725,9 @@ void main() {
     expect(examCommandOf('Hayır'), ExamCommand.no);
     expect(examCommandOf('devam'), ExamCommand.goOn);
     expect(examCommandOf('Yardım'), ExamCommand.help);
+    expect(examCommandOf('Otomatik başlat'), ExamCommand.auto);
+    expect(examCommandOf('otomatik taramayı başlat'), ExamCommand.auto);
+    expect(examCommandOf('Sınavı başlat'), ExamCommand.auto);
     expect(examCommandOf('Yirmi birinci sorunun cevabını tekrarla'), ExamCommand.answer);
     expect(examAnswerNumber('Yirmi birinci sorunun cevabını tekrarla'), 21);
     expect(examCommandOf(''), isNull);

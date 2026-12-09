@@ -403,6 +403,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          const _Sub('Otomatik tarama'),
+          _IntChoice(
+            label: 'Sınavın soru sayısı (0: belirtilmedi)',
+            value: st.examAutoQuestionCount,
+            values: const [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 75, 80, 90, 100, 120, 150, 200, 250, 300],
+            onChanged: (v) async {
+              await st.setExamAutoQuestionCount(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          _IntChoice(
+            label: 'Başlangıç sorusu',
+            value: st.examAutoFirstNumber,
+            values: const [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 21, 26, 31, 41, 51, 61, 76, 81, 101],
+            onChanged: (v) async {
+              await st.setExamAutoFirstNumber(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          _timeSwitch(
+            'Kamera açılış saati kullan',
+            st.examAutoOpenEnabled,
+            st.examAutoOpenMinutes,
+            (v) => st.setExamAutoOpenEnabled(v),
+            (m) => st.setExamAutoOpenMinutes(m),
+          ),
+          _timeSwitch(
+            'En geç başlama saati kullan',
+            st.examAutoLatestEnabled,
+            st.examAutoLatestMinutes,
+            (v) => st.setExamAutoLatestEnabled(v),
+            (m) => st.setExamAutoLatestMinutes(m),
+          ),
+          const Text(
+            'Sınav sekmesindeki “Otomatik tarama” düğmesine (ya da “otomatik başlat” komutuna) basınca program “Kameranın başlaması '
+            'için lütfen 1. soruyu okutunuz” der (açılış saati kullanılıyorsa o saati bekler). İlk tarama şu üç yoldan hangisi önce '
+            'gelirse onunla başlar: kamera başlangıç sorusunu görür (“1. soru görüldü”, beşten geri sayım); en geç başlama saati gelir '
+            '(on beşten geri sayım); ya da “Başla” dersin. Sonra taramalar sırayla sürer: cevaplar okununca sıradaki soru istenir; soru '
+            'görülünce, en geç 45 saniye sonra başlar. Okunamayan soru yalnız hatırlatılır (“Eksik sorular: 7 ve 12”); son soru '
+            'cevaplandığında eksik varsa okutman için 2 dakika verilir. Soru sayısına ulaşılınca cevaplar baştan okunur ve sınav '
+            'tamamlanır. Bölümler açıksa soru sayısı oradan alınır ve bölüm sonunda sonraki bölüme kendiliğinden geçilir.',
+          ),
           const _Sub('Okuma komutları'),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -963,6 +1005,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// Sayı seçtiren satır (seçenekler arasında yoksa geçerli değer de listeye eklenir).
+  /// Açma/kapama + saat seçimi (gün içi dakika).
+  Widget _timeSwitch(String title, bool on, int minutes, Future<void> Function(bool) setOn, Future<void> Function(int) setMinutes) {
+    return Row(
+      children: [
+        Expanded(
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(title),
+            value: on,
+            onChanged: (v) async {
+              await setOn(v);
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
+        if (on)
+          TextButton(
+            onPressed: () async {
+              final picked = await showTimePicker(
+                context: context,
+                initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+              );
+              if (picked == null) return;
+              await setMinutes(picked.hour * 60 + picked.minute);
+              if (mounted) setState(() {});
+            },
+            child: Text(ExamTimer.label(minutes)),
+          ),
+      ],
+    );
+  }
+
   bool _kindAvailable(CameraKind k) {
     if (k == CameraKind.usb) return Platform.isAndroid && UvcCameraSource.supported;
     return true;

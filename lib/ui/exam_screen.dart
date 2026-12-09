@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -9,6 +10,8 @@ import '../audio/stt_service.dart';
 import '../sinav/exam_commands.dart';
 import '../sinav/exam_flow.dart';
 import '../sinav/exam_say.dart';
+import '../sinav/jpeg_pdf.dart';
+import '../sinav/question_spotter.dart';
 import 'app_guard.dart';
 import 'main_shell.dart';
 import 'widgets.dart';
@@ -170,10 +173,18 @@ class _ExamScreenState extends State<ExamScreen> {
     String? why;
     switch (command) {
       case ExamCommand.scan:
-        if (_flow.busy) {
+        if (_flow.auto) {
+          _flow.autoGo(); // otomatik tarama beklerken "Başla": beklemeden başlatır
+        } else if (_flow.busy) {
           why = 'Önce süren işlem bitmeli ya da durdurulmalı.';
         } else {
           unawaited(_scan());
+        }
+      case ExamCommand.auto:
+        if (_flow.busy) {
+          why = 'Önce süren işlem bitmeli ya da durdurulmalı.';
+        } else {
+          unawaited(_auto());
         }
       case ExamCommand.stop:
         await _flow.stop();
@@ -325,6 +336,31 @@ class _ExamScreenState extends State<ExamScreen> {
     await _flow.startScan(source.captureJpeg);
   }
 
+  /// Otomatik tarama: karedeki soruyu görmek için telefondaki yazı tanıma kullanılır (yoksa tarama süreyle / "Başla" ile başlar).
+  Future<void> _auto() async {
+    await _openCamera();
+    final source = _source;
+    if (source == null) {
+      _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
+      return;
+    }
+    Future<QuestionSight?> sight(Uint8List jpeg) async {
+      final info = jpegInfo(jpeg);
+      if (info == null) return null;
+      return questionSight(await s.ocr.readLines(jpeg, info.$1, info.$2));
+    }
+
+    // Yazı tanıma bu cihazda çalışıyor mu: bir kare denenir
+    var reader = true;
+    try {
+      final first = await source.captureJpeg();
+      if (first != null) await sight(first);
+    } catch (_) {
+      reader = false;
+    }
+    await _flow.startAuto(source.captureJpeg, sighter: reader ? sight : null);
+  }
+
   /// Ekranda kısa uyarı. "Uyarıları sesli söyle" açıksa (ve program o an başka bir şey okumuyorsa) sesli de söylenir.
   void _snack(String m, {bool spoken = false}) {
     if (!mounted) return;
@@ -412,9 +448,14 @@ class _ExamScreenState extends State<ExamScreen> {
                 runSpacing: 8,
                 children: [
                   FilledButton.icon(
-                    onPressed: _flow.busy ? null : _scan,
+                    onPressed: _flow.auto ? _flow.autoGo : (_flow.busy ? null : _scan),
                     icon: const Icon(Icons.play_arrow),
                     label: const Text('Taramayı başlat'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.auto),
+                    icon: const Icon(Icons.autorenew),
+                    label: const Text('Otomatik tarama'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _flow.busy ? null : _sendPdf,
@@ -516,7 +557,7 @@ class _ExamScreenState extends State<ExamScreen> {
                   child: Text(
                     'Sesli komutlar: “taramayı başlat”, “durdur”, “PDF gönder”, “tekrar oku”, “yeni test”, “durum”, '
                     '“cevapları tekrarla”, “son cevabı tekrarla”, “beşinci sorunun cevabını tekrarla”, “cevapsız soruları söyle”, '
-                    '“bölümü tamamla”, “testi bitir”, “yardım”, “bir daha söyle”.'
+                    '“bölümü tamamla”, “testi bitir”, “otomatik başlat”, “yardım”, “bir daha söyle”.'
                     '${_heard.isEmpty ? '' : ' Duyulan: $_heard'}',
                     style: theme.textTheme.bodySmall,
                   ),

@@ -41,7 +41,7 @@ const String sayAllSectionsDone = 'Bütün bölümler tamamlandı.';
 const String saySectionFolderFailed = 'Yeni bölümün klasörü açılamadı. Test tamamlanıyor.';
 
 const String sayHelpText =
-    'Komutlar: Taramayı başlat. Durdur. PDF gönder. Tekrar oku. Cevapları tekrarla. Son cevabı tekrarla. Beşinci sorunun cevabını '
+    'Komutlar: Taramayı başlat. Otomatik başlat. Durdur. PDF gönder. Tekrar oku. Cevapları tekrarla. Son cevabı tekrarla. Beşinci sorunun cevabını '
     'tekrarla. Cevapsız soruları söyle. Bölümü tamamla. Testi bitir. Yeni test. Durum. Söylediğimi duymadıysanız bir daha söyle deyin.';
 
 const List<String> _ones = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'];
@@ -198,3 +198,160 @@ int? spokenNumber(List<String> words) {
   }
   return null;
 }
+
+// ================= Otomatik zamanlı başlatma (Windows: sk/say.py; eski iPhone Sesli Kontrol: AutoStart) =================
+
+/// Süreler (sn). Sınamada kısaltılabilsin diye değiştirilebilir alanlardır; kurallar aynıdır.
+class AutoTiming {
+  static int questionCountdown = 5; // soru görülünce geri sayım
+  static int deadlineCountdown = 15; // en geç başlama saati dolunca geri sayım
+  static double unreadSeconds = 20; // soru yapısı görünüp numarası bu kadar süre okunamazsa yine de başlanır
+  static int unreadResetLooks = 3;
+  static double minGap = 30; // "soruyu okutunuz" dendikten sonra en geç başlama tetiği en erken bu kadar sn sonra çalışır
+  static double gateTick = 1; // kapının nabzı
+  static int gapSeconds = 15; // iki tarama arasındaki boşluk
+  static double sequentialMaxWait = 30; // sonraki taramalarda soru görülmese de en geç bu kadar sn sonra başlanır
+  static double missingWindow = 120; // son aşamada eksik soruları okutmak için verilen süre
+  static const double recentPast = 6 * 3600;
+  static const int tailQuestions = 5;
+  static const int tailStaleScans = 2;
+  static const int firstNumberMax = 300;
+  static const int questionCountMax = 300;
+  static const double finalGap = 1;
+
+  /// Art arda bu kadar taramada soru bulunamazsa tarama kendiliğinden kapanır (soru sayısı girilmişse 20, yoksa 10).
+  static int Function(int count) emptyScanLimit = (count) => count > 0 ? 20 : 10;
+}
+
+const String sayAutoRetry = 'Tarama yeniden denenecek.';
+const String sayAutoStopped = 'Otomatik tarama durduruldu.';
+const String sayAutoNoReader =
+    'Bu cihazda yazı tanıma kullanılamıyor; soru kamerada görülünce başlama çalışmaz. Tarama süre dolunca ya da başla deyince başlar.';
+const String saySeriesGetReady = 'Hazır olun.';
+const String saySeriesGo = 'Başladı.';
+
+const List<String> _countOnes = ['', 'Bir', 'İki', 'Üç', 'Dört', 'Beş', 'Altı', 'Yedi', 'Sekiz', 'Dokuz'];
+
+/// Geri sayımda söylenen sayı: "Beş", "On", "On beş", "Yirmi"; ötesi rakamla.
+String countWord(int n) {
+  if (n >= 1 && n <= 9) return _countOnes[n];
+  if (n == 10) return 'On';
+  if (n >= 11 && n <= 19) return 'On ${_countOnes[n - 10].replaceAll('İ', 'i').toLowerCase()}';
+  if (n == 20) return 'Yirmi';
+  return '$n';
+}
+
+/// Başlangıç sorusundan itibaren cevabı alınmamış en küçük numara.
+int nextMissing(int first, Set<int> answered) {
+  var number = first < 1 ? 1 : first;
+  while (answered.contains(number)) {
+    number++;
+  }
+  return number;
+}
+
+bool examComplete(int count, int nextMissingNumber) => count > 0 && nextMissingNumber > count;
+
+/// Bakışta taramayı başlatacak soru var mı; varsa numarası. Hiç cevap yokken yalnız istenen (başlangıç) soru tetikler; sonrasında istenen
+/// numara ya da daha ilerisindeki CEVAPSIZ bir soru yeter. [limit]: soru sayısı biliniyorsa ondan büyük numara soru sayılmaz (0: sınır yok).
+int? acceptedQuestion(Set<int> seen, int ask, Set<int> answered, {int limit = 0}) {
+  if (answered.isEmpty) return seen.contains(ask) ? ask : null;
+  int? best;
+  for (final n in seen) {
+    if (n >= ask && !answered.contains(n) && (limit <= 0 || n <= limit) && (best == null || n < best)) best = n;
+  }
+  return best;
+}
+
+/// Sıradaki YENİ soru: cevabı alınmış en büyük numaranın bir fazlası; hiç cevap yoksa başlangıç sorusu.
+int nextNew(int first, Set<int> answered) {
+  final start = first < 1 ? 1 : first;
+  if (answered.isEmpty) return start;
+  final next = answered.reduce((a, b) => a > b ? a : b) + 1;
+  return next > start ? next : start;
+}
+
+List<int> missingBetween(int first, int upTo, Set<int> answered) {
+  final start = first < 1 ? 1 : first;
+  return [for (var n = start; n <= upTo; n++) if (!answered.contains(n)) n];
+}
+
+int missingLimit(int count, Set<int> answered) {
+  var highest = 0;
+  for (final n in answered) {
+    if ((count <= 0 || n <= count) && n > highest) highest = n;
+  }
+  return highest;
+}
+
+/// Son aşama mı: soru sayısı belli, sona gelinmiş (ya da sona yakınken art arda tarama yeni cevap getirmemiş) ama eksik var.
+bool autoClosingPhase(int count, int first, Set<int> answered, {int staleScans = 0}) {
+  if (count <= 0) return false;
+  final highest = missingLimit(count, answered);
+  final reached = highest >= count ||
+      (highest >= 1 && highest >= count - AutoTiming.tailQuestions && staleScans >= AutoTiming.tailStaleScans);
+  return reached && missingBetween(first, count, answered).isNotEmpty;
+}
+
+/// Gün içi dakikanın (0–1439) kastettiği ana şimdiden kaç saniye var (eksi: geçmişte). Bugün henüz gelmediyse bugünkü saat; son 6 saat
+/// içinde geçtiyse o geçmiş an (saati gelmiş sayılır); daha eskiyse yarınki saat.
+int momentSeconds(int minutes, int nowSecondsOfDay) {
+  final target = minutes.clamp(0, 24 * 60 - 1).toInt() * 60;
+  final delta = target - nowSecondsOfDay;
+  if (delta > 0) return 86400 - delta <= AutoTiming.recentPast ? delta - 86400 : delta;
+  return -delta <= AutoTiming.recentPast ? delta : delta + 86400;
+}
+
+/// Söylenen saat: "9:05"
+String clockText(int minutes) {
+  final m = minutes.clamp(0, 24 * 60 - 1).toInt();
+  return '${m ~/ 60}:${(m % 60).toString().padLeft(2, '0')}';
+}
+
+String autoWaiting(String clock) => 'Kamera açılış saati $clock.';
+
+String autoShow([int? number]) => number == null
+    ? 'Kameranın başlaması için lütfen sıradaki soruyu okutunuz.'
+    : 'Kameranın başlaması için lütfen $number. soruyu okutunuz.';
+
+String autoMissing(List<int> numbers) => '${numbers.length == 1 ? 'Eksik soru: ' : 'Eksik sorular: '}${compactList(numbers)}.';
+
+String autoGap(int seconds, int next, [List<int> missing = const []]) {
+  final ask = 'Yeni iki sayfalık tarama için $next. soruyu ya da istediğiniz bir soruyu kameraya gösterin. '
+      'Soru görülünce, en geç ${seconds + AutoTiming.sequentialMaxWait.toInt()} saniye sonra başlar.';
+  return missing.isEmpty ? ask : '${autoMissing(missing)} İsterseniz sonra okutabilirsiniz. $ask';
+}
+
+String autoCompleted(List<int> done, [List<int> remaining = const []]) {
+  final lead = done.length == 1 ? 'Eksik olan ${done.first}. soru tamamlandı.' : 'Eksik sorulardan ${compactList(done)} tamamlandı.';
+  if (remaining.isEmpty) return '$lead Eksik soru kalmadı.';
+  return '$lead${remaining.length == 1 ? ' Kalan eksik soru: ' : ' Kalan eksik sorular: '}${compactList(remaining)}.';
+}
+
+String autoClosing(List<int> missing, int seconds, {required bool section}) {
+  final time = seconds % 60 == 0 ? '${seconds ~/ 60} dakikanız' : '$seconds saniyeniz';
+  return '${autoMissing(missing)} Tamamlamak için $time var; soruyu kameraya gösterin. '
+      'Göstermezseniz ${section ? 'bölüm' : 'sınav'} kendiliğinden tamamlanır.';
+}
+
+String autoWindowOver({required bool section}) => section ? 'Süre doldu. Bölüm tamamlanıyor.' : 'Süre doldu. Sınav tamamlanıyor.';
+
+String autoSeen(int number) => '$number. soru görüldü.';
+
+String autoLost([int? number]) =>
+    number == null ? 'Soru görünmüyor. Lütfen yeniden okutunuz.' : '$number. soru görünmüyor. Lütfen yeniden okutunuz.';
+
+String autoDeadline(int? number, int seconds) =>
+    '${number == null ? 'Soru okutulmadı.' : '$number. soru okutulmadı.'} Kayıt $seconds saniye sonra kendiliğinden başlayacak.';
+
+String autoUnread([int? number]) =>
+    number == null ? 'Sorunun numarası okunamadı, yine de başlıyorum.' : '$number. soru okunamadı, yine de başlıyorum.';
+
+String autoResumeReport(int answered, int total, [int? last]) {
+  var text = 'Önceki sınav yarıda kalmış. ';
+  text += total > 0 ? '$total sorudan $answered soru cevaplandı' : '$answered soru cevaplandı';
+  if (last != null) text += '; son cevaplanan $last. soru';
+  return '$text. Kaldığı yerden devam ediyorum.';
+}
+
+String autoEmptyStop(int scans) => 'Art arda $scans taramada soru bulunamadı. Sınav kapatılıyor.';

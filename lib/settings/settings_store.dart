@@ -294,6 +294,31 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Cevapları sesli oku.
+  // ---- otomatik tarama (eski iPhone Sesli Kontrol: otomatik zamanlı başlatma)
+
+  /// Kamera açılış saati kullan / saat (gün içi dakika).
+  bool get examAutoOpenEnabled => _p.getBool('examAutoOpenEnabled') ?? false;
+  Future<void> setExamAutoOpenEnabled(bool v) => _setBool('examAutoOpenEnabled', v);
+  int get examAutoOpenMinutes => (_p.getInt('examAutoOpenMinutes') ?? 9 * 60).clamp(0, 1439).toInt();
+  Future<void> setExamAutoOpenMinutes(int v) => _setInt('examAutoOpenMinutes', v.clamp(0, 1439).toInt());
+
+  /// En geç başlama saati kullan: soru okutulmasa da o saatte geri sayımla başlanır.
+  bool get examAutoLatestEnabled => _p.getBool('examAutoLatestEnabled') ?? false;
+  Future<void> setExamAutoLatestEnabled(bool v) => _setBool('examAutoLatestEnabled', v);
+  int get examAutoLatestMinutes => (_p.getInt('examAutoLatestMinutes') ?? 9 * 60 + 10).clamp(0, 1439).toInt();
+  Future<void> setExamAutoLatestMinutes(int v) => _setInt('examAutoLatestMinutes', v.clamp(0, 1439).toInt());
+
+  /// Başlangıç sorusu ve sınavın soru sayısı (0: belirtilmedi; ulaşılınca cevaplar baştan okunur ve sınav tamamlanır).
+  int get examAutoFirstNumber => (_p.getInt('examAutoFirstNumber') ?? 1).clamp(1, 300).toInt();
+  Future<void> setExamAutoFirstNumber(int v) => _setInt('examAutoFirstNumber', v.clamp(1, 300).toInt());
+  int get examAutoQuestionCount => (_p.getInt('examAutoQuestionCount') ?? 0).clamp(0, 300).toInt();
+  Future<void> setExamAutoQuestionCount(int v) => _setInt('examAutoQuestionCount', v.clamp(0, 300).toInt());
+
+  Future<void> _setInt(String key, int v) async {
+    await _p.setInt(key, v);
+    notifyListeners();
+  }
+
   // ---- okuma komutları ve bölümler (eski iPhone Sesli Kontrol'deki seçenekler; üç sürümde aynı)
 
   /// "Testi bitir" onaylanınca cevaplar (numara ve şık) okunur, sonra Devam / Tekrar / Bitir sorulur.

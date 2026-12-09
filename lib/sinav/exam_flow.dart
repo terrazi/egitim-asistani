@@ -19,8 +19,9 @@ import 'exam_say.dart';
 import 'exam_session.dart';
 import 'jpeg_pdf.dart';
 import 'pdf_pages.dart';
+import 'question_spotter.dart';
 
-enum ExamPhase { idle, scanning, preparing, sending, reading, asking }
+enum ExamPhase { idle, scanning, preparing, sending, reading, asking, waiting }
 
 /// Sorulan soru (testi bitir onayı, Devam / Tekrar / Bitir, yeni bölüm): ekranda düğme, sesle cevap.
 class ExamMenu {
@@ -77,7 +78,7 @@ class ExamFlow extends ChangeNotifier {
   int _rejected = 0;
   bool _disposed = false;
 
-  bool get busy => phase != ExamPhase.idle;
+  bool get busy => phase != ExamPhase.idle || auto;
 
   static Future<Directory?> _defaultRoot() async {
     try {
@@ -461,14 +462,317 @@ class ExamFlow extends ChangeNotifier {
       return;
     }
     if (answer == null) await _say(sayNextSectionDefault);
+    if (await _advanceSection()) _set(ExamPhase.idle, _readyText);
+  }
+
+  /// Sıradaki bölüme geçer ve duyurur. Klasör açılamazsa test tamamlanır ve false döner.
+  Future<bool> _advanceSection() async {
     session.nextSection();
     if (await _folder() == null && await _root() != null) {
       await _completeTest('$saySectionFolderFailed ');
-      return;
+      return false;
     }
     await _saveAnswersState();
     await _say(sectionStart(session.section, session.sectionQuestions));
-    _set(ExamPhase.idle, _readyText);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- otomatik tarama (eski iPhone Sesli Kontrol: otomatik zamanlı başlatma)
+
+  /// Otomatik tarama sürüyor (taramalar arasında beklenirken de true).
+  bool auto = false;
+  bool _go = false;
+
+  /// Gün içinde geçen saniye (sınamada değiştirilir).
+  int Function() secondsOfDay = () {
+    final n = DateTime.now();
+    return n.hour * 3600 + n.minute * 60 + n.second;
+  };
+
+  final Stopwatch _autoClock = Stopwatch()..start();
+  double get _nowSeconds => _autoClock.elapsedMicroseconds / 1e6;
+
+  /// Sınavın (bölümlü sınavda bölümün) soru sayısı; 0: belirtilmedi.
+  int get _autoCount => session.section > 0 ? session.sectionQuestions : s.settings.examAutoQuestionCount;
+  int get _autoFirst => session.section > 0 ? 1 : s.settings.examAutoFirstNumber;
+
+  /// Otomatik tarama: açılış saati beklenir, "N. soruyu okutunuz" denir; soru kamerada görülünce (ya da en geç başlama saati gelince, ya da
+  /// "Başla" denince) geri sayımla tarama başlar. Cevaplar okununca sıradaki tarama için yeniden beklenir; soru sayısına ulaşılınca sınav
+  /// kendiliğinden tamamlanır. [sighter]: karedeki soruları bulur (yazı tanıma); null ise soru görme çalışmaz, süreyle başlanır.
+  Future<bool> startAuto(
+    Future<Uint8List?> Function() grab, {
+    Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
+  }) async {
+    if (busy) return false;
+    if (!_modelsReady()) return false;
+    _cancel = false;
+    error = '';
+    notes.clear();
+    auto = true;
+    _go = false;
+    try {
+      await _autoRun(grab, sighter);
+    } finally {
+      auto = false;
+    }
+    _set(ExamPhase.idle, _cancel ? sayAutoStopped : _readyText);
+    return true;
+  }
+
+  /// "Başla": otomatik tarama beklerken beklemeden başlatır.
+  bool autoGo() {
+    if (!auto) return false;
+    _go = true;
+    return true;
+  }
+
+  /// [seconds] kadar bekler. Dönüş: 'cancel' (durduruldu) | 'go' ("Başla" dendi) | null (süre doldu).
+  Future<String?> _pause(double seconds) async {
+    final end = _nowSeconds + seconds;
+    while (true) {
+      if (_cancel || _disposed) return 'cancel';
+      if (_go) return 'go';
+      final left = end - _nowSeconds;
+      if (left <= 0) return null;
+      await Future<void>.delayed(Duration(milliseconds: left < 0.05 ? (left * 1000).ceil() : 50));
+    }
+  }
+
+  Future<QuestionSight?> _look(
+    Future<Uint8List?> Function() grab,
+    Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
+  ) async {
+    if (sighter == null) return null;
+    try {
+      final jpeg = await grab();
+      return jpeg == null ? null : await sighter(jpeg);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Taramayı başlatacak tetiği bekler: ('question', n) | ('deadline', null) | ('unreadable', null) | ('command', null) | null (durduruldu).
+  /// [missing] verilirse (son aşama) yalnız eksik sorulardan biri tetikler.
+  Future<(String, int?)?> _gate(
+    Future<Uint8List?> Function() grab,
+    Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
+    int ask,
+    Set<int> answered,
+    int limit,
+    double? deadline, {
+    List<int>? missing,
+  }) async {
+    double? unreadSince;
+    var missed = 0;
+    while (!_cancel && !_disposed) {
+      if (_go) return ('command', null);
+      final sight = await _look(grab, sighter);
+      final now = _nowSeconds;
+      if (sight != null) {
+        int? number;
+        if (missing != null) {
+          for (final n in sight.numbers) {
+            if (missing.contains(n) && (number == null || n < number)) number = n;
+          }
+        } else {
+          number = acceptedQuestion(sight.numbers, ask, answered, limit: limit);
+        }
+        if (number != null) return ('question', number);
+        if (missing == null) {
+          // Soru yapısı görünüyor ama HİÇBİR numara okunamıyor (numarası okunan eski sayfa "okunamıyor" sayılmaz)
+          if (sight.looks && sight.numbers.isEmpty) {
+            missed = 0;
+            unreadSince ??= now;
+            if (now - unreadSince >= AutoTiming.unreadSeconds) return ('unreadable', null);
+          } else {
+            missed++;
+            if (missed >= AutoTiming.unreadResetLooks) unreadSince = null;
+          }
+        }
+      }
+      if (deadline != null && now >= deadline) return ('deadline', null);
+      if (await _pause(AutoTiming.gateTick) == 'cancel') break;
+    }
+    return null;
+  }
+
+  /// Geri sayım (saniyede bir sayı). [watch]: görülen soru; sayım sürerken kadrajdan çıkarsa söylenir ve false döner (tarama başlamaz).
+  Future<bool> _countdown(
+    int seconds, {
+    int? watch,
+    Future<Uint8List?> Function()? grab,
+    Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
+  }) async {
+    for (var k = seconds; k >= 1; k--) {
+      final began = _nowSeconds;
+      await _say(countWord(k));
+      if (_cancel) return false;
+      if (watch != null && k == 3 && grab != null) {
+        final sight = await _look(grab, sighter);
+        if (sight != null && !sight.numbers.contains(watch) && !sight.looks) {
+          await _say(autoLost(watch));
+          return false;
+        }
+      }
+      final left = AutoTiming.gateTick - (_nowSeconds - began);
+      if (left > 0) await Future<void>.delayed(Duration(milliseconds: (left * 1000).round()));
+      if (_cancel) return false;
+    }
+    return !_cancel;
+  }
+
+  Future<void> _autoRun(
+    Future<Uint8List?> Function() grab,
+    Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
+  ) async {
+    final resumed = session.answers.isNotEmpty && !session.finished;
+    await _beginExam();
+    if (resumed) {
+      await _say(autoResumeReport(session.answers.length, _autoCount, session.answers.keys.reduce((a, b) => a > b ? a : b)));
+    }
+    if (sighter == null) await _say(sayAutoNoReader);
+    double? deadlineAt;
+    var startedByCommand = false;
+    if (!resumed) {
+      if (s.settings.examAutoOpenEnabled) {
+        final minutes = s.settings.examAutoOpenMinutes;
+        final wait = momentSeconds(minutes, secondsOfDay());
+        if (wait > 0) {
+          _set(ExamPhase.waiting, 'Kamera açılış saati bekleniyor: ${clockText(minutes)}');
+          await _say(autoWaiting(clockText(minutes)));
+          final paused = await _pause(wait.toDouble());
+          if (paused == 'cancel') return;
+          startedByCommand = paused == 'go';
+        }
+      }
+      if (s.settings.examAutoLatestEnabled) {
+        final latest = momentSeconds(s.settings.examAutoLatestMinutes, secondsOfDay());
+        deadlineAt = _nowSeconds + (latest > 0 ? latest : 0);
+      }
+    }
+    var firstRound = true;
+    var empty = 0;
+    List<int>? reminded;
+    while (!_cancel && !_disposed) {
+      final count = _autoCount, first = _autoFirst;
+      final answered = session.answers.keys.toSet();
+      if (examComplete(count, nextMissing(first, answered))) {
+        if (await _autoComplete()) {
+          // sıradaki bölüm: 1. sorusu beklenir
+          firstRound = true;
+          empty = 0;
+          reminded = null;
+          continue;
+        }
+        return;
+      }
+      final ask = nextNew(first, answered);
+      (String, int?)? trigger;
+      if (startedByCommand) {
+        trigger = ('command', null);
+      } else if (autoClosingPhase(count, first, answered, staleScans: empty)) {
+        final missing = missingBetween(first, count, answered);
+        _set(ExamPhase.waiting, 'Eksik sorular bekleniyor: ${compactList(missing)}');
+        await _say(autoClosing(missing, AutoTiming.missingWindow.toInt(), section: session.section > 0));
+        trigger = await _gate(grab, sighter, ask, answered, count, _nowSeconds + AutoTiming.missingWindow, missing: missing);
+        if (trigger != null && trigger.$1 == 'deadline') {
+          await _say(autoWindowOver(section: session.section > 0));
+          if (await _autoComplete()) {
+            firstRound = true;
+            empty = 0;
+            reminded = null;
+            continue;
+          }
+          return;
+        }
+      } else if (firstRound) {
+        _set(ExamPhase.waiting, '$ask. sorunun kameraya gösterilmesi bekleniyor.');
+        await _say(autoShow(ask));
+        final prompted = _nowSeconds;
+        double? deadline;
+        if (deadlineAt != null) {
+          deadline = deadlineAt > prompted + AutoTiming.minGap ? deadlineAt : prompted + AutoTiming.minGap;
+        } else if (sighter == null) {
+          deadline = prompted + AutoTiming.minGap; // yazı tanıma yok: soru görülemez, süre dolunca başlanır
+        }
+        trigger = await _gate(grab, sighter, ask, answered, count, deadline);
+      } else {
+        final missing = missingBetween(first, missingLimit(count, answered), answered);
+        _set(ExamPhase.waiting, 'Yeni tarama için $ask. soru bekleniyor.');
+        final same = reminded != null && reminded.length == missing.length && reminded.every(missing.contains);
+        await _say(autoGap(AutoTiming.gapSeconds, ask, same ? const [] : missing));
+        reminded = missing;
+        final paused = await _pause(AutoTiming.gapSeconds.toDouble());
+        if (paused == 'cancel') return;
+        trigger = paused == 'go'
+            ? ('command', null)
+            : await _gate(grab, sighter, ask, answered, count, _nowSeconds + AutoTiming.sequentialMaxWait);
+      }
+      startedByCommand = false;
+      if (trigger == null || _cancel) return;
+      final (kind, number) = trigger;
+      if (kind == 'question') {
+        await _say(autoSeen(number!));
+        if (!await _countdown(AutoTiming.questionCountdown, watch: number, grab: grab, sighter: sighter)) {
+          continue; // soru kadrajdan çıktı (ya da durduruldu): yeniden beklenir
+        }
+      } else if (kind == 'deadline') {
+        if (firstRound) {
+          await _say(autoDeadline(ask, AutoTiming.deadlineCountdown));
+          if (!await _countdown(AutoTiming.deadlineCountdown)) return;
+        } else if (!await _countdown(AutoTiming.questionCountdown)) {
+          return;
+        }
+      } else if (kind == 'unreadable') {
+        await _say(autoUnread(ask));
+      }
+      if (_cancel) return;
+      firstRound = false;
+      _go = false;
+      final before = session.answers.keys.toSet();
+      final missingBefore = missingBetween(first, missingLimit(count, before), before);
+      error = '';
+      await _scan(grab);
+      if (_cancel) return;
+      if (error.isNotEmpty) await _say(sayAutoRetry);
+      final fresh = session.answers.keys.toSet().difference(before);
+      if (fresh.isNotEmpty) {
+        empty = 0;
+        final done = [for (final n in missingBefore) if (fresh.contains(n)) n];
+        if (done.isNotEmpty) await _say(autoCompleted(done, [for (final n in missingBefore) if (!fresh.contains(n)) n]));
+      } else {
+        empty++;
+        if (empty >= AutoTiming.emptyScanLimit(count)) {
+          // Boş taramalar sonsuza dek sürmez: cevaplar baştan okunur ve tarama kapanır (sınav yarıda kalır; yeniden başlatılınca sürer)
+          await _say(autoEmptyStop(empty));
+          final rows = session.rows;
+          if (rows.isNotEmpty && s.settings.examReadAtEnd) await _readShort(rows, AutoTiming.finalGap);
+          return;
+        }
+      }
+    }
+  }
+
+  /// Soru sayısına ulaşıldı (ya da eksikler için verilen süre doldu). Bölümlü sınavda sıradaki bölüm varsa cevaplar okunmadan ona geçilir ve
+  /// true döner (tarama sürer). Yoksa bütün cevaplar baştan (numara ve şık, 1 sn arayla) okunur, sınav tamamlanır ve false döner.
+  Future<bool> _autoComplete() async {
+    if (session.section > 0 && session.section < session.sectionPlan.length) {
+      final (missing, _) = session.unanswered;
+      await _say(sectionCompleted(session.section, session.answers.length, missing));
+      return _advanceSection();
+    }
+    var prefix = '';
+    final rows = session.rows;
+    if (rows.isNotEmpty && s.settings.examReadAtEnd) {
+      _set(ExamPhase.reading, '${rows.length} cevap okunuyor.');
+      await _say(reviewStart(rows.length, ending: true));
+      await _readShort(rows, AutoTiming.finalGap);
+      if (_cancel) return false;
+      prefix = '${reviewReport(rows.length)} ';
+    }
+    if (session.section > 0 && session.sectionPlan.length > 1) prefix += '$sayAllSectionsDone ';
+    await _completeTest(prefix);
+    return false;
   }
 
   Future<void> _completeTest(String prefix) async {
@@ -590,6 +894,11 @@ class ExamFlow extends ChangeNotifier {
     _cancel = false;
     error = '';
     notes.clear();
+    await _scan(grab);
+  }
+
+  /// Tek tarama (otomatik taramada art arda çağrılır).
+  Future<void> _scan(Future<Uint8List?> Function() grab) async {
     await _beginExam();
     final seconds = s.settings.examScanSeconds, rate = s.settings.examScanRate;
     final collector = ScanCollector(seconds.toDouble(), rate: rate);

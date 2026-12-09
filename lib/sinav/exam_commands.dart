@@ -6,6 +6,8 @@ import 'exam_say.dart';
 
 enum ExamCommand {
   scan, stop, pdf, repeat, clear, status,
+  /// Otomatik tarama: soru kamerada görülünce / süre dolunca taramalar kendiliğinden başlar.
+  auto,
   // okuma komutları ve bölümler (eski iPhone Sesli Kontrol'deki komutlar)
   review, last, missing, endSection, end, help, sayAgain,
   /// "Beşinci sorunun cevabını tekrarla": numara [examAnswerNumber] ile okunur.
@@ -30,6 +32,7 @@ const Map<ExamCommand, String> examCommandPhrases = {
   ExamCommand.repeat: 'tekrar oku, cevapları oku, yeniden oku',
   ExamCommand.clear: 'yeni test, testi sıfırla',
   ExamCommand.status: 'durum nedir, durum',
+  ExamCommand.auto: 'otomatik taramayı başlat, otomatik başlat, sınavı başlat',
   ExamCommand.review: 'cevapları tekrarla, cevapları baştan oku',
   ExamCommand.last: 'son cevabı tekrarla, son cevabı oku',
   ExamCommand.missing: 'cevapsız soruları söyle, cevapsız sorular',
