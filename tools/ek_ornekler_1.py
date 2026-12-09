@@ -75,7 +75,4 @@ lit("Aşağıdaki sözcüklerin hangisinde ünlü düşmesi vardır?", ["oğlu",
 lit("\"Aslan gibi güçlü asker\" söz öbeğinde benzetmenin ögeleri sırasıyla (benzetilen, benzetme edatı, benzetme yönü, benzeyen) hangi seçenekte doğru verilmiştir?", ["asker - gibi - güçlü - aslan", "aslan - gibi - güçlü - asker", "aslan - güçlü - gibi - asker", "güçlü - gibi - aslan - asker", "asker - güçlü - gibi - aslan"], 1, "Benzetilen (kendisine benzetilen güçlü varlık): aslan; benzetme edatı: gibi; benzetme yönü: güçlü; benzeyen: asker.")
 lit("Aşağıdakilerin hangisi Millî Edebiyat Dönemi'nin özelliklerinden biri değildir?", ["Sade Türkçe kullanılması", "Hece ölçüsünün benimsenmesi", "Konuların yerli hayattan seçilmesi", "Arapça ve Farsça tamlamaların yaygınlaştırılması", "İstanbul Türkçesinin esas alınması"], 3, "Millî Edebiyat dilde sadeleşmeyi savunur; Arapça ve Farsça tamlamaları atmayı amaçlar. D bu dönemin tam tersidir (Servet-i Fünun'un özelliği).")
 lit("\"Küçük Ağa\" romanının yazarı aşağıdakilerden hangisidir?", ["Kemal Tahir", "Tarık Buğra", "Orhan Kemal", "Fakir Baykurt", "Samim Kocagöz"], 1, "Küçük Ağa, Tarık Buğra'nın Millî Mücadele'yi anlatan romanıdır.")
-with open(sys.argv[1], "w", encoding="utf-8") as f:
-    for e in E:
-        f.write(json.dumps(e, ensure_ascii=False) + "\n")
-print(len(E), {t: sum(1 for e in E if e["tur"] == t) for t in sorted({e["tur"] for e in E})})
+# Dosyaya yazma: tools/ek_ornekler_yaz.py (bütün partileri birleştirir)
