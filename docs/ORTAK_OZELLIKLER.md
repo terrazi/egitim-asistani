@@ -1,6 +1,6 @@
 # Eğitim Asistanım — üç sürümün özellik karşılaştırması
 
-Sürümler: **W** = Windows 5.5, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
+Sürümler: **W** = Windows 5.6, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
 Ölçü: eski programlar (Sesli Kontrol Windows 4.12, Sesli Kontrol iPhone, Eğitim Asistanı). Son güncelleme: 9.12.2026.
 
 "Sınandı" sütunu: **T** = otomatik sınamayla doğrulandı (Windows: test_win takımları; telefon: derleme sunucusundaki
@@ -38,6 +38,25 @@ Farklar (bilerek):
   Depo Google'da, Gemini anahtarına bağlıdır ve adı üç sürümde aynıdır: bir sürümden yüklenen kaynak ötekilerde de kullanılır.
 - Telefonda Gemini için tek anahtar vardır; Windows'ta ayrıca model başına özel anahtar ve "ortak anahtarlar" bulunur.
 
+### 1b. Okuma komutları ve bölümler (eski iPhone Sesli Kontrol'den taşındı; 9.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| "Testi bitir": onay (evet / hayır), "Testi bitirince cevapları oku", Devam / Tekrar / Bitir | ✔ | ✔ | ✔ | T |
+| "Cevapları tekrarla" (kısa okuma + menü), tekrar boşluğu ayarı | ✔ | ✔ | ✔ | T |
+| "Son cevabı tekrarla", "Beşinci sorunun cevabını tekrarla" (1–100) | ✔ | ✔ | ✔ | T |
+| "Cevapsız soruları söyle", "Durum", "Yardım", "Bir daha söyle" | ✔ | ✔ | ✔ | T |
+| Cevapsız kalan soruda iki hatırlatma ("ikinci / üçüncü defa soruyorum") ve güvenli varsayılan | ✔ | ✔ | ✔ | T |
+| Sınav bölümleri (1–4) ve soru sayıları; "Bölümü tamamla"; bolum_N klasörleri; numara sınırı | ✔ | ✔ | ✔ | T |
+| Test tamamlanınca cevap sayısı ve cevapsız sorular söylenir; sonraki tarama yeni sınavı başlatır | ✔ | ✔ | ✔ | T |
+| Yapay zeka beklerken bilgi ver ("… gönderildi, cevap bekleniyor", 15 sn'de bir "Cevap bekleniyor") | ✔ | ✔ | ✔ | T |
+| Boşluklarda kısa bilgi ver, uyarıları sesli söyle | ✔ | ✔ | ✔ | T (Windows) |
+| Kaldığı yerden devam (Windows'ta oturum.json) | ✔ | ✔ | ✔ | T |
+
+Cümleler eski iPhone programındakilerle aynıdır ("Gemini" yerine "yapay zeka" denir); telefon ile Windows arasındaki özdeşlik
+üretilen sınamayla denetlenir. Bilerek taşınmayan: "yapay zeka 3 dakikada cevap vermezse beklemeyi bırak" sınırı (yeni
+sürümlerde model başına bekleme süresi ayarı var).
+
 ## 2. Kamera
 
 | Kaynak | W | S | i | Sınandı |
@@ -74,15 +93,16 @@ Gerçek kamerayla denenmedi; ilk denemede sorun çıkarsa günlükle birlikte bi
 Eğitim Asistanı'ndan gelen kitaplık özellikleri (Kitaplarım, Bilgi Bankası, telefondaki model) yalnız telefonlardadır;
 Windows'a taşınmadı.
 
-## 5. Eski iPhone Sesli Kontrol'de olup üç yeni sürümde de OLMAYAN özellikler
+## 5. Eski iPhone Sesli Kontrol'de olup üç yeni sürümde HENÜZ olmayan özellikler (taşınıyor)
 
 Bunlar Windows Sesli Kontrol 4.12'de de yoktu; yeni iPhone sürümü Flutter ile yeniden yazıldığı için taşınmadılar:
 
 - Çekim kipleri: tek soru / paragraf çekimi, toplu çekim (sayfa sayfa), "kamera açılırken soru mu paragraf mı diye sor".
 - Sesle konumlandırma: kadrajı tarif et, parlama uyarısı, sayfa kenarı algılama, yalnız belge çek, belgeyi otomatik
   düzelt ve kırp, yazının yönünü bul, birkaç net kareyi birleştir, hareket takibi, güçlü yazı okuma.
-- Bölümler ve soru sayıları (1–4. bölüm), eksik numarayı sor, sıradaki soruyu sor, testi bitirince cevapları oku.
-- Boşluklarda kısa bilgi ver, Gemini beklerken bilgi ver, uyarıları sesli söyle, kamera/gönderim durumunu söyle.
+- Sesle soru okuma kipi (soruyu sesli okuyup "Cevapla" deme), ortak paragraf, eksik numarayı sor, sıradaki soruyu sor,
+  soruyu iptal et / atla / son soruyu sil, numara düzeltme, "ne duydun", "son cümleyi sil".
+- Kamera/gönderim durumunu söyle, sesli raporlar (internet, mikrofon, kulaklık, ses, kamera, şarj, ısı, bellek), sesle ayar komutları.
 - Kesintiden sonra akıllı devam, anında tespit (mikrofon ve internet nabzı), kamera denetim aralığı.
 - Bağlantı onarma kestirmeleri (kamera Wi-Fi'si, hücresel veri, Bluetooth, sistemi sıfırla, kulaklık düzeltme).
 - Videoyu Gemini'ye gönder, sesi gönder, İngilizce dikte, cevabı Gemini sesiyle oku, telefon sesi seçimi.

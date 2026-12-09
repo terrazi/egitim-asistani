@@ -132,6 +132,11 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   telefonlarda gerçek kamerayla denenemedi; görüntü gelmezse önizlemenin altındaki durum yazısını bildir.
 - **Zamanlayıcı:** saat gelince Sınav açılır; "Saat gelince taramayı da başlat" açıksa kamera görüntüsü gelince tarama
   kendiliğinden başlar.
+- **Okuma komutları ve bölümler** (eski iPhone Sesli Kontrol'deki gibi; düğmeleri Sınav sekmesindedir, sesle de söylenir):
+  "Cevapları tekrarla" (kısa okur, sonra "Devam, Tekrar ya da Bitir" diye sorar), "Son cevabı tekrarla", "Beşinci sorunun
+  cevabını tekrarla", "Cevapsız soruları söyle", "Testi bitir" (önce onay ister; cevapları okur; tamamlayınca cevap sayısını
+  ve cevapsızları söyler), "Bölümü tamamla", "Yardım", "Bir daha söyle". Program soru sorduğunda ekranda düğmeleri çıkar.
+  Bölümler: Ayarlar > Sınav > Sınav bölümleri (her bölümün cevapları ayrı klasöre yazılır, numara 1'den başlar).
 - **Ekran kilidi:** ana ekrandaki ya da Sınav sekmesindeki kilit düğmesi bütün dokunuşları kapatır; program, ses ve
   tarama çalışmaya devam eder. Kilidi açmak için alttaki düğmeye **3 saniye basılı tut**. Samsung'da kilit açıkken
   ekran ayrıca sabitlenir (ilk seferde Android onay ister); Ana ekran ve Son uygulamalar tuşları çalışmaz.
