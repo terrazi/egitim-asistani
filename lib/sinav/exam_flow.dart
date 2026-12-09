@@ -6,7 +6,6 @@ library;
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -84,7 +83,7 @@ class ExamFlow extends ChangeNotifier {
     return '${_two(n.hour)}$sep${_two(n.minute)}$sep${_two(n.second)}';
   }
 
-  /// Kayıt klasörü: Sinav/<yılaygünsaatdakikasaniye>. Açılamazsa null (kayıt yazılmaz, akış sürer).
+  /// Kayıt klasörü: `Sinav/yılaygünsaatdakikasaniye`. Açılamazsa null (kayıt yazılmaz, akış sürer).
   Future<Directory?> _folder() async {
     try {
       final root = await _root();

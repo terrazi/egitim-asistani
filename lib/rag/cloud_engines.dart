@@ -313,7 +313,7 @@ class CloudEngines {
     List<Uint8List>? jpegs,
   }) async {
     // Sınav taramasında birden çok kare aynı istekte gider (zaman sırasıyla).
-    final images = <Uint8List>[...?jpegs, if (jpeg != null) jpeg];
+    final images = <Uint8List>[...?jpegs, ?jpeg];
     if (key.trim().isEmpty) throw EngineError('${model.firm.label}: ${model.firm.keyLabel.toLowerCase()} girilmemiş.');
     final raw = switch (model.firm) {
       AiFirm.gemini => await _gemini(model, key.trim(), system, text, images),
