@@ -109,6 +109,24 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   "Cevabı yapay zeka buldu" yazar). Sorular dosyanın adıyla bir ders olur ve hemen sorulmaya başlar; aynı
   yerden silebilirsin.
 - **Zamanlayıcı** (Ayarlar → Sınav): seçtiğin saatte uygulama açıksa Sınav bölümüne geçer.
+- **Sınav sekmesi (seri tarama):** Windows programındaki Sınav bölümünün aynısıdır. **Taramayı başlat** → kamerayı
+  sayfaların üzerinde yavaşça gezdir → süre dolunca (varsayılan 60 sn) uygulama en net kareleri seçer, Sınav için
+  işaretli modellere gönderir, cevapları kaydeder ve "Soru 5, B şıkkı, …" diye sırayla okur. **Durdur**, **Cevapları
+  yeniden oku** (yalnız numara ve şık), **Sustur**, **Yeni test**. Okunamayan tarama gönderilmez; aynı soru yeniden
+  taranırsa cevabı yenilenir, aynı numaralı başka soru "Başka Bölüm" diye ayrı saklanır. Kayıtlar uygulamanın
+  `Sinav/<tarih-saat>` klasörüne yazılır (`cevaplar.txt`, `tarama_*.pdf`); uygulama kapanıp açılınca kaldığı yerden
+  devam eder. Tarama ayarları: Ayarlar → Sınav → Tarama.
+- **Ekran kilidi:** ana ekrandaki ya da Sınav sekmesindeki kilit düğmesi bütün dokunuşları kapatır; program, ses ve
+  tarama çalışmaya devam eder. Kilidi açmak için alttaki düğmeye **3 saniye basılı tut**. Samsung'da kilit açıkken
+  ekran ayrıca sabitlenir (ilk seferde Android onay ister); Ana ekran ve Son uygulamalar tuşları çalışmaz.
+- **Programı kapat / kapanma engeli:** program yalnız ana ekrandaki **Programı kapat** düğmesiyle kapanır; geri tuşu
+  programdan çıkmaz (Ayarlar → Koruma → *Kapanma engeli*). Başka bir yolla kapanırsa yeniden açılması için telefonda
+  bir kez otomasyon kur:
+  - **iPhone:** Kestirmeler → Otomasyon → **+** → **Uygulama** → *Eğitim Asistanım* → yalnız **Kapatıldığında** →
+    *Hemen Çalıştır* → eylem ekle: **Yeniden açılsın mı** (Eğitim Asistanım) → **Eğer** *sonuç Evet ise* →
+    **Uygulamayı Aç: Eğitim Asistanım**. Programı düğmesiyle bilerek kapattığında eylem "Hayır" döner, açılmaz.
+  - **Samsung:** Ayarlar → Modlar ve Rutinler → Rutinler → **+** → *Eğer:* **Uygulama kapatıldı: Eğitim Asistanım**
+    (yoksa saat koşulu) → *Sonra:* **Uygulama aç: Eğitim Asistanım**.
 
 Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Soru Çöz** ekranıdır.
 

@@ -33,6 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<CameraDescription> _phoneCams = const [];
   final _urlCtrl = TextEditingController();
   final _cloudCtrl = TextEditingController();
+  final _extraCtrl = TextEditingController();
   bool _testingMic = false;
 
   /// Açık olan ayar başlığı (aynı anda yalnız biri açıktır; hepsi kapalı gelir).
@@ -45,6 +46,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _urlCtrl.text = s.settings.camera.url ?? '';
     _cloudCtrl.text = s.settings.cloudUrl;
+    _extraCtrl.text = s.settings.examExtraInstruction;
     if (s.models == null) _open = 'Model paketi'; // ana ekrandaki uyarıdan gelen kullanıcı kurulumu hemen görsün
     _loadDevices();
   }
@@ -53,6 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _urlCtrl.dispose();
     _cloudCtrl.dispose();
+    _extraCtrl.dispose();
     super.dispose();
   }
 
@@ -349,6 +352,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
             initialValue: st.examExtraInstruction,
             minLines: 1,
             maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Ek talimat (isteğe bağlı)',
+              helperText: 'Program kendi talimatını zaten gönderir; buraya yazdığın metin ona eklenir.',
+              helperMaxLines: 2,
+            ),
+            onChanged: (v) => st.setExamExtraInstruction(v),
+          ),
+          const _Sub('Tarama (Sınav sekmesi)'),
+          _intTile('Tarama süresi (sn)', st.examScanSeconds, const [10, 20, 30, 45, 60, 75, 90, 125, 180, 240, 300],
+              (v) => st.setExamScanSeconds(v)),
+          _intTile('Saniyede seçilen kare', st.examScanRate, const [1, 2, 3, 4], (v) => st.setExamScanRate(v)),
+          _intTile('Yapay zekaya giden kare (saniyede)', st.examSentPerSecond, const [1, 2], (v) => st.setExamSentPerSecond(v)),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Benzer ve bulanık kareleri azalt'),
+            value: st.examThinFrames,
+            onChanged: (v) async {
+              await st.setExamThinFrames(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Cevapları sesli oku'),
+            value: st.examReadAnswers,
+            onChanged: (v) async {
+              await st.setExamReadAnswers(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          _intTile('Cevaplar arası bekleme (sn)', st.examAnswerGap, const [0, 1, 2, 3, 4, 5, 6, 8, 10], (v) => st.setExamAnswerGap(v)),
+          TextField(
+            controller: _extraCtrl,
+            minLines: 1,
+            maxLines: 4,
             decoration: const InputDecoration(
               labelText: 'Ek talimat (isteğe bağlı)',
               helperText: 'Program kendi talimatını zaten gönderir; buraya yazdığın metin ona eklenir.',
@@ -700,6 +738,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     flush();
     return out;
+  }
+
+  /// Sayı seçtiren satır (seçenekler arasında yoksa geçerli değer de listeye eklenir).
+  Widget _intTile(String label, int value, List<int> options, Future<void> Function(int) save) {
+    final values = {...options, value}.toList()..sort();
+    return Row(
+      children: [
+        Expanded(child: Text(label)),
+        DropdownButton<int>(
+          value: value,
+          items: [for (final v in values) DropdownMenuItem<int>(value: v, child: Text('$v'))],
+          onChanged: (v) async {
+            if (v == null) return;
+            await save(v);
+            if (mounted) setState(() {});
+          },
+        ),
+      ],
+    );
   }
 
   bool _kindAvailable(CameraKind k) {
