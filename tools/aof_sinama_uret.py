@@ -46,7 +46,7 @@ CASES = {
     "numara ve harf önde": [flip(p) for p in exam("A", [1, 2, 3], "1 2 3\nB A C", keep_last=True)],
     "anahtar bölünmüş, iptal edilen soru, araya giren satırlar": exam("C", [1, 2, 3, 4], "1 2 3 4\nB İ\nAnadolu Üniversitesi Açıköğretim Sistemi\nC\n3\nE"),
     "köke karışan sayfa başı satırları": exam("D", [2, 3, 1, 4], "1 2 3 4\nA C B C", keep_last=True,
-                                                junk="2026-2027 GÜZ ARA - D\nBu soru iptal edilmiştir.\nA\n"),
+                                                junk="2026-2027 GÜZ ARA - D\nBu soru iptal edilmiştir.\nA\nDönem Sonu Sınavı2025 - 2026 Güz Dönemi\nA\n"),
     "olağan düzen (bu düzen değil)": ["1. Soru kökü nedir?\nA) bir\nB) iki\nC) üç\nD) dört\nE) beş\nCevap: B"],
 }
 out = []

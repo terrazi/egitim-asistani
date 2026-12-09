@@ -403,7 +403,7 @@ final RegExp _tNumber = RegExp(r'^(\d{1,3})\.$');
 final RegExp _tOption = RegExp(r'^([A-E])\)$');
 final RegExp _tKeyHead = RegExp(r'cevap\s+anahtar', caseSensitive: false);
 final RegExp _tBoiler = RegExp(
-  r'Anadolu Üniversitesi|AOSDESTEK|Öğretim Yılı|^\d{4}\s*-\s*\d{4}\s+(Güz|Bahar|Yaz)\b|^\d{4}(-\d{4})?\s+(GÜZ|BAHAR|YAZ)\b|'
+  r'Anadolu Üniversitesi|AOSDESTEK|Öğretim Yılı|\d{4}\s*-\s*\d{4}\s+(Güz|Bahar)\s+Dönemi|^\d{4}\s*-\s*\d{4}\s+(Güz|Bahar|Yaz)\b|^\d{4}(-\d{4})?\s+(GÜZ|BAHAR|YAZ)\b|'
   r'^Bu soru iptal edilmiştir\.?$|^(\S+\s+){0,3}Sınavı(\s+[A-D])?$',
   caseSensitive: false,
 );
