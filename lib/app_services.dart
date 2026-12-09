@@ -244,8 +244,8 @@ class AppServices {
 
   // ------------------------------------------------------------- firmalar (çoklu)
 
-  /// Gemini / Claude / ChatGPT / Modal istemcisi.
-  final CloudEngines engines = CloudEngines();
+  /// Gemini / Claude / ChatGPT / Modal istemcisi (testlerde taklit ağ katmanıyla değiştirilir).
+  CloudEngines engines = CloudEngines();
 
   /// [scope] bölümü için Ayarlar'da işaretli (ve anahtarı girilmiş) modeller,
   /// üstünlük sırasıyla. Boşsa o bölüm eskisi gibi (Modal RAG / telefon) çalışır.

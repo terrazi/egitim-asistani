@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:egitim_asistani/app_services.dart';
@@ -98,6 +99,9 @@ void main() {
   });
 
   testWidgets('firma ekranı: dört firma, işaretli modeller özeti ve en çok 3 model sınırı', (tester) async {
+    tester.view.physicalSize = const Size(1000, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.reset());
     final s = await services(tester, const {'cloudEnabled': true});
     var cfg = s.settings.engines.withKey(AiFirm.claude, 'sk-ant-deneme');
     for (var i = 0; i < 3; i++) {
@@ -112,9 +116,73 @@ void main() {
     expect(find.textContaining('Claude Sonnet 5.5 [1]'), findsOneWidget, reason: 'Sınav için işaretli modeller özeti');
     expect(s.activeModels(AiScope.sinav).length, 3);
     expect(s.activeModels(AiScope.egitim), isEmpty);
+    // Ekrandan işaretleme: Gemini'nin ilk modelini Sınav için işaretle.
+    await tester.tap(find.text(AiFirm.gemini.label));
+    await settle(tester);
+    expect(find.text('1. model'), findsOneWidget);
+    expect(s.settings.engines.models[AiFirm.gemini]!.first.sinav, isFalse);
+    await tester.tap(find.widgetWithText(FilterChip, 'Sınav').first);
+    await settle(tester);
+    expect(s.settings.engines.models[AiFirm.gemini]!.first.sinav, isTrue, reason: 'işaret ayara yazılır');
+    await tester.tap(find.widgetWithText(FilterChip, 'Eğitim').first);
+    await settle(tester);
+    expect(s.settings.engines.models[AiFirm.gemini]!.first.egitim, isTrue);
     // Dördüncü model yuvasına kimlik yazıp Sınav için işaretlemek reddedilir.
     final fourth = cfg.withModel(AiFirm.claude, 3, const AiModel(firm: AiFirm.claude, id: 'claude-x', sinav: true));
     expect(fourth, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Sınav: işaretli modellere aynı anda sorulur; üst sıradaki model gelince cevap değişir', (tester) async {
+    final s = await services(tester, const {'cloudEnabled': true, 'interactionMode': 'goruntulu'});
+    final cfg = EngineConfig.defaults()
+        .withKey(AiFirm.gemini, 'g-anahtar')
+        .withKey(AiFirm.claude, 'c-anahtar')
+        .withModel(AiFirm.gemini, 0,
+            const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Hızlı Gemini', sinav: true, rank: 2))!
+        .withModel(AiFirm.claude, 0,
+            const AiModel(firm: AiFirm.claude, id: 'claude-x', name: 'Üst Claude', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    final asked = <String>[];
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
+      final claude = uri.host.contains('anthropic');
+      asked.add(claude ? 'claude' : 'gemini');
+      await Future<void>.delayed(Duration(milliseconds: claude ? 900 : 100));
+      return (
+        status: 200,
+        body: jsonEncode(claude
+            ? {
+                'content': [
+                  {'type': 'text', 'text': 'Soru 1: B şıkkı — üst model'},
+                ],
+              }
+            : {
+                'candidates': [
+                  {
+                    'content': {
+                      'parts': [
+                        {'text': 'Soru 1: A şıkkı — hızlı model'},
+                      ],
+                    },
+                  },
+                ],
+              }),
+      );
+    });
+    await tester.pumpWidget(MaterialApp(home: MainShell(services: s, mode: ShellMode.sinav)));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField).first, 'Aşağıdakilerden hangisi doğrudur? A) bir B) iki');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(asked.toSet(), {'gemini', 'claude'}, reason: 'iki firmaya aynı anda soruldu');
+    expect(find.text('Cevaplayan: Hızlı Gemini'), findsOneWidget, reason: 'ilk gelen cevap hemen gösterilir');
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Üst sıradaki Üst Claude ile güncellendi'), findsOneWidget);
+    expect(find.text('Cevaplayan: Hızlı Gemini'), findsNothing, reason: 'cevap üst sıradaki modelle değişti');
+    await settle(tester);
     await tester.pumpWidget(const SizedBox());
   });
 
