@@ -290,6 +290,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 4),
           Text('Sesli: mikrofonla sor, cevap sesli okunur. Görüntülü: soruyu kameraya göster, cevap sesli '
               'okunur. Hibrit: hem mikrofon hem kamera açık.', style: Theme.of(context).textTheme.bodySmall),
+          const _Sub('Tarama (Sınav sekmesi)'),
+          _IntChoice(
+            label: 'Tarama süresi (sn)',
+            value: st.examScanSeconds,
+            values: const [10, 20, 30, 45, 60, 75, 90, 120, 125, 150, 180, 240, 300],
+            onChanged: (v) async {
+              await st.setExamScanSeconds(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          _IntChoice(
+            label: 'Saniyede seçilen kare',
+            value: st.examScanRate,
+            values: const [1, 2, 3, 4],
+            onChanged: (v) async {
+              await st.setExamScanRate(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          _IntChoice(
+            label: 'Yapay zekaya giden kare (saniyede 1 ya da 2)',
+            value: st.examSentPerSecond,
+            values: const [1, 2],
+            onChanged: (v) async {
+              await st.setExamSentPerSecond(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Benzer ve bulanık kareleri azalt'),
+            value: st.examThinFrames,
+            onChanged: (v) async {
+              await st.setExamThinFrames(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Cevapları sesli oku'),
+            value: st.examReadAnswers,
+            onChanged: (v) async {
+              await st.setExamReadAnswers(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          _IntChoice(
+            label: 'Cevaplar arası bekleme (sn)',
+            value: st.examAnswerGap,
+            values: const [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+            onChanged: (v) async {
+              await st.setExamAnswerGap(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          TextFormField(
+            initialValue: st.examExtraInstruction,
+            minLines: 1,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Ek talimat (isteğe bağlı)',
+              helperText: 'Program kendi talimatını zaten gönderir; buraya yazdığın metin ona eklenir.',
+              helperMaxLines: 2,
+            ),
+            onChanged: (v) => st.setExamExtraInstruction(v),
+          ),
           const _Sub('Kamera'),
           DropdownButton<CameraKind>(
             isExpanded: true,
@@ -714,6 +780,32 @@ class _FoldCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Sayı seçimi (açılır liste): ayar adı solda, değer sağda.
+class _IntChoice extends StatelessWidget {
+  const _IntChoice({required this.label, required this.value, required this.values, required this.onChanged});
+  final String label;
+  final int value;
+  final List<int> values;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = {...values, value}.toList()..sort();
+    return Row(
+      children: [
+        Expanded(child: Text(label)),
+        DropdownButton<int>(
+          value: value,
+          items: [for (final v in items) DropdownMenuItem<int>(value: v, child: Text('$v'))],
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
+      ],
     );
   }
 }
