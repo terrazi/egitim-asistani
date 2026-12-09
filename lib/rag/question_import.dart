@@ -298,10 +298,16 @@ List<String> _chunks(String text, int size) {
 }
 
 /// Dosya metni -> sorular. [ask] verilmezse yalnız kurallarla ayrıştırılır.
-Future<ImportReport> importQuestions(String text, {AskAi? ask, void Function(String note)? progress}) async {
-  var questions = parseQuestionText(text);
+Future<ImportReport> importQuestions(
+  String text, {
+  AskAi? ask,
+  void Function(String note)? progress,
+  List<ImportedQuestion>? parsed,
+}) async {
+  // [parsed]: sorular önceden ayrıştırıldıysa (Açıköğretim düzeni) metin yeniden ayrıştırılmaz, yapay zekayla düzenlenmez
+  var questions = parsed ?? parseQuestionText(text);
   var usedAi = false;
-  if (ask != null && !importQuality(questions)) {
+  if (parsed == null && ask != null && !importQuality(questions)) {
     final chunks = _chunks(_clean(text), 5000);
     final ai = <ImportedQuestion>[];
     final key = findAnswerKey(text);
@@ -327,10 +333,9 @@ Future<ImportReport> importQuestions(String text, {AskAi? ask, void Function(Str
   // Aynı soru iki kez gelmesin.
   final seen = <String>{};
   final unique = <ImportedQuestion>[];
-  final nonWord = RegExp(r'[^a-z0-9çğıöşü]+');
   for (final q in questions) {
-    final sig = q.stem.toLowerCase().replaceAll(nonWord, '');
-    if (seen.add(sig.length > 120 ? sig.substring(0, 120) : sig)) unique.add(q);
+    // mükerrer anahtarıyla aynı kural: kök + doğru şıkkın metni
+    if (seen.add('${foldWord(q.stem)}|${foldWord(q.options[q.answer] ?? '')}')) unique.add(q);
   }
   final fromKey = unique.where((q) => q.answer.isNotEmpty).length;
   var solved = 0;
@@ -388,6 +393,208 @@ String _courseOf(String line) {
     if (r is Map) return (r['course'] ?? '').toString();
   } catch (_) {}
   return '';
+}
+
+// ---------------------------------------------------------------- "numara ve harf ayrı satırda" düzeni (Açıköğretim çıkmış soru PDF'leri)
+// Bu PDF'lerin yazısında soru numarası ("1.") ve şık harfi ("A)") kendi satırındadır: çoğu okuyucuda metinden SONRA, kimisinde ÖNCE gelir.
+// Her sınavın sonunda "A Grubu Cevap Anahtarı" başlığı, numaralar satırı ve harfler bulunur; bir dosyada birkaç sınav (grup) olabilir.
+// Kurallar Windows programındaki sk/qimport.py (trailing_layout, parse_trailing) ile aynıdır.
+final RegExp _tNumber = RegExp(r'^(\d{1,3})\.$');
+final RegExp _tOption = RegExp(r'^([A-E])\)$');
+final RegExp _tKeyHead = RegExp(r'cevap\s+anahtar', caseSensitive: false);
+final RegExp _tBoiler = RegExp(
+  r'Anadolu Üniversitesi|AOSDESTEK|Öğretim Yılı|^\d{4}\s*-\s*\d{4}\s+(Güz|Bahar|Yaz)\b|^\d{4}(-\d{4})?\s+(GÜZ|BAHAR|YAZ)\b|'
+  r'^Bu soru iptal edilmiştir\.?$|^(\S+\s+){0,3}Sınavı(\s+[A-D])?$',
+  caseSensitive: false,
+);
+final RegExp _tDigits = RegExp(r'^\d+$');
+const int _tEdgeTop = 9;
+const String _tPageEnd = '\f';
+
+List<String> _tWords(String line) => [for (final w in line.split(RegExp(r'\s+'))) if (w.isNotEmpty) w];
+
+/// Sayfa yazıları bu düzende mi?
+bool trailingLayout(List<String> pages) {
+  var options = 0, numbers = 0;
+  for (final page in pages) {
+    for (final raw in page.split('\n')) {
+      final line = raw.trim();
+      if (_tOption.hasMatch(line)) options++;
+      if (_tNumber.hasMatch(line)) numbers++;
+    }
+  }
+  return options >= 8 && numbers >= 2;
+}
+
+/// Sayfa başındaki ders adı satırı ("XVI. YÜZYIL TÜRK EDEBİYATI A"): en az iki sözcük, hiç küçük harf yok.
+bool _tTitleLine(String line) =>
+    _tWords(line).length >= 2 && RegExp(r'\p{L}', unicode: true).hasMatch(line) && !RegExp(r'\p{Ll}', unicode: true).hasMatch(line);
+
+/// Köke karışan sayfa başı / sonu satırlarını atar; böyle bir satırın hemen ardındaki tek harf (grup) ya da sayfa numarası da atılır.
+List<String> _tStemLines(List<String> buf) {
+  final out = <String>[];
+  var dropped = false;
+  for (final line in buf) {
+    if (_tBoiler.hasMatch(line) || (dropped && (_tDigits.hasMatch(line) || (line.length == 1 && 'ABCD'.contains(line))))) {
+      dropped = true;
+      continue;
+    }
+    dropped = false;
+    out.add(line);
+  }
+  return out;
+}
+
+List<String> _tPageLines(String text) {
+  final lines = [for (final l in _clean(text).split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  if (lines.isNotEmpty && _tDigits.hasMatch(lines.last)) lines.removeLast(); // sayfa numarası
+  return lines;
+}
+
+/// Bu düzendeki sayfalardan sorular (cevap, her sınavın kendi anahtarından; iptal edilen sorular alınmaz).
+List<ImportedQuestion> parseTrailing(List<String> texts) {
+  final pages = [for (final t in texts) _tPageLines(t)];
+  // Sayfa başı: sayfaların en az yarısında AYNI sırada duran, en baştan kesintisiz giden satırlar (en çok 9)
+  var top = 0;
+  while (top < _tEdgeTop) {
+    final count = <String, int>{};
+    for (final lines in pages) {
+      if (top < lines.length) count[lines[top]] = (count[lines[top]] ?? 0) + 1;
+    }
+    final best = count.values.fold<int>(0, (a, b) => a > b ? a : b);
+    if (best < 2 || best * 2 < pages.length) break;
+    top++;
+  }
+  // Sayfa sonu: sayfanın (numarasından önceki) son satırı, en az iki sayfada aynıysa
+  final last = <String, int>{};
+  for (final lines in pages) {
+    if (lines.isNotEmpty) last[lines.last] = (last[lines.last] ?? 0) + 1;
+  }
+  final footers = {
+    for (final e in last.entries)
+      if (e.value >= 2 && !_tOption.hasMatch(e.key) && !_tNumber.hasMatch(e.key)) e.key,
+  };
+  final lines = <String>[];
+  for (var page in pages) {
+    if (page.isNotEmpty && footers.contains(page.last)) page = page.sublist(0, page.length - 1);
+    var rest = page.length > top ? page.sublist(top) : <String>[];
+    while (rest.isNotEmpty && page.length - rest.length < top + 2 && _tTitleLine(rest.first)) {
+      rest = rest.sublist(1);
+    }
+    lines
+      ..addAll(rest)
+      ..add(_tPageEnd);
+  }
+  // Yazı sırası: ilk numaradan önce kök yazılıysa numara ve harf SONDA; yalnız sayfa başı varsa ÖNDE
+  final before = <String>[];
+  for (final line in lines) {
+    if (_tNumber.hasMatch(line)) break;
+    if (line != _tPageEnd && !_tKeyHead.hasMatch(line)) before.add(line);
+  }
+  final leading = _tStemLines(before).isEmpty;
+
+  final out = <ImportedQuestion>[];
+  var exam = <_Draft>[];
+  _Draft? cur;
+  var buf = <String>[];
+  var slot = '';
+
+  void closeExam(Map<int, String> key) {
+    for (final q in exam) {
+      final stem = _join(q.stem);
+      if (stem.isEmpty || q.options.length < 4) continue;
+      final letter = key[q.no] ?? '';
+      out.add(ImportedQuestion(no: q.no, stem: stem, options: Map.of(q.options), answer: q.options.containsKey(letter) ? letter : ''));
+    }
+    exam = <_Draft>[];
+  }
+
+  void flush() {
+    final text = _join(_tStemLines(buf));
+    final c = cur;
+    if (c != null && text.isNotEmpty) {
+      if (slot == 'stem') {
+        c.stem
+          ..clear()
+          ..add(text);
+      } else if (slot.isNotEmpty && !c.options.containsKey(slot)) {
+        c.options[slot] = text;
+      }
+    }
+    buf = <String>[];
+  }
+
+  var i = 0;
+  while (i < lines.length) {
+    final line = lines[i++];
+    if (line == _tPageEnd) continue;
+    if (_tKeyHead.hasMatch(line)) {
+      while (buf.length > 1 && _tTitleLine(buf.last)) {
+        buf.removeLast(); // anahtar başlığından önceki ders adı satırı
+      }
+      final c = cur;
+      if (leading) {
+        flush();
+      } else if (c != null && buf.isNotEmpty && c.options.length == 4 && !c.options.containsKey('E')) {
+        c.options['E'] = _join(buf); // son şıkkın harfi sayfa sonunda yazılmamış olabilir
+      }
+      final numbers = <int>[];
+      final letters = <String>[];
+      while (i < lines.length && lines[i] != _tPageEnd) {
+        final parts = _tWords(lines[i]);
+        if (parts.length > 1 && parts.every(_tDigits.hasMatch) && letters.isEmpty) {
+          numbers.addAll(parts.map(int.parse));
+        } else if (parts.isNotEmpty && numbers.isNotEmpty && parts.every((p) => p.length == 1 && 'ABCDEİI'.contains(p))) {
+          letters.addAll(parts);
+        }
+        i++;
+      }
+      final key = <int, String>{};
+      final cancelled = <int>{};
+      for (var k = 0; k < numbers.length && k < letters.length; k++) {
+        if ('ABCDE'.contains(letters[k])) {
+          key[numbers[k]] = letters[k];
+        } else {
+          cancelled.add(numbers[k]); // "İ": iptal edilen soru
+        }
+      }
+      exam.removeWhere((q) => cancelled.contains(q.no));
+      closeExam(key);
+      cur = null;
+      slot = '';
+      buf = <String>[];
+      continue;
+    }
+    final nm = _tNumber.firstMatch(line);
+    if (nm != null) {
+      if (leading) {
+        flush();
+        cur = _Draft(int.parse(nm.group(1)!), '');
+        slot = 'stem';
+      } else {
+        cur = _Draft(int.parse(nm.group(1)!), _join(_tStemLines(buf)));
+        buf = <String>[];
+      }
+      exam.add(cur);
+      continue;
+    }
+    final om = _tOption.firstMatch(line);
+    final c = cur;
+    if (om != null && c != null) {
+      if (leading) {
+        flush();
+        slot = om.group(1)!;
+      } else {
+        if (!c.options.containsKey(om.group(1)) && buf.isNotEmpty) c.options[om.group(1)!] = _join(buf);
+        buf = <String>[];
+      }
+      continue;
+    }
+    buf.add(line);
+  }
+  if (leading) flush();
+  closeExam(const {});
+  return out;
 }
 
 final RegExp _keyNumber = RegExp(r'^\s*\d{1,3}\s*[.)]\s*');

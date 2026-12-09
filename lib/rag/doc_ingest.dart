@@ -244,6 +244,13 @@ class DocumentIngestor {
   }
 
   /// Belgenin tüm metni (alıştırma dosyası için; kitaplığa eklenmez).
+  /// PDF'in sayfa sayfa yazısı (soru yüklemede sayfa başı / sonu ve cevap anahtarı sayfaya göre aranır).
+  Future<List<String>> readPdfPageTexts(String path) async {
+    final pages = <PageText>[];
+    await for (final _ in _readPdf(path, pages)) {}
+    return [for (final p in pages) trCleanInvisible(p.text)];
+  }
+
   Future<String> readAllText(String path, String ext) async {
     final List<PageText> pages;
     if (ext == 'pdf') {

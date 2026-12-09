@@ -371,8 +371,13 @@ class _LearnScreenState extends State<LearnScreen> {
     final name = picked.name;
     setState(() => _importNote = 'Dosya okunuyor…');
     try {
-      final text = await s.ingestor.readAllText(picked.path, picked.ext);
-      await importText(text, name);
+      if (picked.ext == 'pdf') {
+        final pages = await s.ingestor.readPdfPageTexts(picked.path);
+        // Açıköğretim çıkmış soru PDF'leri: numara ve harf ayrı satırda, cevap anahtarı sınavın sonunda
+        await importText(pages.join('\n'), name, parsed: trailingLayout(pages) ? parseTrailing(pages) : null);
+      } else {
+        await importText(await s.ingestor.readAllText(picked.path, picked.ext), name);
+      }
     } catch (e) {
       _snack('Dosya okunamadı: ${friendlyError(e)}');
     } finally {
@@ -382,10 +387,11 @@ class _LearnScreenState extends State<LearnScreen> {
 
   /// Dosya metnindeki soruları havuza ekler ve sonucu bildirir (sınamalar da bunu çağırır).
   @visibleForTesting
-  Future<void> importText(String text, String fileName) async {
+  Future<void> importText(String text, String fileName, {List<ImportedQuestion>? parsed}) async {
     final canAsk = s.activeModels(AiScope.egitim).isNotEmpty;
     final report = await importQuestions(
       text,
+      parsed: parsed,
       ask: canAsk ? _askAi : null,
       progress: (note) {
         if (mounted) setState(() => _importNote = note);
