@@ -113,7 +113,7 @@ void main() {
     tester.view.physicalSize = const Size(1000, 3000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.reset());
-    final s = await services(tester, const {'cloudEnabled': true});
+    final s = await services(tester, const {'cloudEnabled': true, 'examSolver': 'multi'});
     var cfg = s.settings.engines.withKey(AiFirm.claude, 'sk-ant-deneme');
     for (var i = 0; i < 3; i++) {
       cfg = cfg.withModel(AiFirm.claude, i, cfg.models[AiFirm.claude]![i].copyWith(sinav: true))!;
@@ -145,7 +145,7 @@ void main() {
   });
 
   testWidgets('Sınav: işaretli modellere aynı anda sorulur; üst sıradaki model gelince cevap değişir', (tester) async {
-    final s = await services(tester, const {'cloudEnabled': true, 'interactionMode': 'goruntulu'});
+    final s = await services(tester, const {'cloudEnabled': true, 'interactionMode': 'goruntulu', 'examSolver': 'multi'});
     final cfg = EngineConfig.defaults()
         .withKey(AiFirm.gemini, 'g-anahtar')
         .withKey(AiFirm.claude, 'c-anahtar')
@@ -201,7 +201,7 @@ void main() {
   });
 
   testWidgets('Sınav: "durdur" bekleyen isteği bırakır, ekran serbest kalır; ek soruda önceki konuşma gider', (tester) async {
-    final s = await services(tester, const {'cloudEnabled': true, 'interactionMode': 'goruntulu'});
+    final s = await services(tester, const {'cloudEnabled': true, 'interactionMode': 'goruntulu', 'examSolver': 'multi'});
     final cfg = EngineConfig.defaults().withKey(AiFirm.claude, 'c-anahtar').withModel(
         AiFirm.claude, 0, const AiModel(firm: AiFirm.claude, id: 'claude-x', name: 'Yavaş Claude', sinav: true, rank: 1))!;
     await tester.runAsync(() => s.settings.setEngines(cfg));
@@ -324,7 +324,7 @@ void main() {
   });
 
   testWidgets('Sınav: PDF parçalar hâlinde gider, cevaplar belge sırasıyla kaydedilir; bozuk parça not edilir', (tester) async {
-    final s = await services(tester, const {'cloudEnabled': true, 'examReadAnswers': false, 'examPdfPages': 2});
+    final s = await services(tester, const {'cloudEnabled': true, 'examReadAnswers': false, 'examPdfPages': 2, 'examSolver': 'multi'});
     final cfg = EngineConfig.defaults()
         .withKey(AiFirm.gemini, 'ANAHTAR')
         .withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Gemini X', sinav: true, rank: 1))!;
@@ -376,6 +376,67 @@ void main() {
     expect(flow.session.rows.map((r) => r.fileLine.split(' / ').first).toList(), ['1. Soru', '2. Soru', '3. Soru', '4. Soru', '7. Soru', '8. Soru']);
     expect(flow.notes.single, startsWith('Sayfa 5-6 cevaplanamadı'));
     expect(flow.session.expected, 9);
+    flow.dispose();
+  });
+
+  testWidgets('Sınav: tek firma seçiliyken modeller sırayla denenir; çokluda işaretliler aynı anda', (tester) async {
+    final s = await services(tester, const {'cloudEnabled': true, 'examReadAnswers': false});
+    s.chainPause = Duration.zero;
+    var cfg = EngineConfig.defaults().withKey(AiFirm.gemini, 'G').withKey(AiFirm.claude, 'C');
+    // Gemini: iki dolu yuva (işaretsiz); Claude: bir işaretli model.
+    cfg = cfg.withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gem-1', name: 'Bir'))!;
+    cfg = cfg.withModel(AiFirm.gemini, 1, const AiModel(firm: AiFirm.gemini, id: 'gem-2', name: 'İki'))!;
+    for (var i = 2; i < 6; i++) {
+      cfg = cfg.withModel(AiFirm.gemini, i, const AiModel(firm: AiFirm.gemini, id: ''))!;
+    }
+    cfg = cfg.withModel(AiFirm.claude, 0, const AiModel(firm: AiFirm.claude, id: 'claude-x', name: 'Claude X', sinav: true, rank: 1))!;
+    for (var i = 1; i < 6; i++) {
+      cfg = cfg.withModel(AiFirm.claude, i, const AiModel(firm: AiFirm.claude, id: ''))!;
+    }
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    expect(s.settings.examSolver, 'gemini', reason: 'varsayılan Windows ile aynı: Yalnız Gemini');
+    expect(s.examRace, isFalse);
+    expect(s.activeModels(AiScope.sinav).map((m) => m.id).toList(), ['gem-1', 'gem-2'], reason: 'tek firmada işaret aranmaz');
+
+    final asked = <String>[];
+    String gemini(String text) => jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'text': text},
+                ],
+              },
+            },
+          ],
+        });
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
+      final u = uri.toString();
+      asked.add(u.contains('gem-1') ? 'gem-1' : (u.contains('gem-2') ? 'gem-2' : 'claude'));
+      if (u.contains('gem-1')) return (status: 503, body: '{"error":{"message":"meşgul"}}');
+      if (u.contains('gem-2')) return (status: 200, body: gemini('=== CEVAPLAR ===\nSoru 1, C, üç || iz || x'));
+      return (status: 200, body: jsonEncode({'content': [{'type': 'text', 'text': '=== CEVAPLAR ===\nSoru 1, E, beş || iz || x'}]}));
+    });
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_tek'));
+    PdfPageShot page(int i) => PdfPageShot(Uint8List.fromList([0xFF, 0xD8, i]), '');
+    final flow = ExamFlow(s, root: () async => dir, pdfReader: (path, {onPage, cancelled}) async => [page(1)]);
+    await tester.runAsync(() => flow.sendPdf('/yok/a.pdf', name: 'a.pdf'));
+    expect(flow.error, '');
+    expect(asked, ['gem-1', 'gem-2'], reason: 'ilk model cevap veremeyince sıradaki denenir; Claude\'a gidilmez');
+    expect(flow.session.rows.single.fileLine, startsWith('1. Soru / C şıkkı'));
+
+    await tester.runAsync(() => s.settings.setExamSolver('multi'));
+    expect(s.activeModels(AiScope.sinav).map((m) => m.id).toList(), ['claude-x']);
+    await tester.runAsync(flow.clear);
+    asked.clear();
+    await tester.runAsync(() => flow.sendPdf('/yok/a.pdf', name: 'a.pdf'));
+    expect(asked, ['claude']);
+    expect(flow.session.rows.single.fileLine, startsWith('1. Soru / E şıkkı'));
+
+    await tester.runAsync(() => s.settings.setExamSolver('openai'));
+    await tester.runAsync(flow.clear);
+    await tester.runAsync(() => flow.sendPdf('/yok/a.pdf', name: 'a.pdf'));
+    expect(flow.error, contains('Seçili yapay zekanın anahtarı'));
     flow.dispose();
   });
 

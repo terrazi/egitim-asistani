@@ -371,7 +371,6 @@ class _AskScreenState extends State<AskScreen> {
     int token,
     void Function(String sentence)? onSpeak,
   ) async {
-    final cfg = s.settings.engines;
     // Yazılı/sesli ek sorularda ("neden?", "B neden olmaz?") önceki konuşma da gider.
     final earlier = image != null || history.isEmpty
         ? ''
@@ -384,13 +383,8 @@ class _AskScreenState extends State<AskScreen> {
           note: first ? 'Cevaplayan: ${r.model.label}' : 'Üst sıradaki ${r.model.label} ile güncellendi',
         );
     Answer? shown;
-    final winner = await raceModels(
-      models,
+    final winner = await s.solveSinav(
       (m) => s.askModel(m, system: sinavSystem, text: text, jpeg: image),
-      count: cfg.raceCount,
-      override: cfg.raceOverride,
-      reread: cfg.raceReread,
-      wait: Duration(seconds: cfg.raceWaitSeconds),
       cancelled: () => token != _askToken,
       onAnswer: (r, {required bool first, required bool speak}) {
         if (!mounted || token != _askToken) return;

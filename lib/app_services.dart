@@ -249,8 +249,52 @@ class AppServices {
 
   /// [scope] bölümü için Ayarlar'da işaretli (ve anahtarı girilmiş) modeller,
   /// üstünlük sırasıyla. Boşsa o bölüm eskisi gibi (Modal RAG / telefon) çalışır.
-  List<AiModel> activeModels(AiScope scope) =>
-      settings.cloudEnabled ? settings.engines.active(scope) : const <AiModel>[];
+  List<AiModel> activeModels(AiScope scope) {
+    if (!settings.cloudEnabled) return const <AiModel>[];
+    if (scope == AiScope.sinav && !examRace) {
+      // Tek firma: o firmanın anahtarı girilmişse kimliği dolu yuvaları, yuva sırasıyla.
+      final firm = AiFirm.values.firstWhere((f) => f.name == settings.examSolver, orElse: () => AiFirm.gemini);
+      final cfg = settings.engines;
+      if ((cfg.keys[firm] ?? '').isEmpty) return const <AiModel>[];
+      return [for (final m in cfg.models[firm]!) if (m.filled) m];
+    }
+    return settings.engines.active(scope);
+  }
+
+  /// Sınav soruları "Sınav" işaretli modellerin hepsine aynı anda mı gidiyor (çoklu), yoksa tek firmanın
+  /// modellerine sırayla mı?
+  bool get examRace => settings.examSolver == 'multi';
+
+  /// Sınav sorusunu ayara göre sorar: çokluysa yarış (ilk cevap hemen, üst sıradaki gelince güncellenir),
+  /// tek firmaysa modeller sırayla. [onAnswer] her geçerli cevapta çağrılır.
+  Future<RaceAnswer> solveSinav(
+    Future<String> Function(AiModel model) ask, {
+    void Function(RaceAnswer answer, {required bool first, required bool speak})? onAnswer,
+    bool Function()? cancelled,
+    bool Function(String text)? valid,
+    bool reread = true,
+  }) async {
+    final models = activeModels(AiScope.sinav);
+    final cfg = settings.engines;
+    if (examRace) {
+      return raceModels(
+        models,
+        ask,
+        count: cfg.raceCount,
+        override: cfg.raceOverride,
+        reread: reread && cfg.raceReread,
+        wait: Duration(seconds: cfg.raceWaitSeconds),
+        cancelled: cancelled,
+        onAnswer: onAnswer,
+      );
+    }
+    final answer = await chainModels(models, ask, valid: valid, cancelled: cancelled, pause: chainPause);
+    onAnswer?.call(answer, first: true, speak: true);
+    return answer;
+  }
+
+  /// Tek firma sırasında iki tur arasındaki bekleme (sınamada kısaltılır).
+  Duration chainPause = const Duration(seconds: 3);
 
   /// Tek bir modele sorar (anahtar ayarlardan alınır).
   Future<String> askModel(
@@ -259,8 +303,17 @@ class AppServices {
     required String text,
     Uint8List? jpeg,
     List<Uint8List>? jpegs,
+    AskOptions? options,
   }) =>
-      engines.ask(m, settings.engines.keys[m.firm] ?? '', system: system, text: text, jpeg: jpeg, jpegs: jpegs);
+      engines.ask(m, settings.engines.keys[m.firm] ?? '',
+          system: system, text: text, jpeg: jpeg, jpegs: jpegs, options: options);
+
+  /// Sınav taraması / PDF isteklerinin ayarları (Ayarlar > Sınav).
+  AskOptions get examOptions => AskOptions(
+        thinking: settings.examThinking,
+        highResolution: settings.examHighResolution,
+        timeout: Duration(seconds: settings.examWaitLimit),
+      );
 
   /// Kameradan en son okunan kare (Sınav: görebilen modellere görüntü olarak gider).
   Uint8List? lastCapture;

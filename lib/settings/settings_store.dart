@@ -294,6 +294,40 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Cevapları sesli oku.
+  /// Bir modelin cevabı için beklenen süre (sn); dolunca sıradaki model denenir.
+  int get examWaitLimit => (_p.getInt('examWaitLimit') ?? 240).clamp(20, 600).toInt();
+  Future<void> setExamWaitLimit(int v) async {
+    await _p.setInt('examWaitLimit', v.clamp(20, 600).toInt());
+    notifyListeners();
+  }
+
+  /// 'high': Gemini'den en yüksek düşünme düzeyi istenir; 'auto': modelin kendi varsayılanı.
+  String get examThinking => _p.getString('examThinking') == 'auto' ? 'auto' : 'high';
+  Future<void> setExamThinking(String v) async {
+    await _p.setString('examThinking', v == 'auto' ? 'auto' : 'high');
+    notifyListeners();
+  }
+
+  /// Gemini görüntüyü yüksek çözünürlükte okusun.
+  bool get examHighResolution => _p.getBool('examHighResolution') ?? true;
+  Future<void> setExamHighResolution(bool v) async {
+    await _p.setBool('examHighResolution', v);
+    notifyListeners();
+  }
+
+  /// Sınav sorularını kim çözsün (Windows'taki ayarın aynısı): 'gemini' | 'claude' | 'openai' | 'modal'
+  /// = yalnız o firma, dolu yuvaları sırayla; 'multi' = "Sınav" işaretli modellerin hepsi, aynı anda.
+  static const List<String> examSolvers = ['gemini', 'claude', 'openai', 'modal', 'multi'];
+  String get examSolver {
+    final v = _p.getString('examSolver');
+    return examSolvers.contains(v) ? v! : 'gemini';
+  }
+
+  Future<void> setExamSolver(String v) async {
+    await _p.setString('examSolver', examSolvers.contains(v) ? v : 'gemini');
+    notifyListeners();
+  }
+
   /// Sınav ekranı açıkken sesli komutlar dinlensin ("taramayı başlat", "durdur", "tekrar oku", "yeni test", "durum").
   bool get examVoiceCommands => _p.getBool('examVoiceCommands') ?? true;
   Future<void> setExamVoiceCommands(bool v) async {

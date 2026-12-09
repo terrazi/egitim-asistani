@@ -358,6 +358,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _IntChoice(
+            label: 'Bir modelin cevabı için bekleme (sn)',
+            value: st.examWaitLimit,
+            values: const [20, 30, 45, 60, 90, 120, 150, 180, 240, 300, 420, 600],
+            onChanged: (v) async {
+              await st.setExamWaitLimit(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Yüksek düşünme düzeyi (Gemini)'),
+            subtitle: const Text('Açık: Gemini\'den en yüksek düşünme düzeyi istenir. Kapalı: modelin kendi varsayılanı.'),
+            value: st.examThinking == 'high',
+            onChanged: (v) async {
+              await st.setExamThinking(v ? 'high' : 'auto');
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Görüntüyü yüksek çözünürlükte oku (Gemini)'),
+            value: st.examHighResolution,
+            onChanged: (v) async {
+              await st.setExamHighResolution(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          _IntChoice(
             label: 'PDF: istek başına sayfa',
             value: st.examPdfPages,
             values: const [1, 2, 3, 4, 5, 6, 8, 10, 15, 20],

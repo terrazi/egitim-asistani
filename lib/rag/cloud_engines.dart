@@ -248,9 +248,12 @@ class EngineConfig {
 
 /// Firma isteği başarısız oldu (ağ, anahtar, kota, boş cevap…).
 class EngineError implements Exception {
-  const EngineError(this.message, {this.status = 0});
+  const EngineError(this.message, {this.status = 0, this.timedOut = false});
   final String message;
   final int status;
+
+  /// Model süresinde cevap vermedi.
+  final bool timedOut;
   @override
   String toString() => message;
 }
@@ -295,6 +298,30 @@ String stripReasoning(String text) {
   return t.trim();
 }
 
+/// Sınav isteğinin ek ayarları (Windows'taki "Bekleme süresi", "Düşünme düzeyi", "Yüksek çözünürlük").
+class AskOptions {
+  const AskOptions({this.thinking = 'auto', this.highResolution = false, this.timeout});
+
+  /// 'high': Gemini 3 ve sonrasından en yüksek düşünme düzeyi istenir; 'auto': modelin kendi varsayılanı.
+  final String thinking;
+
+  /// Gemini görüntüyü yüksek çözünürlükte okusun.
+  final bool highResolution;
+
+  /// Bir modelin cevabı için beklenen süre; null: istemcinin varsayılanı.
+  final Duration? timeout;
+}
+
+/// İsteğe konacak Gemini düşünme düzeyi ya da null (Windows: sk/gemini.py thinking_level ile aynı kural).
+String? geminiThinkingLevel(String model, String setting) {
+  final name = model.toLowerCase().replaceAll('models/', '').trim();
+  if (setting != 'high') return name.startsWith('gemma') ? 'high' : null;
+  return name.startsWith('gemini-2') ? null : 'high';
+}
+
+/// ChatGPT ve Modal'a bir istekte giden en çok görüntü sayısı.
+const int maxOpenAiImages = 6;
+
 /// Firmaların API'leriyle konuşan istemci.
 class CloudEngines {
   CloudEngines({HttpPost? post, this.timeout = const Duration(seconds: 150)}) : _post = post ?? _ioPost;
@@ -311,17 +338,18 @@ class CloudEngines {
     required String text,
     Uint8List? jpeg,
     List<Uint8List>? jpegs,
+    AskOptions? options,
   }) async {
     // Sınav taramasında birden çok kare aynı istekte gider (zaman sırasıyla).
     final images = <Uint8List>[...?jpegs, ?jpeg];
     if (key.trim().isEmpty) throw EngineError('${model.firm.label}: ${model.firm.keyLabel.toLowerCase()} girilmemiş.');
     final raw = switch (model.firm) {
-      AiFirm.gemini => await _gemini(model, key.trim(), system, text, images),
-      AiFirm.claude => await _claude(model, key.trim(), system, text, images),
+      AiFirm.gemini => await _gemini(model, key.trim(), system, text, images, options),
+      AiFirm.claude => await _claude(model, key.trim(), system, text, images, options?.timeout),
       AiFirm.openai => await _openAiStyle(
           Uri.parse('https://api.openai.com/v1/chat/completions'), model, key.trim(), system, text, images,
-          firm: 'ChatGPT'),
-      AiFirm.modal => await _modal(model, key.trim(), system, text, images),
+          firm: 'ChatGPT', limit: options?.timeout),
+      AiFirm.modal => await _modal(model, key.trim(), system, text, images, options?.timeout),
     };
     final clean = stripReasoning(raw);
     if (clean.isEmpty) throw EngineError('${model.label} boş cevap verdi.');
@@ -329,9 +357,20 @@ class CloudEngines {
   }
 
   // ------------------------------------------------------------------ Gemini
-  Future<String> _gemini(AiModel m, String key, String system, String text, List<Uint8List> images) async {
+  /// Düşünme ayarını geri çeviren modeller: bu çalıştırmada ayar onlara gönderilmez.
+  final Set<String> _noThinking = {};
+
+  Future<String> _gemini(AiModel m, String key, String system, String text, List<Uint8List> images,
+      [AskOptions? options]) async {
     final uri = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/${m.id.trim()}:generateContent');
-    final body = {
+    final name = m.id.trim();
+    final level = options == null || _noThinking.contains(name) ? null : geminiThinkingLevel(name, options.thinking);
+    final config = <String, dynamic>{
+      if (options != null && options.highResolution && images.isNotEmpty) 'mediaResolution': 'MEDIA_RESOLUTION_HIGH',
+      'thinkingConfig': ?(level == null ? null : {'thinkingLevel': level}),
+    };
+    final body = <String, dynamic>{
+      if (config.isNotEmpty) 'generationConfig': config,
       if (system.isNotEmpty)
         'systemInstruction': {
           'parts': [
@@ -351,7 +390,22 @@ class CloudEngines {
         },
       ],
     };
-    final j = await _json(uri, {'x-goog-api-key': key}, body, 'Gemini');
+    Map<String, dynamic> j;
+    try {
+      j = await _json(uri, {'x-goog-api-key': key}, body, 'Gemini', options?.timeout);
+    } on EngineError catch (e) {
+      // Model düşünme ayarını kabul etmediyse ayarsız yeniden denenir.
+      if (level == null || e.status != 400 || !e.message.toLowerCase().contains('thinking')) rethrow;
+      _noThinking.add(name);
+      final plain = Map<String, dynamic>.of(config)..remove('thinkingConfig');
+      final retry = Map<String, dynamic>.of(body);
+      if (plain.isEmpty) {
+        retry.remove('generationConfig');
+      } else {
+        retry['generationConfig'] = plain;
+      }
+      j = await _json(uri, {'x-goog-api-key': key}, retry, 'Gemini', options?.timeout);
+    }
     final candidates = (j['candidates'] as List?) ?? const [];
     if (candidates.isEmpty) return '';
     final parts = (((candidates.first as Map)['content'] as Map?)?['parts'] as List?) ?? const [];
@@ -362,7 +416,8 @@ class CloudEngines {
   }
 
   // ------------------------------------------------------------------ Claude
-  Future<String> _claude(AiModel m, String key, String system, String text, List<Uint8List> images) async {
+  Future<String> _claude(AiModel m, String key, String system, String text, List<Uint8List> images,
+      [Duration? limit]) async {
     final body = {
       'model': m.id.trim(),
       'max_tokens': 8000,
@@ -386,6 +441,7 @@ class CloudEngines {
       {'x-api-key': key, 'anthropic-version': '2023-06-01'},
       body,
       'Claude',
+      limit,
     );
     final content = (j['content'] as List?) ?? const [];
     return [
@@ -401,10 +457,13 @@ class CloudEngines {
     String key,
     String system,
     String text,
-    List<Uint8List> images, {
+    List<Uint8List> allImages, {
     required String firm,
     bool ownServer = false,
+    Duration? limit,
   }) async {
+    // Çok sayıda benzer kare modeli şaşırtıyor: en çok [maxOpenAiImages] görüntü gider (Windows ile aynı sınır).
+    final images = allImages.length > maxOpenAiImages ? allImages.sublist(0, maxOpenAiImages) : allImages;
     final messages = [
       if (system.isNotEmpty) {'role': 'system', 'content': system},
       {
@@ -430,7 +489,7 @@ class CloudEngines {
         if (ownServer) ...{'temperature': 0.1, 'top_p': 0.9, 'repetition_penalty': 1.05, 'frequency_penalty': 0.3},
       };
       try {
-        final j = await _json(uri, {'Authorization': 'Bearer ${ownServer ? 'modal' : key}'}, body, firm);
+        final j = await _json(uri, {'Authorization': 'Bearer ${ownServer ? 'modal' : key}'}, body, firm, limit);
         final choices = (j['choices'] as List?) ?? const [];
         if (choices.isEmpty) return '';
         final content = ((choices.first as Map)['message'] as Map?)?['content'];
@@ -455,23 +514,26 @@ class CloudEngines {
   // ------------------------------------------------------------------ Modal
   /// Adres "/v1" ile bitiyorsa OpenAI uyumlu görme sunucusu (Qwen3-VL), değilse
   /// kendi materyalinden cevaplayan RAG "sor" adresidir (yalnız metin).
-  Future<String> _modal(AiModel m, String address, String system, String text, List<Uint8List> images) async {
+  Future<String> _modal(AiModel m, String address, String system, String text, List<Uint8List> images,
+      [Duration? limit]) async {
     final base = address.endsWith('/') ? address.substring(0, address.length - 1) : address;
     if (base.endsWith('/v1')) {
-      return _openAiStyle(Uri.parse('$base/chat/completions'), m, '', system, text, images, firm: 'Modal', ownServer: true);
+      return _openAiStyle(Uri.parse('$base/chat/completions'), m, '', system, text, images,
+          firm: 'Modal', ownServer: true, limit: limit);
     }
-    final j = await _json(Uri.parse(base), const {}, {'soru': text}, 'Modal');
+    final j = await _json(Uri.parse(base), const {}, {'soru': text}, 'Modal', limit);
     return (j['cevap'] ?? '').toString();
   }
 
-  Future<Map<String, dynamic>> _json(Uri uri, Map<String, String> headers, Map<String, dynamic> body, String firm) async {
+  Future<Map<String, dynamic>> _json(Uri uri, Map<String, String> headers, Map<String, dynamic> body, String firm,
+      [Duration? limit]) async {
     final HttpReply r;
     try {
-      r = await _post(uri, headers, jsonEncode(body), timeout);
+      r = await _post(uri, headers, jsonEncode(body), limit ?? timeout);
     } on EngineError catch (e) {
-      throw EngineError('$firm: ${e.message}', status: e.status);
+      throw EngineError('$firm: ${e.message}', status: e.status, timedOut: e.timedOut);
     } on TimeoutException {
-      throw EngineError('$firm: süresinde cevap gelmedi.');
+      throw EngineError('$firm: süresinde cevap gelmedi.', timedOut: true);
     }
     if (r.status == 401 || r.status == 403) {
       throw EngineError('$firm anahtarı geçersiz ya da yetkisiz (HTTP ${r.status}).', status: r.status);
@@ -569,6 +631,44 @@ Future<RaceAnswer> raceModels(
     });
   }
   return done.future;
+}
+
+/// Sınav, tek firma seçiliyken (Windows'taki "Yalnız Gemini / Claude / ChatGPT / Modal"): firmanın
+/// dolu yuvaları SIRAYLA denenir; cevap veremeyen modelden sonrakine geçilir. Bütün modeller geçici
+/// bir hata verdiyse (ağ, kota, sunucu hatası, boş cevap) sıra [rounds] kez denenir. [valid] verilirse
+/// cevap ona uymuyorsa (ör. cevap satırı yok) "boş cevap" sayılır. Hiçbiri cevap vermezse son hata.
+Future<RaceAnswer> chainModels(
+  List<AiModel> models,
+  Future<String> Function(AiModel model) ask, {
+  bool Function(String text)? valid,
+  bool Function()? cancelled,
+  void Function(AiModel model, Object error)? onError,
+  int rounds = 2,
+  Duration pause = const Duration(seconds: 2),
+}) async {
+  if (models.isEmpty) throw const EngineError('Seçili yapay zekanın anahtarı ya da modeli girilmemiş.');
+  Object? last;
+  for (var round = 0; round < rounds; round++) {
+    var retry = false;
+    for (final m in models) {
+      if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
+      try {
+        final text = await ask(m);
+        if (valid != null && !valid(text)) throw const EngineError('Model cevap satırı vermedi.', status: -1);
+        return RaceAnswer(m, text);
+      } catch (e) {
+        last = e;
+        onError?.call(m, e);
+        final status = e is EngineError ? e.status : 0;
+        // Anahtar hatası tek modelde beklemeden bildirilir.
+        if ((status == 401 || status == 403) && models.length == 1) rethrow;
+        retry = retry || status <= 0 || status == 429 || (status >= 500 && status <= 504);
+      }
+    }
+    if (!retry || round + 1 >= rounds) break;
+    await Future<void>.delayed(pause);
+  }
+  throw last ?? const EngineError('Yapay zeka cevap vermedi.');
 }
 
 /// [models] listesini sırayla dener (Eğitim): ilk başarılı cevap döner.

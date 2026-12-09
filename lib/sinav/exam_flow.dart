@@ -25,6 +25,7 @@ const double scanGrace = 6.0; // süre dolduktan sonra son kare için beklenen s
 const double stallSeconds = 8.0; // bu kadar süre kare gelmezse kamera kopmuş sayılır
 const List<int> scanCues = [30, 10]; // kalan süre bu saniyelere inince söylenir
 const int maxRejected = 2; // art arda en çok bu kadar tarama "gönderilmeyecek kadar kötü" diye geri çevrilir
+const Duration usualLimit = Duration(seconds: 150); // olağan bekleme süresi
 const int pdfParallel = 3; // PDF parçalarından aynı anda en çok bu kadarı sorulur
 const double repeatGap = 1.0; // tekrarda cevaplar arasındaki bekleme (sn)
 const String rejectedText =
@@ -206,10 +207,39 @@ class ExamFlow extends ChangeNotifier {
     _set(ExamPhase.idle, _ready);
   }
 
+  /// Bir isteğin soru fonksiyonu. Sistem talimatına çözüm kuralları eklenir (Windows ile aynı). Yüksek düşünme
+  /// düzeyiyle bir model süresinde cevap vermediyse kalan modeller olağan düzeyde ve olağan süreyle sorulur;
+  /// yoksa her model için aynı uzun süre yeniden beklenirdi.
+  Future<String> Function(AiModel) _asker(String system, String text, List<Uint8List> images) {
+    var options = s.examOptions;
+    return (m) async {
+      try {
+        return await s.askModel(m, system: '$system\n\n$solveSection', text: text, jpegs: images, options: options);
+      } on EngineError catch (e) {
+        if (e.timedOut && options.thinking == 'high') {
+          final limit = options.timeout ?? usualLimit;
+          options = AskOptions(
+            thinking: 'auto',
+            highResolution: options.highResolution,
+            timeout: limit < usualLimit ? limit : usualLimit,
+          );
+          notes.add('Yüksek düşünme düzeyinde süresinde cevap gelmedi; sıradaki modeller olağan düzeyde soruldu.');
+        }
+        rethrow;
+      }
+    };
+  }
+
+  /// Tek firma sırasında: cevap satırı olan ya da "soru yok" diyen cevap geçerlidir; değilse sıradaki model denenir.
+  static bool _validReply(String text) => parseAnswerLines(answersPart(text)).isNotEmpty || isNoQuestion(text);
+
   bool _modelsReady() {
     if (s.activeModels(AiScope.sinav).isNotEmpty) return true;
-    error = 'Sınav için işaretli yapay zeka modeli yok. Ayarlar > Yapay zeka firmaları ve modelleri bölümünde '
-        'anahtarı girip en az bir modeli "Sınav" için işaretleyin (internetteki yapay zeka açık olmalı).';
+    error = s.examRace
+        ? 'Çoklu modda hiç işaretli model yok. Ayarlar > Yapay zeka bölümünde firmanın anahtarını girip en az bir '
+            'modeli "Sınav" için işaretleyin (internetteki yapay zeka açık olmalı).'
+        : 'Seçili yapay zekanın anahtarı (Modal\'da adresi) ya da modeli girilmemiş. Ayarlar > Yapay zeka bölümünde '
+            'firmanın başlığını açıp girin (internetteki yapay zeka açık olmalı).';
     _set(ExamPhase.idle, 'Hazır.');
     return false;
   }
@@ -333,8 +363,6 @@ class ExamFlow extends ChangeNotifier {
     await _say('PDF gönderiliyor.');
     final firstNumber = session.expected;
     final extra = s.settings.examExtraInstruction;
-    final models = s.activeModels(AiScope.sinav);
-    final cfg = s.settings.engines;
     var stopAll = false;
     String waiting(int done) => count == 1
         ? 'Yapay zekaya gönderildi, cevap bekleniyor…'
@@ -349,13 +377,10 @@ class ExamFlow extends ChangeNotifier {
       final written = [for (final p in chunk) if (p.text.isNotEmpty) p.text].join('\n\n');
       if (written.isNotEmpty) text += '\n\nPDF metni:\n$written';
       final images = [for (final p in chunk) p.jpeg];
-      return raceModels(
-        models,
-        (m) => s.askModel(m, system: docSystem, text: text, jpegs: images),
-        count: cfg.raceCount,
-        override: cfg.raceOverride,
+      return s.solveSinav(
+        _asker(docSystem, text, images),
+        valid: _validReply,
         reread: false,
-        wait: Duration(seconds: cfg.raceWaitSeconds),
         cancelled: () => _cancel || stopAll,
       );
     }
@@ -423,11 +448,10 @@ class ExamFlow extends ChangeNotifier {
   /// üstünlük sırası daha yüksek model sonradan cevap verirse (ayara göre) cevap yenilenir ve yeniden okunur.
   Future<void> _ask(List<Uint8List> images, String system, String text, String origin) async {
     final models = s.activeModels(AiScope.sinav);
-    final cfg = s.settings.engines;
     final megabytes = (images.fold<int>(0, (a, b) => a + b.length) / 1e6).toStringAsFixed(1);
     _set(
       ExamPhase.sending,
-      models.length > 1
+      s.examRace && models.length > 1
           ? '${models.length} modele aynı anda gönderildi ($megabytes MB), cevaplar bekleniyor…'
           : 'Yapay zekaya gönderildi ($megabytes MB), cevap bekleniyor…',
     );
@@ -436,13 +460,9 @@ class ExamFlow extends ChangeNotifier {
     var reading = Future<void>.value();
     var saving = Future<void>.value();
     try {
-      await raceModels(
-        models,
-        (m) => s.askModel(m, system: system, text: text, jpegs: images),
-        count: cfg.raceCount,
-        override: cfg.raceOverride,
-        reread: cfg.raceReread,
-        wait: Duration(seconds: cfg.raceWaitSeconds),
+      await s.solveSinav(
+        _asker(system, text, images),
+        valid: _validReply,
         cancelled: () => _cancel,
         onAnswer: (answer, {required bool first, required bool speak}) {
           if (_cancel) return;

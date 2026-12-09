@@ -81,7 +81,12 @@ class _EnginesScreenState extends State<EnginesScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final sinav = _cfg.active(AiScope.sinav);
+    // Sınav: tek firma seçiliyse o firmanın dolu yuvaları sırayla, çokluysa işaretliler aynı anda.
+    final solver = s.settings.examSolver;
+    final solverFirm = AiFirm.values.where((f) => f.name == solver).firstOrNull;
+    final sinav = solverFirm == null
+        ? _cfg.active(AiScope.sinav)
+        : (_cfg.keys[solverFirm]!.isEmpty ? const <AiModel>[] : [for (final m in _cfg.models[solverFirm]!) if (m.filled) m]);
     final egitim = _cfg.active(AiScope.egitim);
     return Scaffold(
       appBar: AppBar(title: const Text('Yapay zeka firmaları')),
@@ -94,12 +99,38 @@ class _EnginesScreenState extends State<EnginesScreen> {
             '"Üst" sayısı üstünlük sırasıdır: 1 en üst.',
             style: theme.textTheme.bodySmall,
           ),
+          const SizedBox(height: 12),
+          Text('Sınav sorularını kim çözsün', style: theme.textTheme.titleMedium),
+          DropdownButton<String>(
+            key: const Key('examSolver'),
+            isExpanded: true,
+            value: solver,
+            items: const [
+              DropdownMenuItem(value: 'gemini', child: Text('Yalnız Gemini (Google)')),
+              DropdownMenuItem(value: 'claude', child: Text('Yalnız Claude (Anthropic)')),
+              DropdownMenuItem(value: 'openai', child: Text('Yalnız ChatGPT (OpenAI)')),
+              DropdownMenuItem(value: 'modal', child: Text('Yalnız Modal (kendi sunucunuz)')),
+              DropdownMenuItem(value: 'multi', child: Text('Çoklu — “Sınav” işaretli modellerin hepsi, aynı anda')),
+            ],
+            onChanged: (v) async {
+              if (v == null) return;
+              await s.settings.setExamSolver(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          Text(
+            solverFirm == null
+                ? '“Sınav” işaretli modellerin hepsine soru aynı anda gider.'
+                : 'Yalnız ${solverFirm.label}: anahtarı ve kimliği dolu modelleri yuva sırasıyla denenir; '
+                    'biri cevap veremezse sıradakine geçilir (“Sınav” işareti aranmaz).',
+            style: theme.textTheme.bodySmall,
+          ),
           const SizedBox(height: 8),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Text(
-                'Sınav: ${sinav.isEmpty ? 'işaretli model yok (Modal / telefondaki model kullanılır)' : sinav.map((m) => '${m.label} [${m.rank}]').join(', ')}\n'
+                'Sınav: ${sinav.isEmpty ? (solverFirm == null ? 'işaretli model yok' : 'seçili firmanın anahtarı ya da modeli girilmemiş') : (solverFirm == null ? sinav.map((m) => '${m.label} [${m.rank}]').join(', ') : sinav.map((m) => m.label).join(' → '))}\n'
                 'Eğitim: ${egitim.isEmpty ? 'işaretli model yok (Modal / telefondaki model kullanılır)' : egitim.map((m) => '${m.label} [${m.rank}]').join(', ')}'
                 '${s.settings.cloudEnabled ? '' : '\n\nUyarı: Ayarlar > "İnternetteki güçlü modeli kullan" kapalı; bu modellere soru gitmez.'}',
               ),
