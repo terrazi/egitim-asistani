@@ -19,8 +19,10 @@ void main() {
 
   setUp(() {
     // Telefonun yerel kanalı testte yok: boş cevap verir.
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('egitim/system'), (call) async => null);
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final name in const ['egitim/system', 'com.llfbandit.record/messages']) {
+      messenger.setMockMethodCallHandler(MethodChannel(name), (call) async => null);
+    }
   });
 
   Future<AppServices> services(WidgetTester tester, Map<String, Object> prefs) async {
@@ -29,7 +31,6 @@ void main() {
     final s = await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('ea_modul_test');
       final created = await AppServices.createAt(dir.path, libraryRoot: '${dir.path}/kutuphaneler');
-      await rootBundle.loadString('assets/quiz/sorular.jsonl'); // önbelleğe al (Öğrenme ekranı için)
       return created;
     });
     return s!;
@@ -119,7 +120,9 @@ void main() {
 
   testWidgets('Öğrenme: soru sorulur, cevap işlenir, ilerleme kaydedilir', (tester) async {
     final s = await services(tester, const {'interactionMode': 'goruntulu'});
-    await tester.pumpWidget(MaterialApp(home: LearnScreen(services: s)));
+    const pool = '{"course":"Deneme Dersi","sinav":"ara","answer":"B","text":"1. Türkiye\'nin başkenti neresidir?\\nA) İzmir\\nB) Ankara\\nC) Bursa"}\n'
+        '{"course":"Deneme Dersi","sinav":"final","answer":"A","text":"2. İki kere iki kaç eder?\\nA) Dört\\nB) Beş\\nC) Altı"}\n';
+    await tester.pumpWidget(MaterialApp(home: LearnScreen(services: s, poolText: pool)));
     await settle(tester);
     expect(find.textContaining('Bu oturum: 0 / 0'), findsOneWidget);
     expect(find.text('Sonraki soru'), findsNothing, reason: 'cevap verilmeden sonraki soru düğmesi görünmez');

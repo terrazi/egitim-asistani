@@ -173,10 +173,13 @@ jobs:
             echo
             echo "Ayrıntılı rehber: KURULUM.md"
           } > notlar.md
-          gh release create "$TAG" cikti/* --title "Eğitim Asistanım $TAG" --notes-file notlar.md --latest
+          gh release create "$TAG" cikti/* --target "$GITHUB_SHA" --title "Eğitim Asistanım $TAG" --notes-file notlar.md --latest
           # Yer kaplamasın: son 3 uygulama sürümü kalsın (veri deposu "veri-kaynaklari" silinmez).
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("surum-"))] | sort_by(.createdAt) | reverse | .[3:][].tagName' | while read -r old; do
+          # Yayın tarihine göre sıralanır (createdAt etiketin işaret ettiği işlemenin tarihidir; main dışı
+          # dallardan yapılan sürümlerde hepsi aynı görünür ve yeni sürüm yanlışlıkla silinebilirdi).
+          gh release list --limit 100 --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | startswith("surum-"))] | sort_by(.publishedAt) | reverse | .[3:][].tagName' | while read -r old; do
+            [ "$old" = "$TAG" ] && continue
             gh release delete "$old" --yes --cleanup-tag || true
           done
 

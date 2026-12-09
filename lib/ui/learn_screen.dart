@@ -16,8 +16,11 @@ import '../rag/llm_engine.dart';
 /// İlerleme (ders başına başarı, yanlışlar) kalıcıdır; "Yanlışlarım" kipinde
 /// yalnız yanlış cevaplanan sorular tekrar sorulur.
 class LearnScreen extends StatefulWidget {
-  const LearnScreen({super.key, required this.services});
+  const LearnScreen({super.key, required this.services, this.poolText});
   final AppServices services;
+
+  /// Soru havuzu (JSON satırları). Verilmezse gömülü havuz (assets/quiz/sorular.jsonl) okunur.
+  final String? poolText;
 
   @override
   State<LearnScreen> createState() => _LearnScreenState();
@@ -81,8 +84,9 @@ class _LearnScreenState extends State<LearnScreen> {
 
   Future<void> _load() async {
     final list = <_Q>[];
+    await null; // ilk kare çizilsin (initState içinde setState çağrılmasın)
     try {
-      final raw = await rootBundle.loadString('assets/quiz/sorular.jsonl');
+      final raw = widget.poolText ?? await rootBundle.loadString('assets/quiz/sorular.jsonl');
       for (final line in raw.split('\n')) {
         if (line.trim().isEmpty) continue;
         try {

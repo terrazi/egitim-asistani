@@ -567,7 +567,7 @@ class _AskScreenState extends State<AskScreen> {
     final mode = s.settings.interactionMode; // sesli | goruntulu | hibrit
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Asistan'),
+        title: const Text('Sınav · Soru Çöz'),
         actions: [
           IconButton(
             tooltip: _conversation ? 'Sohbet modu açık' : 'Sohbet modu kapalı',
