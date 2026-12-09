@@ -55,7 +55,7 @@ class _LearnScreenState extends State<LearnScreen> {
 
   List<_Q> _pool = const [];
   LearnDeck _deck = LearnDeck(0);
-  late LearnProgress _progress = LearnProgress.decode(s.settings.learnProgress);
+  late final LearnProgress _progress = LearnProgress.decode(s.settings.learnProgress);
   int _sessionCorrect = 0;
   int _sessionTotal = 0;
 

@@ -78,7 +78,7 @@ def patch_manifest() -> None:
         xml = xml[:idx] + "\n".join(lines) + "\n\n    " + xml[idx:]
 
     # Uygulama adı
-    xml = re.sub(r'android:label="[^"]*"', 'android:label="Eğitim Asistanı"', xml, count=1)
+    xml = re.sub(r'android:label="[^"]*"', 'android:label="Eğitim Asistanım"', xml, count=1)
     # Wi-Fi kameraların çoğu şifresiz HTTP kullanır (yerel ağ).
     if "usesCleartextTraffic" not in xml:
         xml = xml.replace("<application", '<application\n        android:usesCleartextTraffic="true"', 1)

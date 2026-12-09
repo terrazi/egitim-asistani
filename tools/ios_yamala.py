@@ -85,7 +85,7 @@ plist = plist[:idx] + extra + "\n" + plist[idx:]
 # Ana ekranda görünen ad
 plist = re.sub(
     r"(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)",
-    r"\1Eğitim Asistanı\2",
+    r"\1Eğitim Asistanım\2",
     plist,
 )
 plist_path.write_text(plist, encoding="utf-8")
