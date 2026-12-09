@@ -563,6 +563,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Saat gelince taramayı da başlat'),
+            subtitle: const Text('Kamera görüntüsü geldiyse tarama kendiliğinden başlar.'),
+            value: st.examTimerAutoscan,
+            onChanged: (v) async {
+              await st.setExamTimerAutoscan(v);
+              if (mounted) setState(() {});
+            },
+          ),
           if (st.examTimerEnabled)
             ListTile(
               contentPadding: EdgeInsets.zero,

@@ -294,6 +294,13 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Cevapları sesli oku.
+  /// Zamanlayıcı saati gelince tarama da kendiliğinden başlasın (kamera görüntüsü geldiyse).
+  bool get examTimerAutoscan => _p.getBool('examTimerAutoscan') ?? true;
+  Future<void> setExamTimerAutoscan(bool v) async {
+    await _p.setBool('examTimerAutoscan', v);
+    notifyListeners();
+  }
+
   /// Bir modelin cevabı için beklenen süre (sn); dolunca sıradaki model denenir.
   int get examWaitLimit => (_p.getInt('examWaitLimit') ?? 240).clamp(20, 600).toInt();
   Future<void> setExamWaitLimit(int v) async {

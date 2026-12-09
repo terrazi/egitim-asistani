@@ -6,6 +6,7 @@ import '../app_services.dart';
 import '../core/exam_timer.dart';
 import 'app_guard.dart';
 import 'app_theme.dart';
+import 'exam_screen.dart';
 import 'main_shell.dart';
 import 'settings_screen.dart';
 import 'widgets.dart';
@@ -97,6 +98,11 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
       return false;
     }
     unawaited(st.setExamTimerFired(ExamTimer.dayKey(now)));
+    // Saat gelince tarama da başlasın (Sınav ekranı kamerayı bekleyip başlatır).
+    if (st.examTimerAutoscan) {
+      ExamScreen.autoScanAt = now;
+      ExamScreen.autoScan.value++;
+    }
     if (MainShell.openExams > 0) return true; // Sınav zaten açık
     final nav = Navigator.of(context);
     nav.popUntil((r) => r.isFirst);

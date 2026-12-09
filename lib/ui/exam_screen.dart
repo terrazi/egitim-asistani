@@ -26,6 +26,12 @@ class ExamScreen extends StatefulWidget {
   /// Sınamalarda kamera açılmaz.
   final bool openCamera;
 
+  /// Zamanlayıcı her tetiklendiğinde artar: açık olan Sınav ekranı kamerayı bekleyip taramayı başlatır.
+  static final ValueNotifier<int> autoScan = ValueNotifier<int>(0);
+
+  /// Zamanlayıcının son tetiklenme anı (ekran sonradan açılırsa isteği kaçırmasın).
+  static DateTime? autoScanAt;
+
   @override
   State<ExamScreen> createState() => _ExamScreenState();
 }
@@ -46,13 +52,21 @@ class _ExamScreenState extends State<ExamScreen> {
   void initState() {
     super.initState();
     MainShell.active.addListener(_onTab);
+    ExamScreen.autoScan.addListener(_onAutoScan);
+    _seenAutoScan = ExamScreen.autoScan.value;
     _onTab();
+    // Zamanlayıcı bu ekranı az önce açtıysa (son 5 sn) tarama isteği bu ekrana aittir.
+    if (ExamScreen.autoScanAt != null && DateTime.now().difference(ExamScreen.autoScanAt!).inSeconds < 5) {
+      unawaited(_timedScan());
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
     MainShell.active.removeListener(_onTab);
+    ExamScreen.autoScan.removeListener(_onAutoScan);
+    _autoTimer?.cancel();
     s.stt?.stopListening();
     unawaited(_closeCamera());
     if (widget.flow == null) _flow.dispose();
@@ -69,6 +83,47 @@ class _ExamScreenState extends State<ExamScreen> {
       if (_voiceRunning) s.stt?.stopListening(); // başka sekmenin mikrofonuyla çakışmasın
       if (!_flow.busy) unawaited(_closeCamera());
     }
+  }
+
+  int _seenAutoScan = 0;
+
+  void _onAutoScan() {
+    if (ExamScreen.autoScan.value == _seenAutoScan) return;
+    _seenAutoScan = ExamScreen.autoScan.value;
+    unawaited(_timedScan());
+  }
+
+  Timer? _autoTimer;
+
+  /// Zamanlayıcı: kamera görüntüsü gelene kadar (en çok 90 sn) bekler, sonra taramayı başlatır.
+  Future<void> _timedScan() async {
+    if (!widget.openCamera) return;
+    ExamScreen.autoScanAt = null;
+    _autoTimer?.cancel();
+    var ticks = 0;
+    var checking = false;
+    _autoTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      if (!mounted || _disposed || _flow.busy || ++ticks > 90) {
+        timer.cancel();
+        return;
+      }
+      if (checking) return;
+      checking = true;
+      try {
+        if (_source == null) await _openCamera();
+        final source = _source;
+        if (source == null) return;
+        final frame = await source.captureJpeg();
+        if (frame != null && mounted && !_disposed && !_flow.busy) {
+          timer.cancel();
+          unawaited(_flow.startScan(source.captureJpeg));
+        }
+      } catch (_) {
+        // kamera henüz hazır değil: bir sonraki saniyede yeniden denenir
+      } finally {
+        checking = false;
+      }
+    });
   }
 
   bool get _voiceWanted =>
