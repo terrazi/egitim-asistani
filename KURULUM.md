@@ -137,6 +137,11 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   cevabını tekrarla", "Cevapsız soruları söyle", "Testi bitir" (önce onay ister; cevapları okur; tamamlayınca cevap sayısını
   ve cevapsızları söyler), "Bölümü tamamla", "Yardım", "Bir daha söyle". Program soru sorduğunda ekranda düğmeleri çıkar.
   Bölümler: Ayarlar > Sınav > Sınav bölümleri (her bölümün cevapları ayrı klasöre yazılır, numara 1'den başlar).
+- **Otomatik tarama** (Sınav sekmesi > "Otomatik tarama"; sesle "otomatik başlat"): program "Kameranın başlaması için lütfen
+  1. soruyu okutunuz" der; soru kamerada görülünce "1. soru görüldü" deyip beşten geri sayar ve taramayı başlatır. Cevaplar
+  okununca sıradaki soruyu ister; soru görülünce, en geç 45 saniye sonra yeni tarama başlar. Eksik kalan soruları hatırlatır;
+  soru sayısı girilmişse (Ayarlar > Sınav > Otomatik tarama) o sayıya ulaşınca cevapları baştan okur ve sınavı tamamlar.
+  "Başla" beklemeden başlatır, "Durdur" bitirir. Soruyu görmek için telefondaki yazı tanıma kullanılır (internet gerekmez).
 - **Ekran kilidi:** ana ekrandaki ya da Sınav sekmesindeki kilit düğmesi bütün dokunuşları kapatır; program, ses ve
   tarama çalışmaya devam eder. Kilidi açmak için alttaki düğmeye **3 saniye basılı tut**. Samsung'da kilit açıkken
   ekran ayrıca sabitlenir (ilk seferde Android onay ister); Ana ekran ve Son uygulamalar tuşları çalışmaz.

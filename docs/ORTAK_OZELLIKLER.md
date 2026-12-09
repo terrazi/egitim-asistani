@@ -1,6 +1,6 @@
 # Eğitim Asistanım — üç sürümün özellik karşılaştırması
 
-Sürümler: **W** = Windows 5.6, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
+Sürümler: **W** = Windows 5.7, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
 Ölçü: eski programlar (Sesli Kontrol Windows 4.12, Sesli Kontrol iPhone, Eğitim Asistanı). Son güncelleme: 9.12.2026.
 
 "Sınandı" sütunu: **T** = otomatik sınamayla doğrulandı (Windows: test_win takımları; telefon: derleme sunucusundaki
@@ -57,6 +57,27 @@ Cümleler eski iPhone programındakilerle aynıdır ("Gemini" yerine "yapay zeka
 üretilen sınamayla denetlenir. Bilerek taşınmayan: "yapay zeka 3 dakikada cevap vermezse beklemeyi bırak" sınırı (yeni
 sürümlerde model başına bekleme süresi ayarı var).
 
+### 1c. Otomatik tarama (eski iPhone Sesli Kontrol'ün "otomatik zamanlı başlatma"sı; 9.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| "Otomatik tarama" düğmesi / "otomatik başlat" komutu; "Durdur" ile biter | ✔ | ✔ | ✔ | T |
+| "Kameranın başlaması için lütfen N. soruyu okutunuz"; soru kamerada görülünce "N. soru görüldü" + beşten geri sayım | ✔ | ✔ | ✔ | T (kural özdeş); yazı tanıma **G** |
+| Soru görme kuralı: satır başında numara + soru metni + en az iki şık (başlık, sayfa numarası soru sayılmaz) | ✔ | ✔ | ✔ | T (özdeşlik) |
+| Kamera açılış saati; en geç başlama saati (on beşten geri sayım); "Başla" ile beklemeden başlama | ✔ | ✔ | ✔ | T |
+| Numarası okunamayan soru 20 sn görünürse "okunamadı, yine de başlıyorum" | ✔ | ✔ | ✔ | T |
+| Sıradaki taramalar: "Yeni iki sayfalık tarama için N. soruyu … gösterin", görülünce ya da en geç 45 sn sonra | ✔ | ✔ | ✔ | T |
+| Eksik soru hatırlatma ("Eksik sorular: 7 ve 12"), sonradan okutulunca "tamamlandı" | ✔ | ✔ | ✔ | T |
+| Sınavın soru sayısı ve başlangıç sorusu; ulaşılınca cevaplar baştan okunur, sınav tamamlanır | ✔ | ✔ | ✔ | T |
+| Son aşama: eksikler için 2 dakika; gösterilmezse kendiliğinden tamamlama | ✔ | ✔ | ✔ | T |
+| Art arda 10 (soru sayısı girilmişse 20) boş taramada kapanma; yeniden başlatınca kaldığı yerden | ✔ | ✔ | ✔ | T |
+| Bölümlü sınavda bölüm sonunda sormadan sonraki bölüme geçme | ✔ | ✔ | ✔ | T |
+
+Soruyu görmek için cihazdaki yazı tanıma kullanılır: Windows'ta Windows'un kendi OCR'ı (PowerShell köprüsü), telefonlarda ML Kit.
+İkisi de gerçek cihazda denenmedi; yazı tanıma çalışmazsa program bunu söyler ve tarama süre dolunca / "Başla" ile başlar.
+Henüz taşınmayan parçalar: her 10 saniyede geçen süre anonsu ve 30 saniyelik sayfa denetimi ("Birinci sayfa tamam…"), cevapsız
+kalan taramayı yeniden gönderme penceresi, "soru neden görülmüyor" anonsları (bozulma, netlik, kadraj).
+
 ## 2. Kamera
 
 | Kaynak | W | S | i | Sınandı |
@@ -107,4 +128,4 @@ Bunlar Windows Sesli Kontrol 4.12'de de yoktu; yeni iPhone sürümü Flutter ile
 - Bağlantı onarma kestirmeleri (kamera Wi-Fi'si, hücresel veri, Bluetooth, sistemi sıfırla, kulaklık düzeltme).
 - Videoyu Gemini'ye gönder, sesi gönder, İngilizce dikte, cevabı Gemini sesiyle oku, telefon sesi seçimi.
 - En iyi model denetçi olsun, büyük PDF'i dosya olarak yükle, eski kayıtları sil, kamera pili bilgisi.
-- Kamera açılış saati / en geç başlama saati (zamanlı başlatmanın ayrıntıları).
+- Toplu çekimde süre anonsu ve sayfa denetimi, cevapsız taramayı yeniden gönderme, "soru neden görülmüyor" anonsları.
