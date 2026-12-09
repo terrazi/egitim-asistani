@@ -21,7 +21,35 @@ import 'jpeg_pdf.dart';
 import 'pdf_pages.dart';
 import 'question_spotter.dart';
 
-enum ExamPhase { idle, scanning, preparing, sending, reading, asking, waiting }
+enum ExamPhase { idle, scanning, preparing, sending, reading, asking, waiting, listening }
+
+/// 16 kHz, tek kanal, 16 bit ham sesten WAV dosyası (Windows: gemini.wav_bytes).
+Uint8List wavFromPcm(Uint8List pcm, {int rate = 16000}) {
+  final head = ByteData(44);
+  void tag(int at, String t) {
+    for (var i = 0; i < 4; i++) {
+      head.setUint8(at + i, t.codeUnitAt(i));
+    }
+  }
+
+  tag(0, 'RIFF');
+  head.setUint32(4, 36 + pcm.length, Endian.little);
+  tag(8, 'WAVE');
+  tag(12, 'fmt ');
+  head.setUint32(16, 16, Endian.little);
+  head.setUint16(20, 1, Endian.little);
+  head.setUint16(22, 1, Endian.little);
+  head.setUint32(24, rate, Endian.little);
+  head.setUint32(28, rate * 2, Endian.little);
+  head.setUint16(32, 2, Endian.little);
+  head.setUint16(34, 16, Endian.little);
+  tag(36, 'data');
+  head.setUint32(40, pcm.length, Endian.little);
+  return Uint8List.fromList([...head.buffer.asUint8List(), ...pcm]);
+}
+
+/// Sesle okunan soruyu dinleyen fonksiyon: (dikte metni, WAV ya da null, neden: word | done | nospeech | stopped).
+typedef ExamListener = Future<(String, Uint8List?, String)> Function(bool Function() cancelled);
 
 /// Sorulan soru (testi bitir onayı, Devam / Tekrar / Bitir, yeni bölüm): ekranda düğme, sesle cevap.
 class ExamMenu {
@@ -291,6 +319,137 @@ class ExamFlow extends ChangeNotifier {
     await _say(text);
     _set(ExamPhase.idle, _readyText);
     return true;
+  }
+
+  // ---------------------------------------------------------------- sesle soru okuma ve ortak paragraf
+  /// Dinleyici (ekran verir: telefondaki konuşma tanıma); yoksa soru sesle okunamaz.
+  ExamListener? listener;
+
+  /// En son okunan sorunun dikte metni ("ne duydun").
+  String lastHeard = '';
+  List<int> _lastNumbers = [];
+
+  /// "Ne duydun": en son okunan sorunun yazıya dökülmüş hâli.
+  Future<bool> sayHeard() => _speakOnce(lastHeard.isEmpty ? sayNothingHeard : heardText(lastHeard));
+
+  /// "Son soruyu sil": en son kaydedilen cevap onay alınarak silinir (yanlış okunan soru yeniden okunabilsin).
+  Future<bool> deleteLast() async {
+    if (busy) return false;
+    final number = session.lastRecorded;
+    if (number == null) return _speakOnce(sayNothingToDeleteLast);
+    _cancel = false;
+    final answer = await _askUser('delete', confirmDeleteLast(number), confirmDeleteLastAgain(number), const ['yes', 'no']);
+    if (_cancel) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return true;
+    }
+    if (answer != 'yes') {
+      await _say(sayDeleteCancelled);
+      _set(ExamPhase.idle, _readyText);
+      return true;
+    }
+    session.deleteAnswer(number);
+    await _saveAnswers();
+    await _say(lastQuestionDeleted(number));
+    _set(ExamPhase.idle, _readyText);
+    return true;
+  }
+
+  /// Cümleyi söyler, sonra dinler. Dönüş: (bitirme sözcüğü atılmış dikte metni, WAV ya da null, neden).
+  Future<(String, Uint8List?, String)> _listen(String statusText, String prompt) async {
+    _set(ExamPhase.listening, statusText);
+    await _say(prompt);
+    if (_cancel) return ('', null, 'stopped');
+    final (text, audio, reason) = await listener!(() => _cancel);
+    return (stripEndWord(text), audio, reason);
+  }
+
+  /// "Soru oku": soru sesli okunur, "Cevapla" (ya da "Gönder") denince yapay zekaya gider. Okuma "Ortak paragraf" diye başlarsa
+  /// paragraf kaydedilir ve hangi sorulara ait olduğu sorulur.
+  Future<bool> startDictation() async {
+    if (busy) return false;
+    _cancel = false;
+    error = '';
+    notes.clear();
+    if (listener == null) {
+      await _fail(sayNoListener);
+      return true;
+    }
+    if (!_modelsReady()) return false;
+    try {
+      await _dictate();
+    } catch (e) {
+      await _fail(e is EngineError ? e.message : 'Soru okunamadı: $e');
+    }
+    return true;
+  }
+
+  Future<void> _dictate() async {
+    await _beginExam();
+    final (text, audio, reason) = await _listen('Dinliyorum: soruyu okuyun, bitince “Cevapla” deyin.', sayListeningNow);
+    if (_cancel) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return;
+    }
+    if (passageStartLength(text) > 0) return _passage(stripPassageStart(text));
+    // Ses kaydı yalnız tek firma Gemini'yken gider (asıl kaynak odur); diğer firmalara yalnız dikte metni gider
+    final useAudio = audio != null && s.settings.examDictationAudio && s.settings.examSolver == 'gemini' && reason != 'nospeech';
+    if (text.isEmpty && !useAudio) {
+      _set(ExamPhase.idle, 'Soru duyulmadı.');
+      await _say(sayNoQuestionHeard);
+      return;
+    }
+    lastHeard = text;
+    final expected = session.expected;
+    var question = text.isEmpty ? '(dikte metni boş; ses kaydını dinle)' : text;
+    if (session.hasPassage) question = withPassage(question, session.passageText, session.passageAll);
+    try {
+      final dir = await _folder();
+      if (dir != null) {
+        final stamp = _clock().replaceAll(':', '');
+        await File('${dir.path}/sesli_$stamp.txt').writeAsString('$question\n', flush: true);
+        if (audio != null) await File('${dir.path}/sesli_$stamp.wav').writeAsBytes(audio, flush: true);
+      }
+    } catch (_) {}
+    await _ask(const [], spokenSystem, spokenUserText(question, expected, hasAudio: useAudio), 'sesli', audio: useAudio ? audio : null);
+    session.passageAnswered(_lastNumbers);
+    await _saveAnswersState();
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _passage(String first) async {
+    var text = first;
+    if (text.isEmpty) {
+      final (heard, _, _) = await _listen('Ortak paragraf dinleniyor: bitince “Tamam” deyin.', sayPassagePrompt);
+      text = passageStartLength(heard) > 0 ? stripPassageStart(heard) : heard;
+    }
+    if (_cancel) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return;
+    }
+    if (text.isEmpty) {
+      _set(ExamPhase.idle, 'Paragraf metni boş kaldı.');
+      await _say(sayPassageEmpty);
+      return;
+    }
+    var numbers = <int>[];
+    final limit = session.numberLimit;
+    for (final prompt in const [sayPassageTaken, sayPassageTargetsAgain]) {
+      final (heard, _, _) = await _listen('Paragraf hangi sorular için? Numaraları söyleyip “Tamam” deyin.', prompt);
+      if (_cancel) {
+        _set(ExamPhase.idle, 'Durduruldu.');
+        return;
+      }
+      numbers = [for (final n in spokenNumbers(heard)) if (limit <= 0 || n <= limit) n];
+      if (numbers.isNotEmpty) break;
+    }
+    final fallback = numbers.isEmpty;
+    if (fallback) numbers = [session.expected];
+    session.setPassage(text, numbers);
+    await _saveAnswersState();
+    final note = fallback ? passageFallback(numbers.first) : passageReady(numbers);
+    _set(ExamPhase.idle, 'Hazır. $note');
+    await _say(note);
   }
 
   /// "Son cevabı tekrarla": en son kaydedilen cevap.
@@ -855,10 +1014,10 @@ class ExamFlow extends ChangeNotifier {
   /// Bir isteğin soru fonksiyonu. Sistem talimatına çözüm kuralları eklenir (Windows ile aynı). Yüksek düşünme
   /// düzeyiyle bir model süresinde cevap vermediyse kalan modeller olağan düzeyde ve olağan süreyle sorulur;
   /// yoksa her model için aynı uzun süre yeniden beklenirdi.
-  Future<String> Function(AiModel) _asker(String system, String text, List<Uint8List> images) {
+  Future<String> Function(AiModel) _asker(String system, String text, List<Uint8List> images, {Uint8List? audio}) {
     var options = s.examOptions.copyWith(onNote: (note) {
       if (!notes.contains(note)) notes.add(note);
-    });
+    }).withAudio(audio);
     return (m) async {
       try {
         return await s.askModel(m, system: '$system\n\n$solveSection', text: text, jpegs: images, options: options);
@@ -1152,14 +1311,15 @@ class ExamFlow extends ChangeNotifier {
 
   /// Kareleri Sınav için işaretli modellere AYNI ANDA sorar: ilk gelen cevap kaydedilir ve okunur;
   /// üstünlük sırası daha yüksek model sonradan cevap verirse (ayara göre) cevap yenilenir ve yeniden okunur.
-  Future<void> _ask(List<Uint8List> images, String system, String text, String origin) async {
+  Future<void> _ask(List<Uint8List> images, String system, String text, String origin, {Uint8List? audio}) async {
     final models = s.activeModels(AiScope.sinav);
-    final megabytes = (images.fold<int>(0, (a, b) => a + b.length) / 1e6).toStringAsFixed(1);
+    final megabytes = images.isEmpty ? 'okunan soru' : '${(images.fold<int>(0, (a, b) => a + b.length) / 1e6).toStringAsFixed(1)} MB';
+    _lastNumbers = [];
     _set(
       ExamPhase.sending,
       s.examRace && models.length > 1
-          ? '${models.length} modele aynı anda gönderildi ($megabytes MB), cevaplar bekleniyor…'
-          : 'Yapay zekaya gönderildi ($megabytes MB), cevap bekleniyor…',
+          ? '${models.length} modele aynı anda gönderildi ($megabytes), cevaplar bekleniyor…'
+          : 'Yapay zekaya gönderildi ($megabytes), cevap bekleniyor…',
     );
     _progressNotices();
     var streamed = false;
@@ -1168,7 +1328,7 @@ class ExamFlow extends ChangeNotifier {
     var saving = Future<void>.value();
     try {
       await s.solveSinav(
-        _asker(system, text, images),
+        _asker(system, text, images, audio: audio),
         valid: _validReply,
         cancelled: () => _cancel,
         onAnswer: (answer, {required bool first, required bool speak}) {
@@ -1178,6 +1338,7 @@ class ExamFlow extends ChangeNotifier {
           if (items.isEmpty) return;
           found = true;
           final rows = session.record(items, origin: origin, model: answer.model.label, time: _clock());
+          _lastNumbers = [for (final r in rows) r.number];
           _takeNotes();
           saving = saving.then((_) => _saveAnswers());
           if (speak) reading = reading.then((_) => _read(rows, announceNext: false));

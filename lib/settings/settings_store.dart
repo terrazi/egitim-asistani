@@ -301,6 +301,14 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Cevapları sesli oku.
+  /// Sesle okunan soruda ses kaydını da gönder (yalnız tek firma Gemini seçiliyken; asıl kaynak odur).
+  bool get examDictationAudio => _p.getBool('examDictationAudio') ?? true;
+  Future<void> setExamDictationAudio(bool v) => _setBool('examDictationAudio', v);
+
+  /// Soru okunurken bu kadar saniye sessizlik olursa okuma bitmiş sayılır ("Cevapla" denmese de).
+  int get examDictationSilence => (_p.getInt('examDictationSilence') ?? 15).clamp(3, 60).toInt();
+  Future<void> setExamDictationSilence(int v) => _setInt('examDictationSilence', v.clamp(3, 60).toInt());
+
   /// Taramada süre anonsu (10 sn'de bir) ve 30 sn'lik sayfa denetimi; kapalıyken kalan süre 30 ve 10 sn'de söylenir.
   bool get examSeriesGuidance => _p.getBool('examSeriesGuidance') ?? false;
   Future<void> setExamSeriesGuidance(bool v) => _setBool('examSeriesGuidance', v);

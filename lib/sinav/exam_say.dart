@@ -419,3 +419,153 @@ String reviewText(int page, int damaged, int blurry) {
   }
   return '${ordinalCapital(page)} sayfa okunamadı: $why. Bu sayfayı yeniden, yavaşça tarayın.';
 }
+
+// ================= Sesle soru okuma ve ortak paragraf (Windows: sk/say.py; eski iPhone Sesli Kontrol: Say.swift, ReadingModes.swift) =================
+const String sayListeningNow = 'Dinliyorum.';
+const String sayNoQuestionHeard = 'Soruyu duymadım. Lütfen soruyu okuyup Cevapla deyin.';
+const String sayNextQuestion = 'Lütfen sonraki soruyu okuyun.';
+const String sayPassagePrompt = 'Lütfen ortak paragrafı okuyun, bitince Tamam deyin.';
+const String sayPassageTaken = 'Paragraf metnini aldım. Bu paragraf hangi sorular için? Soru numaralarını söyleyip Tamam deyin.';
+const String sayPassageTargetsAgain = 'Numaraları anlayamadım, ikinci defa soruyorum. Örneğin beş altı yedi deyip Tamam deyin.';
+const String sayPassageEmpty = 'Paragraf metni boş kaldı. Ortak paragraf deyip paragrafı yeniden okuyun.';
+const String sayNothingToDeleteLast = 'Silinecek kayıtlı soru yok.';
+const String sayDeleteCancelled = 'Tamam, kayıt silinmedi. Soruyu okuyabilirsiniz.';
+const String sayNothingHeard = 'Henüz okunan bir soru yok.';
+const String sayNoListener = 'Mikrofon ya da ses tanıma hazır değil; soru sesle okunamıyor.';
+const List<String> sendWords = ['cevapla', 'gönder']; // soruyu bitirip gönderen sözcükler
+const List<String> finishWords = ['tamam', 'tamamlandı']; // paragrafı / numaraları bitiren sözcükler
+const int heardLimit = 30;
+
+String passageFallback(int next) =>
+    'Numaraları anlayamadım. Paragraf yalnız sıradaki soru, yani $next. soru için kaydedildi. Şimdi soruyu okuyabilirsiniz.';
+
+String passageReady(List<int> numbers) => 'Ortak paragraf ${listText(numbers)} numaralı sorular için kaydedildi. Şimdi soruları okuyabilirsiniz.';
+
+String questionPhrase(int number, [int section = 0]) => section > 0 ? '${ordinalCapital(section)} bölümdeki soru $number' : 'Soru $number';
+
+String confirmDeleteLast(int number, [int section = 0]) =>
+    '${questionPhrase(number, section)} kaydı silinecek: cevabı ve ses kaydı kalmayacak. Emin misiniz? Silmek için evet, vazgeçmek için hayır deyin.';
+
+String confirmDeleteLastAgain(int number, [int section = 0]) =>
+    'Cevap alamadım, ikinci defa soruyorum. ${questionPhrase(number, section)} kaydı silinsin mi? Evet ya da hayır deyin.';
+
+String lastQuestionDeleted(int number) => 'Soru $number kaydı silindi. Soruyu yeniden okuyabilirsiniz.';
+
+List<String> _spaceWords(String text) => [for (final w in text.split(RegExp(r'\s+'))) if (w.isNotEmpty) w];
+
+/// "Ne duydun": okunan sorunun yazıya dökülmüş hâli (uzunsa son 30 sözcük).
+String heardText(String text, [int limit = heardLimit]) {
+  final words = _spaceWords(text);
+  if (words.length <= limit) return 'Duyduğum: ${words.join(' ')}.';
+  return 'Metin uzun. Duyduğum son $limit sözcük: ${words.sublist(words.length - limit).join(' ')}.';
+}
+
+const Map<String, String> _foldMap = {'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u'};
+const Map<String, String> _soundMap = {'p': 'b', 'k': 'g', 't': 'd'}; // tanıyıcının karıştırdığı yakın sesler
+
+/// Sözcüğün karşılaştırma biçimi: küçük harf, Türkçe harfler sadeleşir, harf ve rakam dışı atılır.
+String foldWord(String word) {
+  final lower = word.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
+  final b = StringBuffer();
+  for (final r in lower.runes) {
+    final ch = String.fromCharCode(r);
+    final c = _foldMap[ch] ?? ch;
+    if (RegExp(r'^[\p{L}\p{N}]$', unicode: true).hasMatch(c)) b.write(c);
+  }
+  return b.toString();
+}
+
+String soundWord(String word) => foldWord(word).split('').map((c) => _soundMap[c] ?? c).join();
+
+/// Metnin başındaki "ortak paragraf" ifadesinin kapladığı sözcük sayısı (0: yok).
+int passageStartLength(String text) {
+  final head = [for (final w in _spaceWords(text).take(3)) soundWord(w)];
+  if (head.isEmpty) return 0;
+  if (head.length >= 2 && head[0] == 'ordag' && head[1].startsWith('baragraf')) return 2;
+  if (head.length >= 3 && head[0] == 'ordag' && (head[1] + head[2]).startsWith('baragraf')) return 3;
+  if (head[0].startsWith('ordagbaragraf')) return 1;
+  return 0;
+}
+
+String stripPassageStart(String text) => _spaceWords(text).skip(passageStartLength(text)).join(' ').trim();
+
+/// Metnin sonundaki bitirme sözcüğünü ("Cevapla", "Gönder", "Tamam") atar.
+String stripEndWord(String text, [List<String> words = const [...sendWords, ...finishWords]]) {
+  final parts = _spaceWords(text);
+  final ends = {for (final w in words) foldWord(w)};
+  while (parts.isNotEmpty && ends.contains(foldWord(parts.last))) {
+    parts.removeLast();
+  }
+  return parts.join(' ');
+}
+
+/// Metin bir bitirme sözcüğüyle mi bitiyor (dinleme bununla sonlanır).
+bool endsWithEndWord(String text, [List<String> words = const [...sendWords, ...finishWords]]) {
+  final parts = _spaceWords(text);
+  return parts.isNotEmpty && {for (final w in words) foldWord(w)}.contains(foldWord(parts.last));
+}
+
+const List<String> _onesWords = ['', 'bir', 'iki', 'uc', 'dort', 'bes', 'alti', 'yedi', 'sekiz', 'dokuz'];
+const List<String> _tensWords = ['', 'on', 'yirmi', 'otuz', 'kirk', 'elli', 'altmis', 'yetmis', 'seksen', 'doksan'];
+
+/// Söylenen soru numaraları: "beş altı yedi" -> [5, 6, 7]; "yirmi bir, 22 ve otuz" -> [21, 22, 30]; "yüz on iki" -> [112].
+List<int> spokenNumbers(String text, [int limit = 300]) {
+  final out = <int>[];
+  var value = 0;
+  var last = '';
+  void flush() {
+    if (value > 0) out.add(value);
+    value = 0;
+    last = '';
+  }
+
+  for (final raw in _spaceWords(text.replaceAll(',', ' ').replaceAll('.', ' ').replaceAll('-', ' '))) {
+    final w = foldWord(raw);
+    if (w.isNotEmpty && RegExp(r'^[0-9]+$').hasMatch(w)) {
+      flush();
+      out.add(int.parse(w));
+      continue;
+    }
+    final one = w.isEmpty ? -1 : _onesWords.indexOf(w);
+    final ten = w.isEmpty ? -1 : _tensWords.indexOf(w);
+    if (w == 'yuz') {
+      if (last == 'one' && value < 10) {
+        value *= 100;
+        last = 'hundred';
+      } else {
+        flush();
+        value = 100;
+        last = 'hundred';
+      }
+    } else if (ten > 0) {
+      if (last == 'one' || last == 'ten') flush();
+      value += ten * 10;
+      last = 'ten';
+    } else if (one > 0) {
+      if (last == 'one') flush();
+      value += one;
+      last = 'one';
+    } else {
+      flush();
+    }
+  }
+  flush();
+  final seen = <int>{};
+  return [
+    for (final n in out)
+      if (n >= 1 && n <= limit && seen.add(n)) n,
+  ];
+}
+
+/// Sesle okunan soru için kullanıcı mesajı.
+String spokenUserText(String question, int expected, {bool hasAudio = false}) {
+  final hint = 'İpucu: soru numarası okunmadıysa bu soruyu Soru $expected say. Numara okunduysa sıraya değil okunan numaraya uy.';
+  if (hasAudio) {
+    return '$hint\n\nBu mesajda soruyu okuyanın ses kaydı var (asıl kaynak). Dikte metni yalnız ipucudur, hatalı olabilir:\n$question';
+  }
+  return '$hint\n\nOkunan soru (dikte çıktısı):\n$question';
+}
+
+/// Ortak paragraf soruyla birlikte gider.
+String withPassage(String question, String passage, List<int> numbers) =>
+    'Ortak paragraf (${listText(numbers)} numaralı sorular için ortaktır; soruyu bu paragrafa göre çöz):\n$passage\n\nŞimdi sorulan soru:\n$question';

@@ -457,6 +457,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'cevaplandığında eksik varsa okutman için 2 dakika verilir. Soru sayısına ulaşılınca cevaplar baştan okunur ve sınav '
             'tamamlanır. Bölümler açıksa soru sayısı oradan alınır ve bölüm sonunda sonraki bölüme kendiliğinden geçilir.',
           ),
+          const _Sub('Soruyu sesle okuma'),
+          const Text('Sınav ekranındaki “Soruyu sesle oku” düğmesi ya da “Soru oku” komutuyla soru sesli okunur; bitince “Cevapla” denir. '
+              'Okuma “Ortak paragraf” diye başlarsa paragraf kaydedilir, hangi sorulara ait olduğu sorulur.'),
+          SwitchListTile(
+            key: const Key('examDictationAudio'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Sesle okunan soruda ses kaydını da gönder'),
+            subtitle: const Text('Okunan sorunun yazıya dökülmüş hâli her zaman gider. Bu ayar açıkken ve Sınav için yalnız Gemini seçiliyken '
+                'ses kaydı da gider (asıl kaynak odur; yazıya dökme hataları cevabı bozmaz).'),
+            value: st.examDictationAudio,
+            onChanged: (v) async {
+              await st.setExamDictationAudio(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Soru okunurken sessizlik sınırı'),
+            subtitle: Text('“Cevapla” denmese de ${st.examDictationSilence} saniye sessizlik olursa okuma bitmiş sayılır.'),
+            trailing: DropdownButton<int>(
+              value: st.examDictationSilence,
+              items: [
+                for (final v in {5, 10, 15, 20, 30, 45, 60, st.examDictationSilence}.toList()..sort())
+                  DropdownMenuItem(value: v, child: Text('$v sn')),
+              ],
+              onChanged: (v) async {
+                if (v == null) return;
+                await st.setExamDictationSilence(v);
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
           const _Sub('Okuma komutları'),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

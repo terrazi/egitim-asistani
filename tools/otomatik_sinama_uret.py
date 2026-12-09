@@ -150,6 +150,31 @@ eq("[slotText(10), slotText(120)]", [S.slot_text(10), S.slot_text(120)])
 eq("[SeriesTiming.slotSeconds, SeriesTiming.reviewSeconds, SeriesTiming.minGoodFrames, SeriesTiming.confirmFrames, SeriesTiming.minSpokenRun]",
    [S.SLOT_SECONDS, S.REVIEW_SECONDS, S.MIN_GOOD_FRAMES, S.CONFIRM_FRAMES, S.MIN_SPOKEN_RUN])
 eq("SeriesTiming.minGoodShare", S.MIN_GOOD_SHARE)
+# ---------------------------------------------------------------- sesle soru okuma ve ortak paragraf
+for t in ["beş altı yedi", "yirmi bir, 22 ve otuz", "yüz on iki", "on on bir on iki", "evet", "", "iki yüz on beş üç yüz bir", "Soru 5 ve 7.",
+          "yirmi yirmi bir yirmi iki", "dokuz on", "kırk iki altmış yetmiş üç", "beş beş altı", "üç yüz bir dört yüz", "DÖRT ALTI", "on-on bir"]:
+    eq("spokenNumbers(%s)" % d(t), S.spoken_numbers(t))
+for t in ["Ortak paragrafı okuyorum", "ortag baragraf", "ortak para graf şu metin", "Ortakparagraf bir", "ortak nokta", "", "Ortak Paragraf: Bir gün",
+          "paragraf ortak", "ORTAK PARAGRAF"]:
+    eq("passageStartLength(%s)" % d(t), S.passage_start_length(t))
+    eq("stripPassageStart(%s)" % d(t), S.strip_passage_start(t))
+for t in ["soru beş hangisi Cevapla", "paragraf metni tamam", "gönder", "a b Tamamlandı.", "cevapla diyorum", "soru bir Gönder cevapla", ""]:
+    eq("stripEndWord(%s)" % d(t), S.strip_end_word(t))
+for t in ["a b c", " ".join(str(i) for i in range(40)), "", "  tek  "]:
+    eq("heardText(%s)" % d(t), S.heard(t))
+for w in ["İstanbul", "IŞIK", "Çağrı'nın", "paragraf!", "Üç.", "a-b"]:
+    eq("[foldWord(%s), soundWord(%s)]" % (d(w), d(w)), [S.fold(w), S.sound(w)])
+for n, sec in ((5, 0), (12, 2)):
+    eq("[questionPhrase(%d, %d), confirmDeleteLast(%d, %d), confirmDeleteLastAgain(%d, %d), lastQuestionDeleted(%d)]" % (n, sec, n, sec, n, sec, n),
+       [S.question_phrase(n, sec), S.confirm_delete_last(n, sec), S.confirm_delete_last_again(n, sec), S.last_question_deleted(n)])
+eq("[passageFallback(7), passageReady([5, 6, 7]), passageReady([3])]", [S.passage_fallback(7), S.passage_ready([5, 6, 7]), S.passage_ready([3])])
+eq("[spokenUserText('soru bir', 4), spokenUserText('soru bir', 4, hasAudio: true), withPassage('soru', 'metin', [5, 6])]",
+   [S.spoken_user_text("soru bir", 4), S.spoken_user_text("soru bir", 4, True), S.with_passage("soru", "metin", [5, 6])])
+eq("[sayListeningNow, sayNoQuestionHeard, sayNextQuestion, sayPassagePrompt, sayPassageTaken, sayPassageTargetsAgain, sayPassageEmpty, "
+   "sayNothingToDeleteLast, sayDeleteCancelled, sayNothingHeard, sayNoListener]",
+   [S.LISTENING_NOW, S.NO_QUESTION_HEARD, S.NEXT_QUESTION, S.PASSAGE_PROMPT, S.PASSAGE_TAKEN, S.PASSAGE_TARGETS_AGAIN, S.PASSAGE_EMPTY,
+    S.NOTHING_TO_DELETE_LAST, S.DELETE_CANCELLED, S.NOTHING_HEARD, S.NO_LISTENER])
+eq("[sendWords, finishWords]", [list(S.SEND_WORDS), list(S.FINISH_WORDS)])
 phrases = out
 
 print("// BU DOSYA ÜRETİLMİŞTİR (tools/otomatik_sinama_uret.py); elle değiştirmeyin.")

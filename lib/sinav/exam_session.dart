@@ -185,8 +185,52 @@ class ExamSession {
   /// cevaplar.txt içeriği.
   String get fileText => '${[for (final r in rows) '${r.fileLine}\t(${r.origin}, ${r.model}, ${r.time})'].join('\n')}\n';
 
+  /// Kayıtlı ortak paragraf (sesle okunan): metni, ait olduğu numaralar ve henüz cevaplanmamış olanlar. Yoksa metin boştur.
+  String passageText = '';
+  List<int> passageAll = [];
+  List<int> passageRemaining = [];
+  bool get hasPassage => passageText.isNotEmpty && passageRemaining.isNotEmpty;
+
+  void setPassage(String text, List<int> numbers) {
+    passageText = text;
+    passageAll = [...numbers];
+    passageRemaining = [...numbers];
+  }
+
+  void dropPassage() {
+    passageText = '';
+    passageAll = [];
+    passageRemaining = [];
+  }
+
+  /// Cevaplanan sorular paragrafın listesinden düşer; hepsi cevaplanınca (ya da paragrafın sorularının ötesine geçilince) paragraf bırakılır.
+  void passageAnswered(Iterable<int> done) {
+    if (passageText.isEmpty) return;
+    passageRemaining = [for (final n in passageRemaining) if (!done.contains(n)) n];
+    final top = passageAll.isEmpty ? 0 : passageAll.reduce((a, b) => a > b ? a : b);
+    if (passageRemaining.isEmpty || done.any((n) => n > top)) dropPassage();
+  }
+
+  /// "Son soruyu sil": en son kaydedilen cevap silinir; sıradaki numara o olur. Dönüş: silinen numara (kayıt yoksa null).
+  int? get lastRecorded {
+    if (answers.isEmpty) return null;
+    var last = answers.values.first;
+    for (final r in answers.values) {
+      if (r.time.compareTo(last.time) > 0 || (r.time == last.time && r.number > last.number)) last = r;
+    }
+    return last.number;
+  }
+
+  void deleteAnswer(int number) {
+    answers.remove(number);
+    others.removeWhere((key, row) => row.number == number);
+    expected = number;
+    if (passageText.isNotEmpty && passageAll.contains(number) && !passageRemaining.contains(number)) passageRemaining.add(number);
+  }
+
   /// Yeni test: cevaplar silinir, soru sayacı 1'e döner (dosyalar yerinde kalır).
   void clear() {
+    dropPassage();
     answers.clear();
     others.clear();
     notes.clear();
@@ -217,6 +261,9 @@ class ExamSession {
         'section': section,
         'sectionPlan': sectionPlan,
         'sectionCounts': sectionCounts,
+        'passageText': passageText,
+        'passageAll': passageAll,
+        'passageRemaining': passageRemaining,
         'rows': [for (final r in rows) r.toJson()],
       });
 
@@ -240,6 +287,10 @@ class ExamSession {
       s.section = ((j['section'] ?? 0) as num).toInt();
       s.sectionPlan = [for (final v in (j['sectionPlan'] as List? ?? const [])) (v as num).toInt()];
       s.sectionCounts = [for (final v in (j['sectionCounts'] as List? ?? const [])) (v as num).toInt()];
+      s.passageText = (j['passageText'] ?? '').toString();
+      s.passageAll = [for (final v in (j['passageAll'] as List? ?? const [])) (v as num).toInt()];
+      s.passageRemaining = [for (final v in (j['passageRemaining'] as List? ?? const [])) (v as num).toInt()];
+      if (!s.hasPassage) s.dropPassage();
     } catch (_) {}
     return s;
   }

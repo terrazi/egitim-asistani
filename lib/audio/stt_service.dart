@@ -108,6 +108,7 @@ class SttService {
     InputDevice? device,
     void Function(double level)? onLevel,
     void Function()? onDecoding,
+    void Function(Uint8List wav)? onWav,
   }) async {
     if (!await _recorder.hasPermission()) {
       return const SttResult.failed('Mikrofon izni verilmedi. Telefon ayarlarından uygulamaya mikrofon izni ver.');
@@ -152,7 +153,15 @@ class SttService {
       return SttResult.failed('Konuşma tanınamadı: $e');
     } finally {
       final f = File(wavPath);
-      if (await f.exists()) await f.delete(); // ham ses saklanmaz
+      if (await f.exists()) {
+        // [onWav]: sesle okunan soruda kayıt çağırana verilir (yapay zekaya gönderilmek üzere); dosya yine silinir.
+        if (onWav != null && spoke) {
+          try {
+            onWav(await f.readAsBytes());
+          } catch (_) {}
+        }
+        await f.delete(); // ham ses saklanmaz
+      }
     }
   }
 

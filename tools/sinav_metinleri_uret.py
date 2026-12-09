@@ -34,5 +34,8 @@ for s in PR.PAGE_TEXT_STRINGS:
     print("  %s," % dart(sw(s)))
 print("];")
 print()
+print("/// Sesle okunan soru için sistem talimatı (Windows: SPOKEN_SYSTEM; eski iPhone Sesli Kontrol: AnswerService.systemPrompt).")
+print("const String spokenSystem = %s;" % dart(PR.SPOKEN_SYSTEM))
+print()
 print("const String traceSep = %s;" % dart(A.TRACE_SEP))
 print("const String answersMark = %s;" % dart("=== CEVAPLAR ==="))

@@ -307,7 +307,21 @@ class AskOptions {
     this.sourceStores = const [],
     this.sourceInstruction = '',
     this.onNote,
+    this.audio,
   });
+
+  /// Sesle okunan sorunun ses kaydı (WAV). Yalnız Gemini'ye gider; diğer firmalar yok sayar.
+  final Uint8List? audio;
+
+  AskOptions withAudio(Uint8List? wav) => AskOptions(
+        thinking: thinking,
+        highResolution: highResolution,
+        timeout: timeout,
+        sourceStores: sourceStores,
+        sourceInstruction: sourceInstruction,
+        onNote: onNote,
+        audio: wav,
+      );
 
   AskOptions copyWith({String? thinking, Duration? timeout, void Function(String note)? onNote}) => AskOptions(
         thinking: thinking ?? this.thinking,
@@ -316,6 +330,7 @@ class AskOptions {
         sourceStores: sourceStores,
         sourceInstruction: sourceInstruction,
         onNote: onNote ?? this.onNote,
+        audio: audio,
       );
 
   /// Gemini dosya arama depoları (kaynaklara göre cevaplama); boşsa kaynaksız sorulur.
@@ -439,6 +454,10 @@ class CloudEngines {
               for (final jpeg in images)
                 {
                   'inlineData': {'mimeType': 'image/jpeg', 'data': base64Encode(jpeg)},
+                },
+              if (options?.audio != null)
+                {
+                  'inlineData': {'mimeType': 'audio/wav', 'data': base64Encode(options!.audio!)},
                 },
               {'text': text},
             ],

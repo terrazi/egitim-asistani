@@ -9,6 +9,7 @@ import 'package:egitim_asistani/rag/cloud_engines.dart';
 import 'package:egitim_asistani/sinav/exam_commands.dart';
 import 'package:egitim_asistani/sinav/exam_flow.dart';
 import 'package:egitim_asistani/sinav/exam_frames.dart';
+import 'package:egitim_asistani/sinav/exam_prompts.dart';
 import 'package:egitim_asistani/sinav/exam_say.dart';
 import 'package:egitim_asistani/sinav/exam_session.dart';
 import 'package:egitim_asistani/sinav/pdf_pages.dart';
@@ -762,7 +763,181 @@ void main() {
     flow.dispose();
   });
 
+  testWidgets('Sınav: sesle soru okuma, ortak paragraf, ne duydun, son soruyu sil (Windows ile aynı akış)', (tester) async {
+    final s = await services(tester, const {
+      'cloudEnabled': true, 'examReplayGap': 0, 'examAnswerGap': 0, 'examSpokenProgress': false, 'examGapNarration': false,
+    });
+    final cfg = EngineConfig.defaults()
+        .withKey(AiFirm.gemini, 'ANAHTAR')
+        .withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Gemini X', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    final replies = <String>[];
+    final bodies = <Map<String, dynamic>>[];
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
+      bodies.add(jsonDecode(body) as Map<String, dynamic>);
+      return (
+        status: 200,
+        body: jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'text': replies.removeAt(0)},
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    });
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_sesli'));
+    ExamFlow make() => ExamFlow(s, root: () async => dir)..menuTimeout = const Duration(milliseconds: 250);
+    var flow = make();
+    final said = <String>[];
+    flow.onSay = said.add;
+    final heard = <(String, Uint8List?, String)>[];
+    flow.listener = (cancelled) async => heard.removeAt(0);
+    List<dynamic> parts(int i) => ((bodies[i]['contents'] as List).first as Map)['parts'] as List;
+    String textOf(int i) => (parts(i).last as Map)['text'] as String;
+    Future<void> dictate() async => tester.runAsync(() => flow.startDictation());
+    Future<void> run(Future<bool> Function() command, List<String?> answers) async {
+      await tester.runAsync(() async {
+        final pending = [...answers];
+        final done = command();
+        var finished = false;
+        unawaited(done.whenComplete(() => finished = true));
+        ExamMenu? seen;
+        while (!finished) {
+          final m = flow.menu;
+          if (m != null && !identical(m, seen) && flow.phase == ExamPhase.asking) {
+            seen = m;
+            final next = pending.isEmpty ? null : pending.removeAt(0);
+            if (next != null) flow.reply(next);
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 15));
+        }
+        await done;
+      });
+    }
+
+    // Dinleyici yokken
+    final none = make();
+    final noneSaid = <String>[];
+    none.onSay = noneSaid.add;
+    await tester.runAsync(() => none.startDictation());
+    expect(noneSaid.last, sayNoListener);
+    none.dispose();
+
+    // Soru sesle okunur: PDF / görüntü gitmez, sistem talimatı sesli soru talimatıdır, ses kaydı (tek firma Gemini) gider
+    final wav = wavFromPcm(Uint8List.fromList([1, 2, 3, 4]));
+    heard.add(('Soru üç aşağıdakilerden hangisi a elma b armut cevapla', wav, 'word'));
+    replies.add('Soru 3, Bursa, armut');
+    await dictate();
+    expect(said.first, sayListeningNow);
+    expect(parts(0).length, 2);
+    expect(((parts(0).first as Map)['inlineData'] as Map)['mimeType'], 'audio/wav');
+    expect(((parts(0).first as Map)['inlineData'] as Map)['data'], base64Encode(wav));
+    expect(textOf(0), spokenUserText('Soru üç aşağıdakilerden hangisi a elma b armut', 1, hasAudio: true));
+    expect(((bodies[0]['systemInstruction'] as Map)['parts'] as List).first['text'], startsWith(spokenSystem));
+    expect(flow.session.answers[3]!.origin, 'sesli');
+    expect(said, contains(flow.session.answers[3]!.spoken));
+    expect(flow.session.expected, 4);
+    await tester.runAsync(() => flow.sayHeard());
+    expect(said.last, 'Duyduğum: Soru üç aşağıdakilerden hangisi a elma b armut.');
+
+    // Ayar kapalıyken ses gitmez
+    await tester.runAsync(() => s.settings.setExamDictationAudio(false));
+    heard.add(('soru dört cevapla', wav, 'word'));
+    replies.add('Soru 4, Adana, x');
+    await dictate();
+    expect(parts(1).length, 1);
+    expect(textOf(1), spokenUserText('soru dört', 4));
+    await tester.runAsync(() => s.settings.setExamDictationAudio(true));
+
+    // Hiçbir şey okunmadıysa yapay zekaya gidilmez
+    heard.add(('', null, 'nospeech'));
+    await dictate();
+    expect(said.last, sayNoQuestionHeard);
+    expect(bodies.length, 2);
+
+    // Ortak paragraf: paragraf istenir, numaralar iki kez sorulur, kaydedilir; sorularla birlikte gider; hepsi cevaplanınca bırakılır
+    heard.addAll([
+      ('ortak paragraf tamam', null, 'word'),
+      ('Bir gün Ali pazara gitmiş ve üç elma almış tamam', null, 'word'),
+      ('ee şey tamam', null, 'word'),
+      ('beş altı tamam', null, 'word'),
+    ]);
+    await dictate();
+    expect([for (final t in said) if (t == sayPassagePrompt || t == sayPassageTaken || t == sayPassageTargetsAgain) t],
+        [sayPassagePrompt, sayPassageTaken, sayPassageTargetsAgain]);
+    expect(said.last, 'Ortak paragraf 5 ve 6 numaralı sorular için kaydedildi. Şimdi soruları okuyabilirsiniz.');
+    expect(flow.session.passageText, 'Bir gün Ali pazara gitmiş ve üç elma almış');
+    expect(flow.session.passageRemaining, [5, 6]);
+    expect(bodies.length, 2);
+    heard.add(('soru beş Ali kaç elma almış cevapla', null, 'word'));
+    replies.add('Soru 5, Bursa, üç');
+    await dictate();
+    expect(textOf(2), spokenUserText(withPassage('soru beş Ali kaç elma almış', 'Bir gün Ali pazara gitmiş ve üç elma almış', [5, 6]), 5));
+    expect(flow.session.passageRemaining, [6]);
+    // Program yeniden açılınca paragraf da geri gelir
+    flow.dispose();
+    flow = make();
+    flow.onSay = said.add;
+    flow.listener = (cancelled) async => heard.removeAt(0);
+    expect(flow.session.passageRemaining, [6]);
+    expect(flow.session.passageText, 'Bir gün Ali pazara gitmiş ve üç elma almış');
+    heard.add(('soru altı cevapla', null, 'word'));
+    replies.add('Soru 6, Adana, a');
+    await dictate();
+    expect(textOf(3), contains('Ortak paragraf (5 ve 6 numaralı sorular için ortaktır'));
+    expect(flow.session.hasPassage, isFalse);
+    heard.add(('soru yedi cevapla', null, 'word'));
+    replies.add('Soru 7, Adana, a');
+    await dictate();
+    expect(textOf(4), isNot(contains('Ortak paragraf')));
+
+    // Numaralar iki kez anlaşılmazsa paragraf sıradaki soru için kaydedilir; paragraf boş kalırsa söylenir
+    heard.addAll([('ortak paragraf kısa bir metin tamam', null, 'word'), ('şey', null, 'done'), ('', null, 'nospeech')]);
+    await dictate();
+    expect(said.last, passageFallback(8));
+    expect(flow.session.passageAll, [8]);
+    flow.session.dropPassage();
+    heard.addAll([('ortak paragraf', null, 'done'), ('tamam', null, 'word')]);
+    await dictate();
+    expect(said.last, sayPassageEmpty);
+    expect(flow.session.hasPassage, isFalse);
+
+    // Son soruyu sil: onay sorulur; hayır -> silinmez; evet -> silinir ve sıradaki numara o olur; cevap gelmezse silinmez
+    await run(flow.deleteLast, ['no']);
+    expect(said, contains(confirmDeleteLast(7)));
+    expect(said.last, sayDeleteCancelled);
+    expect(flow.session.answers.containsKey(7), isTrue);
+    await run(flow.deleteLast, ['yes']);
+    expect(said.last, 'Soru 7 kaydı silindi. Soruyu yeniden okuyabilirsiniz.');
+    expect(flow.session.answers.containsKey(7), isFalse);
+    expect(flow.session.expected, 7);
+    expect(await tester.runAsync(() => File('${dir!.path}/${flow.session.folder}/cevaplar.txt').readAsString()), isNot(contains('Soru 7')));
+    await run(flow.deleteLast, [null, null, null]);
+    expect(said, contains(confirmDeleteLastAgain(6)));
+    expect(flow.session.answers.containsKey(6), isTrue);
+    flow.dispose();
+    final empty = ExamFlow(s, root: () async => dir);
+    empty.session.clear();
+    final emptySaid = <String>[];
+    empty.onSay = emptySaid.add;
+    await tester.runAsync(() => empty.deleteLast());
+    expect(emptySaid.last, sayNothingToDeleteLast);
+    await tester.runAsync(() => empty.sayHeard());
+    expect(emptySaid.last, sayNothingHeard);
+    empty.dispose();
+  });
+
   test('Sınav sesli komutları: Windows ile aynı söylenişler', () {
+    expect(examCommandOf('Soru oku'), ExamCommand.dictate);
+    expect(examCommandOf('soruyu okuyacağım'), ExamCommand.dictate);
+    expect(examCommandOf('Ne duydun?'), ExamCommand.heard);
+    expect(examCommandOf('son soruyu sil'), ExamCommand.deleteLast);
+    expect(examCommandOf('son cevabı oku'), ExamCommand.last);
     expect(examCommandOf('Taramayı başlat.'), ExamCommand.scan);
     expect(examCommandOf('başlat'), ExamCommand.scan);
     expect(examCommandOf('Durdur!'), ExamCommand.stop);

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app_services.dart';
 import '../camera/camera_source.dart';
 import '../core/system_channel.dart';
+import '../rag/cloud_engines.dart';
 import '../audio/stt_service.dart';
 import '../sinav/exam_commands.dart';
 import '../sinav/exam_flow.dart';
@@ -133,7 +134,67 @@ class _ExamScreenState extends State<ExamScreen> {
   }
 
   bool get _voiceWanted =>
-      mounted && !_disposed && widget.openCamera && MainShell.active.value == 'sinav' && s.settings.examVoiceCommands;
+      mounted && !_disposed && !_dictating && widget.openCamera && MainShell.active.value == 'sinav' && s.settings.examVoiceCommands;
+
+  /// Soru sesle okunurken komut dinleyicisi susar (mikrofon tek elde olsun).
+  bool _dictating = false;
+
+  /// Sesle okunan soruyu dinler: parça parça yazıya döker; söz "Cevapla" / "Gönder" / "Tamam" ile bitince ya da ayardaki süre kadar
+  /// sessizlik olunca biter. Dönüş: (dikte metni, WAV ya da null, neden).
+  Future<(String, Uint8List?, String)> _listenQuestion(bool Function() cancelled) async {
+    final stt = s.stt;
+    if (stt == null || !await stt.hasPermission()) return ('', null, 'nospeech');
+    _dictating = true;
+    try {
+      stt.stopListening(); // komut dinleyicisi mikrofonu bıraksın
+      for (var i = 0; i < 100 && _voiceRunning; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      final parts = <String>[];
+      final pcm = BytesBuilder();
+      final silence = Duration(seconds: s.settings.examDictationSilence);
+      var quietSince = DateTime.now();
+      var reason = 'nospeech';
+      while (true) {
+        if (cancelled()) {
+          reason = 'stopped';
+          break;
+        }
+        final mic = await s.resolveMic();
+        final result = await stt.listenOnce(
+          device: mic?.device,
+          onWav: (wav) {
+            if (wav.length > 44) pcm.add(wav.sublist(44));
+          },
+        );
+        if (cancelled()) {
+          reason = 'stopped';
+          break;
+        }
+        if (result.outcome == SttOutcome.error) {
+          if (parts.isEmpty) throw EngineError(result.text);
+          reason = 'done';
+          break;
+        }
+        if (result.outcome == SttOutcome.text) {
+          parts.add(result.text.trim());
+          if (mounted) setState(() => _heard = parts.join(' '));
+          quietSince = DateTime.now();
+          if (endsWithEndWord(result.text)) {
+            reason = 'word';
+            break;
+          }
+        } else if (DateTime.now().difference(quietSince) >= silence) {
+          reason = parts.isEmpty ? 'nospeech' : 'done';
+          break;
+        }
+      }
+      return (parts.join(' '), pcm.isEmpty ? null : wavFromPcm(pcm.takeBytes()), reason);
+    } finally {
+      _dictating = false;
+      unawaited(_voiceLoop());
+    }
+  }
 
   /// Sınav sekmesi görünürken mikrofonu dinler; duyulan söz bir komutsa uygular (Windows'taki sesli
   /// komutların aynısı). Konuşma tanıma (model paketi) yoksa sessizce çalışmaz; düğmeler her zaman çalışır.
@@ -223,6 +284,25 @@ class _ExamScreenState extends State<ExamScreen> {
           why = busyText;
         } else {
           unawaited(_flow.sayLast());
+        }
+      case ExamCommand.dictate:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          _flow.listener ??= s.stt == null ? null : _listenQuestion;
+          unawaited(_flow.startDictation());
+        }
+      case ExamCommand.heard:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          unawaited(_flow.sayHeard());
+        }
+      case ExamCommand.deleteLast:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          unawaited(_flow.deleteLast());
         }
       case ExamCommand.missing:
         if (_flow.busy) {
@@ -510,6 +590,19 @@ class _ExamScreenState extends State<ExamScreen> {
                 runSpacing: 8,
                 children: [
                   OutlinedButton(
+                    key: const Key('examDictate'),
+                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.dictate),
+                    child: const Text('Soruyu sesle oku'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.heard),
+                    child: const Text('Ne duydun'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.deleteLast),
+                    child: const Text('Son soruyu sil'),
+                  ),
+                  OutlinedButton(
                     onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.review),
                     child: const Text('Cevapları tekrarla'),
                   ),
@@ -571,13 +664,19 @@ class _ExamScreenState extends State<ExamScreen> {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text('Test tamamlandı; yeni tarama yeni sınavı başlatır.', style: theme.textTheme.bodySmall),
                 ),
+              if (_flow.session.hasPassage)
+                Padding(
+                  key: const Key('examPassage'),
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('Ortak paragraf kayıtlı: ${_flow.session.passageAll.join(', ')} numaralı sorular için.', style: theme.textTheme.bodySmall),
+                ),
               if (s.stt != null && s.settings.examVoiceCommands)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     'Sesli komutlar: “taramayı başlat”, “durdur”, “PDF gönder”, “tekrar oku”, “yeni test”, “durum”, '
                     '“cevapları tekrarla”, “son cevabı tekrarla”, “beşinci sorunun cevabını tekrarla”, “cevapsız soruları söyle”, '
-                    '“bölümü tamamla”, “testi bitir”, “otomatik başlat”, “yardım”, “bir daha söyle”.'
+                    '“bölümü tamamla”, “testi bitir”, “otomatik başlat”, “yardım”, “bir daha söyle”, “soru oku”, “ne duydun”, “son soruyu sil”.'
                     '${_heard.isEmpty ? '' : ' Duyulan: $_heard'}',
                     style: theme.textTheme.bodySmall,
                   ),
