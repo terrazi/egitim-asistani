@@ -100,12 +100,13 @@ Henüz taşınmayan parçalar: cevapsız kalan taramayı yeniden gönderme pence
 | "Ne duydun": okunan sorunun yazıya dökülmüş hâli (uzunsa son 30 sözcük) | ✔ | ✔ | ✔ | T |
 | "Son soruyu sil": onay sorulur; silinince aynı numara yeniden okunabilir | ✔ | ✔ | ✔ | T |
 
-| Okurken "soruyu iptal et": okunan soru gönderilmez | ✔ | ✔ | ✔ | T |
+| Okurken "soruyu iptal et": okunan soru gönderilmez; "soruyu atla": soru bırakılır, sıradaki okunur | ✔ | ✔ | ✔ | T |
+| "Paragrafı iptal et" (ya da "paragrafı sil"): okunan / numaraları beklenen paragraf vazgeçilir; değilse kayıtlı ortak paragraf silinir | ✔ | ✔ | ✔ | T |
 | "Numarayı düzelt": bir kaydın numarası sesle değiştirilir (eski ve yeni numara sorulur, onay alınır) | ✔ | ✔ | ✔ | T |
 | "Soru sil": numarası söylenen kayıt onay alınarak silinir | ✔ | ✔ | ✔ | T |
 
 Eski programdan farklar (bilerek sadeleştirildi): mikrofon sürekli açık durmaz, her soru için "soru oku" denir (ya da düğmeye basılır);
-numarası okunmayan soruya ayrıca "numarasını söyleyin" diye sorulmaz, sıradaki numara verilir; "soruyu atla" ve "son cümleyi sil" yoktur;
+numarası okunmayan soruya ayrıca "numarasını söyleyin" diye sorulmaz, sıradaki numara verilir; "son cümleyi sil" yoktur;
 İngilizce için ikinci tanıyıcı yoktur (ses kaydı gider). Windows'ta yazıya dökme programın içindeki Vosk modeliyle, telefonlarda
 Whisper modeliyle yapılır.
 
@@ -246,8 +247,8 @@ Taşınanlar yukarıda (1b–1l, Koruma).
   parlaması, blok bozulması, "çok yakın", sayfa kenarı algılama, belgeyi otomatik düzeltip kırpma, yazının yönünü bulma, birkaç net kareyi
   birleştirme ve hareket takibi YOKTUR.
 - Sesle ses seviyesi: sistem sesi yerine programın konuşma sesi (bkz. 1g).
-- Sesle soru okuma: mikrofon sürekli açık değildir; "soruyu atla", "son cümleyi sil", eksik numarayı sorma ve İngilizce için ikinci
-  tanıyıcı yoktur (bkz. 1e).
+- Sesle soru okuma: mikrofon sürekli açık değildir; "son cümleyi sil", eksik numarayı sorma ve İngilizce için ikinci tanıyıcı
+  yoktur (bkz. 1e).
 
 **Taşınmadı:**
 

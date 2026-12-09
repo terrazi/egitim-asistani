@@ -606,6 +606,13 @@ const String sayEditCancelled = 'Tamam, işlem iptal edildi. Hiçbir kayıt değ
 const String sayRenumberCancelled = 'Tamam, numara değiştirilmedi. Soruyu okuyabilirsiniz.';
 const String sayQuestionCancelled = 'Okunan soru silindi. Lütfen soruyu baştan okuyun.';
 const List<String> cancelWords = ['soruyu iptal et']; // soru okunurken söylenirse okunan soru gönderilmez
+const List<String> skipWords = ['soruyu atla']; // soru okunurken söylenirse okunan soru bırakılır, sıradaki soru okunur
+const List<String> passageCancelWords = ['paragrafı iptal et', 'paragrafı sil']; // okunan paragraf vazgeçilir; değilse kayıtlı silinir
+const String sayQuestionSkipped = 'Soru atlandı. Sıradaki soruyu okuyabilirsiniz.';
+const String sayPassageCancelled = 'Ortak paragraf iptal edildi. Lütfen sonraki soruyu okuyun.';
+const String sayStoredPassageCancelled = 'Kayıtlı ortak paragraf silindi. Lütfen sonraki soruyu okuyun.';
+const String sayNoPassageToCancel = 'Silinecek ortak paragraf yok. Lütfen sonraki soruyu okuyun.';
+const Map<String, String> passageCancelCommands = {'cancel_passage': 'ortak paragrafı iptal et, paragrafı iptal et, paragrafı sil'};
 
 String askRenumberTo(int number) => 'Soru $number. Lütfen bu soruya verdiğiniz yeni numarayı söyleyin.';
 
@@ -625,10 +632,21 @@ String questionRenumbered(int old, int next) => '$old olan soru numarası $next 
 
 String chosenQuestionDeleted(int number) => 'Soru $number kaydı silindi. Lütfen sonraki soruyu okuyun.';
 
-/// Okunan söz "soruyu iptal et" ile mi bitiyor (soru okunurken: okunan soru gönderilmez).
-bool endsWithCancel(String text) {
+/// Okunan söz hangi vazgeçme sözüyle bitiyor: 'passage' ("paragrafı iptal et"), 'skip' ("soruyu atla"), 'question' ("soruyu iptal et")
+/// ya da null.
+String? cancelKind(String text) {
+  if (_endsWithAny(text, passageCancelWords)) return 'passage';
+  if (_endsWithAny(text, skipWords)) return 'skip';
+  if (_endsWithAny(text, cancelWords)) return 'question';
+  return null;
+}
+
+/// Okunan söz bir vazgeçme sözüyle mi bitiyor ("soruyu iptal et", "soruyu atla", "paragrafı iptal et"): kayıt hemen biter.
+bool endsWithCancel(String text) => cancelKind(text) != null;
+
+bool _endsWithAny(String text, List<String> phrases) {
   final words = [for (final w in _spaceWords(text)) if (foldWord(w).isNotEmpty) foldWord(w)];
-  for (final phrase in cancelWords) {
+  for (final phrase in phrases) {
     final tail = [for (final w in _spaceWords(phrase)) foldWord(w)];
     if (words.length < tail.length) continue;
     var same = true;

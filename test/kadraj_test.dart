@@ -521,6 +521,9 @@ void main() {
       ("ortak paragrafı çek", "capture_passage"),
       ("paragrafı çek", "capture_passage"),
       ("paragraf çek", "capture_passage"),
+      ("ortak paragrafı iptal et", "cancel_passage"),
+      ("paragrafı iptal et", "cancel_passage"),
+      ("paragrafı sil", "cancel_passage"),
       ("bekleyenleri gönder", "resend"),
       ("bekleyen taramaları gönder", "resend"),
       ("taramayı yeniden gönder", "resend"),
@@ -828,6 +831,30 @@ void main() {
     expect(images(bodies.last), lead);
     expect(textOf(bodies.last), contains('Ekteki görüntüler kamerayla çekilen ortak paragraftır (4 ve 5 numaralı sorular için ortaktır'));
     expect(flow.session.hasPassage, isFalse, reason: 'bütün soruları cevaplanınca paragraf bırakılır');
+
+    // "Paragrafı iptal et" ve "soruyu atla"
+    heard.addAll([('ortak paragraf bir metin paragrafı iptal et', null, 'cancelled')]);
+    await tester.runAsync(() => flow.startDictation());
+    expect(said.last, sayPassageCancelled);
+    expect(flow.session.hasPassage, isFalse);
+    heard.addAll([('ortak paragraf bir metin tamam', null, 'word'), ('paragrafı iptal et', null, 'cancelled')]);
+    await tester.runAsync(() => flow.startDictation());
+    expect(said.last, sayPassageCancelled, reason: 'numaralar sorulurken iptal');
+    expect(flow.session.hasPassage, isFalse);
+    heard.addAll([('ortak paragraf bir metin tamam', null, 'word'), ('yedi tamam', null, 'word')]);
+    await tester.runAsync(() => flow.startDictation());
+    expect(flow.session.passageAll, [7]);
+    heard.add(('paragrafı iptal et', null, 'cancelled'));
+    final calls = bodies.length;
+    await tester.runAsync(() => flow.startDictation());
+    expect(said.last, sayStoredPassageCancelled);
+    expect(flow.session.hasPassage, isFalse);
+    await tester.runAsync(() => flow.cancelPassage());
+    expect(said.last, sayNoPassageToCancel);
+    heard.add(('soru altı yarım kaldı soruyu atla', null, 'cancelled'));
+    await tester.runAsync(() => flow.startDictation());
+    expect(said.last, sayQuestionSkipped);
+    expect(bodies.length, calls, reason: 'vazgeçilen hiçbir şey yapay zekaya gitmez');
 
     // Mikrofon yokken paragraf sıradaki soruya uygulanır
     flow.listener = null;

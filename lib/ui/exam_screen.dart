@@ -185,7 +185,7 @@ class _ExamScreenState extends State<ExamScreen> {
           if (mounted) setState(() => _heard = parts.join(' '));
           quietSince = DateTime.now();
           if (endsWithCancel(result.text)) {
-            reason = 'cancelled'; // "soruyu iptal et": okunan soru gönderilmez
+            reason = 'cancelled'; // "soruyu iptal et", "soruyu atla", "paragrafı iptal et" (akış hangisi olduğuna bakar)
             break;
           }
           if (endsWithEndWord(result.text)) {
@@ -383,6 +383,12 @@ class _ExamScreenState extends State<ExamScreen> {
             }
           case 'view_check':
             unawaited(_viewCheck());
+          case 'cancel_passage':
+            if (_flow.busy) {
+              why = busyText;
+            } else {
+              unawaited(_flow.cancelPassage());
+            }
           case 'capture_passage':
             if (_flow.busy) {
               why = busyText;

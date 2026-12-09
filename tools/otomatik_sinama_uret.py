@@ -189,6 +189,13 @@ eq("[askRenumberTo(5), noSuchRecord(9), sameNumber(6), confirmRenumber(5, 7, ove
     S.confirm_renumber_again(5, 7), S.question_renumbered(5, 7), S.chosen_question_deleted(6)])
 for t in ["soru sekiz Soruyu İptal Et.", "soruyu iptal et diyorum", "iptal et", "", "SORUYU  İPTAL  ET"]:
     eq("endsWithCancel(%s)" % d(t), S.ends_with_cancel(t))
+for t in ("soru beş a b soruyu iptal et", "tamam soruyu atla", "bir metin paragrafı iptal et", "Ortak paragrafı iptal et.", "paragrafı sil",
+          "soruyu iptal", "soruyu atla dedim", "", "PARAGRAFI  SİL"):
+    eq("cancelKind(%s)" % d(t), S.cancel_kind(t))
+    eq("endsWithCancel(%s)" % d(t), S.ends_with_cancel(t))
+eq("[skipWords, passageCancelWords, sayQuestionSkipped, sayPassageCancelled, sayStoredPassageCancelled, sayNoPassageToCancel, passageCancelCommands]",
+   [list(S.SKIP_WORDS), list(S.PASSAGE_CANCEL_WORDS), S.QUESTION_SKIPPED, S.PASSAGE_CANCELLED, S.STORED_PASSAGE_CANCELLED, S.NO_PASSAGE_TO_CANCEL,
+    S.PASSAGE_CANCEL_COMMANDS])
 eq("[renumberSpoken('Soru 5, B şıkkı, armut', 7), renumberSpoken('Başka', 3)]", [S.renumber_spoken("Soru 5, B şıkkı, armut", 7), S.renumber_spoken("Başka", 3)])
 phrases = out
 

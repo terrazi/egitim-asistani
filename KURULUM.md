@@ -154,8 +154,9 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   çekim süresi*) ve yalnız o soruyu cevaplar. Soruyu görüntünün ortasında tut.
 - **Paragrafı çek** (düğme; sesle "paragrafı çek"): ortak paragrafı kamerayla çeker (en net 3 kare saklanır), hangi sorular
   için olduğunu sorar; paragraf sonraki "soruyu çek" ve "soru oku" istekleriyle birlikte gider.
-- **Numarayı düzelt / Soru sil / "soruyu iptal et":** bir kaydın numarası sesle değiştirilir; numarası söylenen kayıt onayla
-  silinir; soru okunurken "soruyu iptal et" denirse okunan soru gönderilmez.
+- **Numarayı düzelt / Soru sil / "soruyu iptal et" / "soruyu atla" / "paragrafı iptal et":** bir kaydın numarası sesle
+  değiştirilir; numarası söylenen kayıt onayla silinir; soru okunurken "soruyu iptal et" ya da "soruyu atla" denirse okunan soru
+  gönderilmez; "paragrafı iptal et" okunan paragrafı bırakır, soru okunmuyorsa kayıtlı ortak paragrafı siler.
 - **Kadraj kontrolü** (düğme; sesle "kadraj kontrolü"): kameranın o anki görüntüsüne bakılır ve durum söylenir ("Kadraj iyi…",
   "Yazı sol kenarda kesiliyor. Kamerayı biraz sola kaydırın."). Ayarlar → Sınav → Tarama → *Tek soru çekiminde sesle
   konumlandırma* açıkken "Soruyu çek"ten önce kadraj sesle tarif edilir, uygun olunca "Uygun." denir ve çekilir (en çok 20 sn).
@@ -168,7 +169,7 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   "sesi yüzde elli yap" (programın konuşma sesi; Ayarlar → Ses → *Konuşma sesi*; daha yükseği için telefonun ses tuşları).
   **Kamera ayarı:** "görüntü kalitesini yüksek / düşük yap", "önizlemeyi aç / kapat", "konumlandırmayı aç / kapat".
 - **Wi-Fi kameranın pili:** kamera pil kademesini görüntüyle birlikte gönderir; tarama sürerken şarj düşünce bir kez uyarılır.
-- **Eski kayıtları sil:** Ayarlar → Sınav → *Eski kayıtları sil* (son 1 saat, 6 saat, 24 saat ya da tümü).
+- **Eski kayıtları sil:** Ayarlar → *Eski kayıtları sil* (son 1 saat, 6 saat, 24 saat ya da tümü).
 - **Programla gelen sorular** (Eğitim → Öğrenme): özgün setler (ALES Sayısal 285, YDS–YÖKDİL Sosyal Bilimler 100, ALES Sözel 50,
   Türk Dili ve Edebiyatı 30) ve senin verdiğin dosyalardan hazırlanan kişisel sorular (8 Açıköğretim dersi ve YDS çıkmış
   soruları; 1914 soru). Açıköğretim sınav PDF'lerini telefondan da doğrudan yükleyebilirsin; aynı ya da çok benzer soru bir kez

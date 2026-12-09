@@ -648,7 +648,19 @@ class ExamFlow extends ChangeNotifier {
       return;
     }
     if (reason == 'cancelled') {
-      // okurken "soruyu iptal et" dendi: okunan soru gönderilmez
+      final kind = cancelKind(text) ?? 'question';
+      if (kind == 'passage') {
+        // "Ortak paragraf …" diye okunan paragraf vazgeçildi; soru beklenirken söylendiyse kayıtlı ortak paragraf silinir
+        if (passageStartLength(text) > 0) return _passageCancelled();
+        return _dropPassage();
+      }
+      if (kind == 'skip') {
+        // "soruyu atla": okunan soru bırakılır, sıradaki soru okunur
+        _set(ExamPhase.idle, 'Soru atlandı.');
+        await _say(sayQuestionSkipped);
+        return;
+      }
+      // "soruyu iptal et": okunan soru gönderilmez
       _set(ExamPhase.idle, 'Okunan soru silindi.');
       await _say(sayQuestionCancelled);
       return;
@@ -684,10 +696,36 @@ class ExamFlow extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  Future<void> _dropPassage() async {
+    final had = session.hasPassage;
+    session.dropPassage();
+    await _saveAnswersState();
+    final note = had ? sayStoredPassageCancelled : sayNoPassageToCancel;
+    _set(ExamPhase.idle, 'Hazır. $note');
+    await _say(note);
+    if (!_disposed) notifyListeners();
+  }
+
+  /// "Paragrafı iptal et": kayıtlı ortak paragraf silinir (kamerayla çekildiyse kare dosyaları klasörde kalır).
+  Future<bool> cancelPassage() async {
+    if (busy) return false;
+    _cancel = false;
+    _set(ExamPhase.reading, 'Ortak paragraf siliniyor…');
+    await _dropPassage();
+    return true;
+  }
+
+  /// Okunmakta ya da numaraları beklenen paragraf vazgeçildi (kaydedilmez).
+  Future<void> _passageCancelled() async {
+    _set(ExamPhase.idle, 'Ortak paragraf iptal edildi.');
+    await _say(sayPassageCancelled);
+  }
+
   Future<void> _passage(String first) async {
     var text = first;
     if (text.isEmpty) {
-      final (heard, _, _) = await _listen('Ortak paragraf dinleniyor: bitince “Tamam” deyin.', sayPassagePrompt);
+      final (heard, _, reason) = await _listen('Ortak paragraf dinleniyor: bitince “Tamam” deyin.', sayPassagePrompt);
+      if (reason == 'cancelled' && !_cancel) return _passageCancelled();
       text = passageStartLength(heard) > 0 ? stripPassageStart(heard) : heard;
     }
     if (_cancel) {
@@ -708,11 +746,12 @@ class ExamFlow extends ChangeNotifier {
     var numbers = <int>[];
     final limit = session.numberLimit;
     for (final prompt in listener == null ? const <String>[] : [firstPrompt, sayPassageTargetsAgain]) {
-      final (heard, _, _) = await _listen('Paragraf hangi sorular için? Numaraları söyleyip “Tamam” deyin.', prompt);
+      final (heard, _, reason) = await _listen('Paragraf hangi sorular için? Numaraları söyleyip “Tamam” deyin.', prompt);
       if (_cancel) {
         _set(ExamPhase.idle, 'Durduruldu.');
         return;
       }
+      if (reason == 'cancelled') return _passageCancelled(); // "paragrafı iptal et": paragraf kaydedilmez
       numbers = [for (final n in spokenNumbers(heard)) if (limit <= 0 || n <= limit) n];
       if (numbers.isNotEmpty) break;
     }

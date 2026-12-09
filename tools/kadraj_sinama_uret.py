@@ -173,7 +173,7 @@ def command_of(text):
 
 
 named = []
-for table in (S.PASSAGE_CAPTURE_COMMANDS, S.RESEND_COMMANDS, S.FRAMING_COMMANDS, {"report:camera_battery": S.REPORT_COMMANDS["report:camera_battery"]}):
+for table in (S.PASSAGE_CAPTURE_COMMANDS, S.PASSAGE_CANCEL_COMMANDS, S.RESEND_COMMANDS, S.FRAMING_COMMANDS, {"report:camera_battery": S.REPORT_COMMANDS["report:camera_battery"]}):
     for name, phrases in table.items():
         for phrase in phrases.split(","):
             phrase = phrase.strip()

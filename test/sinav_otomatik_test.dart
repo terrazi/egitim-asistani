@@ -1055,6 +1055,25 @@ void main() {
     expect(endsWithCancel("iptal et"), false);
     expect(endsWithCancel(""), false);
     expect(endsWithCancel("SORUYU  İPTAL  ET"), true);
+    expect(cancelKind("soru beş a b soruyu iptal et"), "question");
+    expect(endsWithCancel("soru beş a b soruyu iptal et"), true);
+    expect(cancelKind("tamam soruyu atla"), "skip");
+    expect(endsWithCancel("tamam soruyu atla"), true);
+    expect(cancelKind("bir metin paragrafı iptal et"), "passage");
+    expect(endsWithCancel("bir metin paragrafı iptal et"), true);
+    expect(cancelKind("Ortak paragrafı iptal et."), "passage");
+    expect(endsWithCancel("Ortak paragrafı iptal et."), true);
+    expect(cancelKind("paragrafı sil"), "passage");
+    expect(endsWithCancel("paragrafı sil"), true);
+    expect(cancelKind("soruyu iptal"), null);
+    expect(endsWithCancel("soruyu iptal"), false);
+    expect(cancelKind("soruyu atla dedim"), null);
+    expect(endsWithCancel("soruyu atla dedim"), false);
+    expect(cancelKind(""), null);
+    expect(endsWithCancel(""), false);
+    expect(cancelKind("PARAGRAFI  SİL"), "passage");
+    expect(endsWithCancel("PARAGRAFI  SİL"), true);
+    expect([skipWords, passageCancelWords, sayQuestionSkipped, sayPassageCancelled, sayStoredPassageCancelled, sayNoPassageToCancel, passageCancelCommands], [["soruyu atla"], ["paragrafı iptal et", "paragrafı sil"], "Soru atlandı. Sıradaki soruyu okuyabilirsiniz.", "Ortak paragraf iptal edildi. Lütfen sonraki soruyu okuyun.", "Kayıtlı ortak paragraf silindi. Lütfen sonraki soruyu okuyun.", "Silinecek ortak paragraf yok. Lütfen sonraki soruyu okuyun.", {"cancel_passage": "ortak paragrafı iptal et, paragrafı iptal et, paragrafı sil"}]);
     expect([renumberSpoken('Soru 5, B şıkkı, armut', 7), renumberSpoken('Başka', 3)], ["Soru 7, B şıkkı, armut", "Başka"]);
   });
 
