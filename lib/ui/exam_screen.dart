@@ -258,8 +258,7 @@ class _ExamScreenState extends State<ExamScreen> {
         if (!taken && !fromVoice) why = 'Şu anda bu cevabı bekleyen bir soru yok.';
     }
     if (why != null) {
-      _snack(why);
-      if (fromVoice) unawaited(_speak(why));
+      _snack(why, spoken: fromVoice);
     }
   }
 
@@ -326,11 +325,13 @@ class _ExamScreenState extends State<ExamScreen> {
     await _flow.startScan(source.captureJpeg);
   }
 
-  void _snack(String m) {
+  /// Ekranda kısa uyarı. "Uyarıları sesli söyle" açıksa (ve program o an başka bir şey okumuyorsa) sesli de söylenir.
+  void _snack(String m, {bool spoken = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(m)));
+    if ((spoken || s.settings.examSpokenWarnings) && !_flow.busy) unawaited(_speak(m));
   }
 
   @override
