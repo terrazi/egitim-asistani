@@ -294,6 +294,34 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Cevapları sesli oku.
+  /// Soruları verilen kaynaklara göre cevapla (Gemini dosya arama deposu).
+  bool get examUseSources => _p.getBool('examUseSources') ?? false;
+  Future<void> setExamUseSources(bool v) async {
+    await _p.setBool('examUseSources', v);
+    notifyListeners();
+  }
+
+  /// Hangi bölümün kaynakları da kullanılsın (0: yalnız ortak kaynaklar).
+  int get examSourceSection => (_p.getInt('examSourceSection') ?? 0).clamp(0, 20).toInt();
+  Future<void> setExamSourceSection(int v) async {
+    await _p.setInt('examSourceSection', v.clamp(0, 20).toInt());
+    notifyListeners();
+  }
+
+  /// Bilinen kaynak depoları (depo başlığı -> Google'daki depo adı).
+  Map<String, String> get examSourceStores {
+    try {
+      final raw = jsonDecode(_p.getString('examSourceStores') ?? '{}');
+      if (raw is Map) return {for (final e in raw.entries) e.key.toString(): e.value.toString()};
+    } catch (_) {}
+    return <String, String>{};
+  }
+
+  Future<void> setExamSourceStores(Map<String, String> v) async {
+    await _p.setString('examSourceStores', jsonEncode(v));
+    notifyListeners();
+  }
+
   /// Zamanlayıcı saati gelince tarama da kendiliğinden başlasın (kamera görüntüsü geldiyse).
   bool get examTimerAutoscan => _p.getBool('examTimerAutoscan') ?? true;
   Future<void> setExamTimerAutoscan(bool v) async {

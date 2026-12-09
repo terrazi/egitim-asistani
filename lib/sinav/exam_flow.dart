@@ -211,18 +211,16 @@ class ExamFlow extends ChangeNotifier {
   /// düzeyiyle bir model süresinde cevap vermediyse kalan modeller olağan düzeyde ve olağan süreyle sorulur;
   /// yoksa her model için aynı uzun süre yeniden beklenirdi.
   Future<String> Function(AiModel) _asker(String system, String text, List<Uint8List> images) {
-    var options = s.examOptions;
+    var options = s.examOptions.copyWith(onNote: (note) {
+      if (!notes.contains(note)) notes.add(note);
+    });
     return (m) async {
       try {
         return await s.askModel(m, system: '$system\n\n$solveSection', text: text, jpegs: images, options: options);
       } on EngineError catch (e) {
         if (e.timedOut && options.thinking == 'high') {
           final limit = options.timeout ?? usualLimit;
-          options = AskOptions(
-            thinking: 'auto',
-            highResolution: options.highResolution,
-            timeout: limit < usualLimit ? limit : usualLimit,
-          );
+          options = options.copyWith(thinking: 'auto', timeout: limit < usualLimit ? limit : usualLimit);
           notes.add('Yüksek düşünme düzeyinde süresinde cevap gelmedi; sıradaki modeller olağan düzeyde soruldu.');
         }
         rethrow;

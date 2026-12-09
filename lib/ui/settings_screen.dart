@@ -17,6 +17,7 @@ import 'camera_screen.dart';
 import 'engines_screen.dart';
 import 'library_section.dart';
 import 'setup_screen.dart';
+import 'sources_screen.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -405,6 +406,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Soruları verilen kaynaklara göre cevapla'),
+            subtitle: const Text('Gemini soruları yüklediğiniz kitaplara ve notlara bakarak cevaplar. Kapalıyken program kaynaksız çalışır.'),
+            value: st.examUseSources,
+            onChanged: (v) async {
+              await st.setExamUseSources(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          if (st.examUseSources) ...[
+            _IntChoice(
+              label: 'Kullanılacak bölüm kaynağı (0: yalnız ortak)',
+              value: st.examSourceSection,
+              values: const [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+              onChanged: (v) async {
+                await st.setExamSourceSection(v);
+                if (mounted) setState(() {});
+              },
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.menu_book_outlined),
+                label: const Text('Kaynakları yönet'),
+                onPressed: () =>
+                    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SourcesScreen(services: s))),
+              ),
+            ),
+          ],
           TextFormField(
             initialValue: st.examExtraInstruction,
             minLines: 1,

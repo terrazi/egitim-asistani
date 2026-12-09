@@ -27,6 +27,8 @@ import 'rag/library.dart';
 import 'rag/retriever.dart';
 import 'rag/solver.dart';
 import 'settings/settings_store.dart';
+import 'sinav/exam_prompts.dart' show sourceInstruction;
+import 'sinav/exam_sources.dart';
 
 /// Uygulamanın tüm servisleri. Sunucu yok; her şey telefonda.
 class AppServices {
@@ -313,7 +315,18 @@ class AppServices {
         thinking: settings.examThinking,
         highResolution: settings.examHighResolution,
         timeout: Duration(seconds: settings.examWaitLimit),
+        sourceStores: settings.examUseSources ? sources.requestStores : const <String>[],
+        sourceInstruction: sourceInstruction,
       );
+
+  /// Kaynaklara göre cevaplama: Gemini dosya deposundaki kitaplar ve notlar.
+  late final ExamSources sources = ExamSources(
+    api: SourceApi(),
+    key: () => settings.engines.keys[AiFirm.gemini] ?? '',
+    section: () => settings.examSourceSection,
+    readStores: () => settings.examSourceStores,
+    writeStores: settings.setExamSourceStores,
+  );
 
   /// Kameradan en son okunan kare (Sınav: görebilen modellere görüntü olarak gider).
   Uint8List? lastCapture;

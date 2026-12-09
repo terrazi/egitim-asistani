@@ -300,7 +300,32 @@ String stripReasoning(String text) {
 
 /// Sınav isteğinin ek ayarları (Windows'taki "Bekleme süresi", "Düşünme düzeyi", "Yüksek çözünürlük").
 class AskOptions {
-  const AskOptions({this.thinking = 'auto', this.highResolution = false, this.timeout});
+  const AskOptions({
+    this.thinking = 'auto',
+    this.highResolution = false,
+    this.timeout,
+    this.sourceStores = const [],
+    this.sourceInstruction = '',
+    this.onNote,
+  });
+
+  AskOptions copyWith({String? thinking, Duration? timeout, void Function(String note)? onNote}) => AskOptions(
+        thinking: thinking ?? this.thinking,
+        highResolution: highResolution,
+        timeout: timeout ?? this.timeout,
+        sourceStores: sourceStores,
+        sourceInstruction: sourceInstruction,
+        onNote: onNote ?? this.onNote,
+      );
+
+  /// Gemini dosya arama depoları (kaynaklara göre cevaplama); boşsa kaynaksız sorulur.
+  final List<String> sourceStores;
+
+  /// Kaynaklar açıkken sistem talimatına eklenen metin.
+  final String sourceInstruction;
+
+  /// İstekle ilgili not (cevabın dayandığı kaynaklar, deponun reddedilmesi).
+  final void Function(String note)? onNote;
 
   /// 'high': Gemini 3 ve sonrasından en yüksek düşünme düzeyi istenir; 'auto': modelin kendi varsayılanı.
   final String thinking;
@@ -310,6 +335,28 @@ class AskOptions {
 
   /// Bir modelin cevabı için beklenen süre; null: istemcinin varsayılanı.
   final Duration? timeout;
+}
+
+/// Cevabın dayandığı kaynak parçalarının özeti (Windows: source_use + source_use_text ile aynı metin).
+String sourceUseText(Map<String, dynamic> reply) {
+  final candidates = (reply['candidates'] as List?) ?? const [];
+  final counts = <String, int>{};
+  if (candidates.isNotEmpty && candidates.first is Map) {
+    final first = candidates.first as Map;
+    final meta = (first['groundingMetadata'] ?? first['grounding_metadata']) as Map? ?? const {};
+    for (final chunk in ((meta['groundingChunks'] ?? meta['grounding_chunks']) as List?) ?? const []) {
+      if (chunk is! Map) continue;
+      final ctx = (chunk['retrievedContext'] ?? chunk['retrieved_context']) as Map? ?? const {};
+      final raw = (ctx['title'] ?? '').toString().trim();
+      final title = raw.isEmpty ? 'adsız belge' : raw;
+      counts[title] = (counts[title] ?? 0) + 1;
+    }
+  }
+  if (counts.isEmpty) return 'bu cevapta kaynaklardan parça gelmedi (Gemini kendi bilgisiyle cevapladı)';
+  final use = counts.entries.toList()
+    ..sort((a, b) => a.value != b.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key));
+  final total = use.fold<int>(0, (sum, e) => sum + e.value);
+  return 'cevap $total kaynak parçasına dayandı: ${use.map((e) => '${e.key} ×${e.value}').join(', ')}';
 }
 
 /// İsteğe konacak Gemini düşünme düzeyi ya da null (Windows: sk/gemini.py thinking_level ile aynı kural).
@@ -365,47 +412,65 @@ class CloudEngines {
     final uri = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/${m.id.trim()}:generateContent');
     final name = m.id.trim();
     final level = options == null || _noThinking.contains(name) ? null : geminiThinkingLevel(name, options.thinking);
-    final config = <String, dynamic>{
-      if (options != null && options.highResolution && images.isNotEmpty) 'mediaResolution': 'MEDIA_RESOLUTION_HIGH',
-      'thinkingConfig': ?(level == null ? null : {'thinkingLevel': level}),
-    };
-    final body = <String, dynamic>{
-      if (config.isNotEmpty) 'generationConfig': config,
-      if (system.isNotEmpty)
-        'systemInstruction': {
-          'parts': [
-            {'text': system},
+    final stores = options?.sourceStores ?? const <String>[];
+    Map<String, dynamic> build({required bool thinking, required bool sources}) {
+      final config = <String, dynamic>{
+        if (options != null && options.highResolution && images.isNotEmpty) 'mediaResolution': 'MEDIA_RESOLUTION_HIGH',
+        if (thinking && level != null) 'thinkingConfig': {'thinkingLevel': level},
+      };
+      final systemParts = [
+        if (system.isNotEmpty) {'text': system},
+        if (sources && (options?.sourceInstruction ?? '').isNotEmpty) {'text': options!.sourceInstruction},
+      ];
+      return <String, dynamic>{
+        if (config.isNotEmpty) 'generationConfig': config,
+        if (systemParts.isNotEmpty) 'systemInstruction': {'parts': systemParts},
+        // Kaynaklara göre cevaplama: dosya arama aracı (kullanıcının yüklediği kitaplar, notlar).
+        if (sources)
+          'tools': [
+            {
+              'file_search': {'file_search_store_names': stores},
+            },
           ],
-        },
-      'contents': [
-        {
-          'role': 'user',
-          'parts': [
-            for (final jpeg in images)
-              {
-                'inlineData': {'mimeType': 'image/jpeg', 'data': base64Encode(jpeg)},
-              },
-            {'text': text},
-          ],
-        },
-      ],
-    };
-    Map<String, dynamic> j;
-    try {
-      j = await _json(uri, {'x-goog-api-key': key}, body, 'Gemini', options?.timeout);
-    } on EngineError catch (e) {
-      // Model düşünme ayarını kabul etmediyse ayarsız yeniden denenir.
-      if (level == null || e.status != 400 || !e.message.toLowerCase().contains('thinking')) rethrow;
-      _noThinking.add(name);
-      final plain = Map<String, dynamic>.of(config)..remove('thinkingConfig');
-      final retry = Map<String, dynamic>.of(body);
-      if (plain.isEmpty) {
-        retry.remove('generationConfig');
-      } else {
-        retry['generationConfig'] = plain;
-      }
-      j = await _json(uri, {'x-goog-api-key': key}, retry, 'Gemini', options?.timeout);
+        'contents': [
+          {
+            'role': 'user',
+            'parts': [
+              for (final jpeg in images)
+                {
+                  'inlineData': {'mimeType': 'image/jpeg', 'data': base64Encode(jpeg)},
+                },
+              {'text': text},
+            ],
+          },
+        ],
+      };
     }
+
+    var thinking = level != null;
+    var sources = stores.isNotEmpty;
+    Map<String, dynamic> j;
+    while (true) {
+      try {
+        j = await _json(uri, {'x-goog-api-key': key}, build(thinking: thinking, sources: sources), 'Gemini', options?.timeout);
+        break;
+      } on EngineError catch (e) {
+        // Model düşünme ayarını kabul etmediyse ayarsız yeniden denenir.
+        if (thinking && e.status == 400 && e.message.toLowerCase().contains('thinking')) {
+          _noThinking.add(name);
+          thinking = false;
+          continue;
+        }
+        // Kaynak depolu istek reddedildiyse aynı istek kaynaksız denenir (reddin nedeni depo olabilir).
+        if (sources && (e.status == 400 || e.status == 403 || e.status == 404)) {
+          sources = false;
+          options?.onNote?.call('Gemini kaynak deposunu kabul etmedi; cevap kaynaksız verildi.');
+          continue;
+        }
+        rethrow;
+      }
+    }
+    if (sources) options?.onNote?.call('Kaynaklar: ${sourceUseText(j)}');
     final candidates = (j['candidates'] as List?) ?? const [];
     if (candidates.isEmpty) return '';
     final parts = (((candidates.first as Map)['content'] as Map?)?['parts'] as List?) ?? const [];
