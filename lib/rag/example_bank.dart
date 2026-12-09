@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'exam_domain.dart';
 import 'exam_methods.dart';
+import 'question_import.dart' show questionKey;
 import 'question_parser.dart';
 
 class BankItem {
@@ -34,10 +35,12 @@ double jaccard(Set<String> a, Set<String> b) {
 /// Sayısal ve mantık soruları alınmaz: o türlerde model çözüm yolunu (denklem, tablo) görmelidir, yalnız doğru şık yanıltır.
 List<BankItem> userBankItems(String userQuestions) {
   final out = <BankItem>[];
+  final seen = <String>{};
   for (final line in const LineSplitter().convert(userQuestions)) {
     if (line.trim().isEmpty) continue;
     try {
       final m = jsonDecode(line) as Map<String, dynamic>;
+      if (!seen.add(questionKey('${m['text'] ?? ''}', '${m['answer'] ?? ''}'))) continue; // mükerrer soru bir kez örnek olur
       final answer = '${m['answer'] ?? ''}'.trim().toUpperCase();
       final text = '${m['text'] ?? ''}'.trim().replaceFirst(RegExp(r'^\d{1,3}\s*[.)]\s*'), '');
       if (answer.isEmpty || text.isEmpty) continue;

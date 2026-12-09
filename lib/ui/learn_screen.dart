@@ -400,7 +400,12 @@ class _LearnScreenState extends State<LearnScreen> {
       return;
     }
     final course = questionSetName(fileName);
-    await s.settings.setUserQuestions(mergeUserQuestions(s.settings.userQuestions, course, ready));
+    final merged = mergeUserQuestionsReport(s.settings.userQuestions, course, ready);
+    if (merged.added == 0) {
+      _snack('Bu dosyadaki ${merged.duplicates} sorunun hepsi daha önce yüklenmiş; yeni soru eklenmedi.');
+      return;
+    }
+    await s.settings.setUserQuestions(merged.text);
     _course = course; // yüklenen sorular hemen sorulmaya başlar
     _onlyWrong = false;
     await _load();
@@ -408,9 +413,10 @@ class _LearnScreenState extends State<LearnScreen> {
       if (report.fromKey > 0) '${report.fromKey} sorunun cevabı dosyadan alındı',
       if (report.solved > 0) '${report.solved} soruyu yapay zeka çözdü',
       if (report.unanswered > 0) '${report.unanswered} soru cevabı bulunamadığı için eklenmedi',
+      if (merged.duplicates > 0) '${merged.duplicates} soru daha önce yüklü olduğu için yeniden eklenmedi',
       if (report.usedAi) 'sorular yapay zekayla düzenlendi',
     ].join('; ');
-    _snack('"$course": ${ready.length} soru eklendi${detail.isEmpty ? '' : ' ($detail)'}.');
+    _snack('"$course": ${merged.added} soru eklendi${detail.isEmpty ? '' : ' ($detail)'}.');
   }
 
   Future<void> _explain() async {

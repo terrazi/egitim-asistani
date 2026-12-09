@@ -65,6 +65,27 @@ void main() {
     // Benzer kalıpta ama başka bilgiyi soran soruya örnek gösterilmez (yanıltmasın)
     final other = parseQuestion('Kutadgu Bilig adlı eserin yazarı kimdir?\nA) Kaşgarlı Mahmud\nB) Yusuf Has Hacib\nC) Fuzuli\nD) Baki\nE) Nedim');
     expect(bank.best(other, ExamType.book), isNull);
+    // Mükerrer ayıklama: aynı soru başka numarayla, büyük harfle, şıkları karışık gelse de yeniden eklenmez
+    final again = ImportedQuestion(
+      no: 17,
+      stem: '“SİNEKLİ BAKKAL” romanının  yazarı aşağıdakilerden hangisidir',
+      options: const {'A': 'Peyami Safa', 'B': 'Halide Edib Adıvar.', 'C': 'Reşat Nuri Güntekin', 'D': 'Refik Halit Karay', 'E': 'Şinasi'},
+      answer: 'B',
+    );
+    final fresh = ImportedQuestion(
+      no: 18,
+      stem: '"Yaban" romanının yazarı aşağıdakilerden hangisidir?',
+      options: const {'A': 'Peyami Safa', 'B': 'Yakup Kadri Karaosmanoğlu', 'C': 'Şinasi', 'D': 'Namık Kemal', 'E': 'Fuzuli'},
+      answer: 'B',
+    );
+    expect(questionKey('17. SU KASİDESİ  kimin eseridir\nA) Nedim\nB) Fuzûlî.', 'B'), questionKey('3. Su Kasidesi kimin eseridir?\nA) Fuzuli\nB) Baki', 'A'));
+    expect(questionKey('3. Su Kasidesi kimin eseridir?\nA) Fuzuli\nB) Baki', 'B'), isNot(questionKey('3. Su Kasidesi kimin eseridir?\nA) Fuzuli\nB) Baki', 'A')));
+    final second = mergeUserQuestionsReport(stored, 'Edebiyat 2', [again, fresh, fresh]);
+    expect((second.added, second.duplicates), (1, 2));
+    expect(userQuestionSets(second.text), {'Edebiyat': 2, 'Edebiyat 2': 1});
+    final all = mergeUserQuestionsReport(second.text, 'Edebiyat 3', [again, fresh]);
+    expect((all.added, all.duplicates), (0, 2));
+    expect(userBankItems('${second.text}\n${poolLine(again, 'Eski kayıt')}').length, 2);
     // Set silinince örnekler de gider
     source = removeUserQuestionSet(stored, 'Edebiyat');
     expect(bank.userItems, isEmpty);

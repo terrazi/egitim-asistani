@@ -12,6 +12,8 @@ library;
 
 import 'dart:convert';
 
+import '../sinav/exam_say.dart' show foldWord;
+
 class ImportedQuestion {
   ImportedQuestion({required this.no, required this.stem, required this.options, this.answer = '', this.byAi = false});
   final int no;
@@ -388,19 +390,58 @@ String _courseOf(String line) {
   return '';
 }
 
-/// Kayıtlı sorulara [course] adlı seti ekler; aynı adlı eski set değişir.
-/// Yalnız cevabı belli sorular kaydedilir.
-String mergeUserQuestions(String existing, String course, List<ImportedQuestion> questions) {
+final RegExp _keyNumber = RegExp(r'^\s*\d{1,3}\s*[.)]\s*');
+final RegExp _keyOption = RegExp(r'^\s*([A-E])\)\s*(.*)$');
+
+/// Mükerrer soruyu tanımak için anahtar: soru kökü + doğru şıkkın metni (küçük harf, Türkçe harfler sade, noktalama ve boşluk
+/// atılmış). Soru numarası ve şıkların sırası anahtara girmez: aynı soru başka numarayla ya da şıkları karışık gelse de aynı
+/// sayılır (Windows: qimport.question_key ile aynı kural).
+String questionKey(String text, String answer) {
+  final stem = <String>[];
+  final options = <String, String>{};
+  for (final line in text.replaceFirst(_keyNumber, '').split('\n')) {
+    final m = _keyOption.firstMatch(line);
+    if (m != null) {
+      options.putIfAbsent(m.group(1)!, () => m.group(2)!);
+    } else if (options.isEmpty) {
+      stem.add(line);
+    }
+  }
+  return '${foldWord(stem.join(' '))}|${foldWord(options[answer.trim().toUpperCase()] ?? '')}';
+}
+
+String _lineKey(String line) {
+  try {
+    final r = jsonDecode(line);
+    if (r is Map) return questionKey('${r['text'] ?? ''}', '${r['answer'] ?? ''}');
+  } catch (_) {}
+  return line;
+}
+
+/// Kayıtlı sorulara [course] adlı seti ekler; aynı adlı eski set değişir. Daha önce (başka sette ya da aynı dosyada) bulunan sorular
+/// yeniden eklenmez; eski kayıtlardaki mükerrerler de ayıklanır. `duplicates`: mükerrer olduğu için eklenmeyen soru sayısı.
+({String text, int added, int duplicates}) mergeUserQuestionsReport(String existing, String course, List<ImportedQuestion> questions) {
+  final seen = <String>{};
   final kept = [
     for (final line in existing.split('\n'))
-      if (line.trim().isNotEmpty && _courseOf(line) != course) line,
+      if (line.trim().isNotEmpty && _courseOf(line) != course && seen.add(_lineKey(line))) line,
   ];
-  final added = [
-    for (final q in questions)
-      if (q.answer.isNotEmpty) poolLine(q, course),
-  ];
-  return [...kept, ...added].join('\n');
+  final added = <String>[];
+  var duplicates = 0;
+  for (final q in questions) {
+    if (q.answer.isEmpty) continue;
+    final line = poolLine(q, course);
+    if (seen.add(_lineKey(line))) {
+      added.add(line);
+    } else {
+      duplicates++;
+    }
+  }
+  return (text: [...kept, ...added].join('\n'), added: added.length, duplicates: duplicates);
 }
+
+String mergeUserQuestions(String existing, String course, List<ImportedQuestion> questions) =>
+    mergeUserQuestionsReport(existing, course, questions).text;
 
 /// Kayıtlı sorulardan [course] adlı seti siler.
 String removeUserQuestionSet(String existing, String course) => [
