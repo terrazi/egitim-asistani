@@ -237,6 +237,13 @@ class SettingsStore extends ChangeNotifier {
     await _p.setString('learnProgress', v);
   }
 
+  /// Seri okuma: kamera açıkken yeni soru sabitlenince kendiliğinden okunur ve sorulur;
+  /// cevap okununca kamera yeniden açılır (kullanıcı kameradan çıkana kadar).
+  bool get serialCamera => _p.getBool('serialCamera') ?? true;
+  Future<void> setSerialCamera(bool v) async {
+    await _p.setBool('serialCamera', v);
+  }
+
   /// Kullanıcının dosyadan (PDF, Word, metin) yüklediği sorular: her satır bir
   /// soru (sorular.jsonl biçimi; bkz. rag/question_import.dart).
   String get userQuestions => _p.getString('userQuestions') ?? '';

@@ -126,7 +126,10 @@ Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Sor
   seni dinler. *"Kaldığın yerden devam et"* dersen anlatmayı sürdürür; başka
   bir şey sorarsan yeni soruna cevap verir. *"Dur"*, *"yeter"* dersen bekler.
   (Ayarlar → *Konuşurken sözümü kesebileyim*.) Kulaklıkla en iyi çalışır.
-- **Kamera:** kitaptaki soruyu kameraya göster → *Bak ve oku* → *Bununla sor*.
+- **Kamera (seri okuma):** Soru Çöz'de kamera düğmesine bir kez bas ve kamerayı soruya tut. Görüntü sabitlenince
+  uygulama soruyu kendiliğinden okur ve sorar, cevabı sesli söyler; cevap bitince kamera kendiliğinden yeniden
+  açılır. Sıradaki soruya geçmen yeter: aynı soru ikinci kez sorulmaz. Seriyi bitirmek için kameradan geri dön.
+  Kamera ekranındaki **Seri okuma** anahtarını kapatırsan eski düzen geçerli olur: *Bak ve oku* → *Bununla sor*.
 - **Test sorusu çözme:** soruyu şıklarıyla birlikte yaz (`A) … B) …`), kameradan
   okut ya da sesli söyle (*"… hangisine aittir? a şıkkı mitoz, be şıkkı mayoz, ce
   şıkkı …"*). Asistan kitaplarından öğrendiği tanım ve bilgileri bulur, her şıkkı

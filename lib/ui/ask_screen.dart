@@ -470,12 +470,26 @@ class _AskScreenState extends State<AskScreen> {
           );
   }
 
-  Future<void> _fromCamera() async {
-    await s.stopSpeaking();
+  /// Kameradan en son sorulan sorunun metni (seri okumada aynı sayfa yeniden sorulmaz).
+  String _lastCameraText = '';
+
+  /// Seri okumada cevabın okunmasını bekler: 2 saniye boyunca ne düşünme ne konuşma varsa biter.
+  Future<void> _waitAnswerSpoken() async {
+    var quiet = 0;
+    for (var i = 0; i < 600 && mounted; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      final speaking = s.tts?.speaking.value ?? false;
+      quiet = (speaking || _phase == _Phase.thinking) ? 0 : quiet + 1;
+      if (quiet >= 4) return;
+    }
+  }
+
+  Future<void> _fromCamera({bool chained = false}) async {
+    if (!chained) await s.stopSpeaking();
     if (!mounted) return;
     final ocrText = await Navigator.push<String>(
       context,
-      MaterialPageRoute<String>(builder: (_) => CameraScreen(services: s)),
+      MaterialPageRoute<String>(builder: (_) => CameraScreen(services: s, previous: chained ? _lastCameraText : '')),
     );
     if (ocrText == null) {
       s.lastCapture = null;
@@ -490,7 +504,15 @@ class _AskScreenState extends State<AskScreen> {
     var q = ocrText.length > limit ? ocrText.substring(0, limit) : ocrText;
     if (q.trim().isEmpty) q = 'Kameradan okunan soru';
     _text.text = q;
+    _lastCameraText = ocrText;
     await _ask(q, image: image);
+    // Seri okuma: cevap okununca kamera kendiliğinden yeniden açılır; kullanıcı kameradan
+    // geri dönünce (ocrText == null) seri biter.
+    if (!mounted || !s.settings.serialCamera) return;
+    await _waitAnswerSpoken();
+    if (!mounted || !s.settings.serialCamera) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    await _fromCamera(chained: true);
   }
 
   // ------------------------------------------------------------ geri bildirim (öğrenme)

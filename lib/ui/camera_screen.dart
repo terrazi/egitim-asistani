@@ -6,11 +6,29 @@ import '../camera/frame_gate.dart';
 import '../rag/cloud_engines.dart';
 import 'widgets.dart';
 
-/// Ayarlarda seçili kamerayı açar; "Bak ve oku" ile en net kareyi seçip
-/// telefonda OCR yapar. Okunan metni çağıran ekrana döndürür.
+/// İki okuma aynı sayfa mı: kelimelerin çoğu ortaksa aynı sayılır (seri okumada
+/// cevaplanmış soru yeniden sorulmasın).
+bool sameCameraPage(String a, String b) {
+  if (a.trim().isEmpty || b.trim().isEmpty) return false;
+  Set<String> words(String t) =>
+      t.toLowerCase().split(RegExp(r'[^0-9a-zçğıöşü]+')).where((w) => w.length > 2).toSet();
+  final x = words(a);
+  final y = words(b);
+  if (x.isEmpty || y.isEmpty) return false;
+  final smaller = x.length < y.length ? x.length : y.length;
+  return x.intersection(y).length / smaller >= 0.7;
+}
+
+/// Ayarlarda seçili kamerayı açar; en net kareyi seçip telefonda OCR yapar ve
+/// okunan metni çağıran ekrana döndürür. Seri okuma açıkken (varsayılan) kullanıcı
+/// hiçbir düğmeye basmaz: görüntü sabitlenince okunur, [previous] sorusundan farklıysa
+/// kendiliğinden sorulur. Kapalıyken "Bak ve oku" / "Bununla sor" düğmeleri kullanılır.
 class CameraScreen extends StatefulWidget {
-  const CameraScreen({super.key, required this.services});
+  const CameraScreen({super.key, required this.services, this.previous = ''});
   final AppServices services;
+
+  /// Bir önce sorulan sorunun metni (seri okumada aynı sayfa yeniden sorulmaz).
+  final String previous;
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -25,6 +43,12 @@ class _CameraScreenState extends State<CameraScreen> {
   bool _opening = true;
   bool _reading = false;
   bool _captured = false;
+
+  /// Seri okuma açık mı (kendiliğinden oku ve sor).
+  late bool _auto = widget.services.settings.serialCamera;
+  bool _looping = false;
+  bool _popped = false;
+  String? _note;
 
   /// Sınav için işaretli (görüntüyü kendisi okuyan) model var mı?
   bool get _vision => widget.services.activeModels(AiScope.sinav).isNotEmpty;
@@ -42,6 +66,37 @@ class _CameraScreenState extends State<CameraScreen> {
       _error = friendlyError(e);
     }
     if (mounted) setState(() => _opening = false);
+    if (mounted && _auto && _error == null) _autoLoop();
+  }
+
+  /// Seri okuma: sayfa sabitlenince kendiliğinden okur; öncekinden farklı bir soru
+  /// görünce kendiliğinden sorar (ekran kapanır, cevap okunur, kamera yeniden açılır).
+  Future<void> _autoLoop() async {
+    if (_looping) return;
+    _looping = true;
+    try {
+      while (mounted && _auto && !_popped) {
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        if (!mounted || !_auto || _popped) break;
+        if (_reading || _opening) continue;
+        await _read();
+        if (!mounted || !_auto || _popped) break;
+        final text = (_text ?? '').trim();
+        if (text.length < 25) {
+          setState(() => _note = 'Soru bekleniyor: kamerayı soruya tut ve sabit dur.');
+          continue;
+        }
+        if (sameCameraPage(text, widget.previous)) {
+          setState(() => _note = 'Bu soru cevaplandı. Yeni soruya geçince kendiliğinden okunur.');
+          await Future<void>.delayed(const Duration(milliseconds: 900));
+          continue;
+        }
+        _popped = true;
+        Navigator.pop(context, text);
+      }
+    } finally {
+      _looping = false;
+    }
   }
 
   @override
@@ -104,6 +159,23 @@ class _CameraScreenState extends State<CameraScreen> {
             ),
           if (_error != null && text != null)
             Padding(padding: const EdgeInsets.all(8), child: Text(_error!)),
+          SwitchListTile(
+            dense: true,
+            title: const Text('Seri okuma (kendiliğinden oku ve sor)'),
+            subtitle: Text(_auto
+                ? (_note ?? 'Kamerayı soruya tut; görüntü sabitlenince kendiliğinden okunur ve sorulur.')
+                : 'Kapalı: "Bak ve oku" ve "Bununla sor" düğmeleriyle.'),
+            value: _auto,
+            onChanged: (v) async {
+              await widget.services.settings.setSerialCamera(v);
+              if (!mounted) return;
+              setState(() {
+                _auto = v;
+                _note = null;
+              });
+              if (v) _autoLoop();
+            },
+          ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -121,7 +193,12 @@ class _CameraScreenState extends State<CameraScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: ((text ?? '').trim().isEmpty && !(_vision && _captured)) ? null : () => Navigator.pop(context, text ?? ''),
+                      onPressed: ((text ?? '').trim().isEmpty && !(_vision && _captured))
+                          ? null
+                          : () {
+                              _popped = true;
+                              Navigator.pop(context, text ?? '');
+                            },
                       icon: const Icon(Icons.question_answer),
                       label: const Text('Bununla sor'),
                     ),
