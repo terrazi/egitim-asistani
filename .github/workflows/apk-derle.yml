@@ -36,6 +36,11 @@ on:
         type: choice
         options: [evet, hayir]
         default: evet
+      yalniz_ses_modeli:
+        description: "Yalnız Windows programının Türkçe ses tanıma modelini indirip veri deposuna koy (uygulama derlenmez)"
+        type: choice
+        options: [hayir, evet]
+        default: hayir
   push:
     branches: [main, master]
     paths-ignore:
@@ -49,7 +54,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Windows programının zip'ine konan çevrimdışı Türkçe ses tanıma modeli (Vosk, ~35 MB).
+  ses_modeli:
+    if: github.event_name == 'workflow_dispatch' && inputs.yalniz_ses_modeli == 'evet'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Modeli indir ve veri deposuna koy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          curl -fL --retry 3 -o vosk-model-small-tr-0.3.zip https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip
+          unzip -tq vosk-model-small-tr-0.3.zip
+          ls -l vosk-model-small-tr-0.3.zip
+          gh release upload veri-kaynaklari vosk-model-small-tr-0.3.zip --clobber
+
   derle:
+    if: github.event_name != 'workflow_dispatch' || inputs.yalniz_ses_modeli != 'evet'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
