@@ -8,6 +8,7 @@ import '../core/system_channel.dart';
 import '../audio/stt_service.dart';
 import '../sinav/exam_commands.dart';
 import '../sinav/exam_flow.dart';
+import '../sinav/exam_say.dart';
 import 'app_guard.dart';
 import 'main_shell.dart';
 import 'widgets.dart';
@@ -35,6 +36,8 @@ class ExamScreen extends StatefulWidget {
   @override
   State<ExamScreen> createState() => _ExamScreenState();
 }
+
+const Map<String, String> _replyLabels = {'yes': 'Evet', 'no': 'Hayır', 'continue': 'Devam', 'again': 'Tekrar', 'finish': 'Bitir'};
 
 class _ExamScreenState extends State<ExamScreen> {
   late final ExamFlow _flow = widget.flow ?? ExamFlow(widget.services);
@@ -152,7 +155,7 @@ class _ExamScreenState extends State<ExamScreen> {
         if (result.outcome != SttOutcome.text) continue;
         final command = examCommandOf(result.text);
         if (mounted) setState(() => _heard = command == null ? '' : result.text.trim());
-        if (command != null) await runCommand(command, fromVoice: true);
+        if (command != null) await runCommand(command, fromVoice: true, number: examAnswerNumber(result.text));
       }
     } catch (_) {
       // dinleme açılamadı: düğmeler çalışmaya devam eder
@@ -162,7 +165,8 @@ class _ExamScreenState extends State<ExamScreen> {
   }
 
   /// Düğme ya da sesli komut. Sesle gelen komut yapılamıyorsa nedeni sesli de söylenir.
-  Future<void> runCommand(ExamCommand command, {bool fromVoice = false}) async {
+  Future<void> runCommand(ExamCommand command, {bool fromVoice = false, int? number}) async {
+    const busyText = 'Önce süren işlem bitmeli ya da durdurulmalı.';
     String? why;
     switch (command) {
       case ExamCommand.scan:
@@ -193,7 +197,65 @@ class _ExamScreenState extends State<ExamScreen> {
       case ExamCommand.clear:
         if (!await _flow.clear()) why = 'Önce süren işlem bitmeli ya da durdurulmalı.';
       case ExamCommand.status:
-        unawaited(_speak(_flow.status));
+        // süren iş varken (tarama, gönderme) o anki durum; boştayken cevap sayısı, sıradaki numara ve bölüm
+        unawaited(_flow.busy ? _speak(_flow.status) : _flow.sayStatus());
+      case ExamCommand.review:
+        if (_flow.busy) {
+          why = busyText;
+        } else if (_flow.session.rows.isEmpty) {
+          unawaited(_flow.sayLast()); // "Tekrarlanacak cevap yok."
+        } else {
+          unawaited(_flow.review());
+        }
+      case ExamCommand.last:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          unawaited(_flow.sayLast());
+        }
+      case ExamCommand.missing:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          unawaited(_flow.sayMissing());
+        }
+      case ExamCommand.answer:
+        final n = number;
+        if (_flow.busy) {
+          why = busyText;
+        } else if (n != null) {
+          unawaited(_flow.sayAnswer(n));
+        }
+      case ExamCommand.end:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          unawaited(_flow.endTest());
+        }
+      case ExamCommand.endSection:
+        if (_flow.busy) {
+          why = busyText;
+        } else if (_flow.session.section <= 0) {
+          why = sayNoSections;
+        } else {
+          unawaited(_flow.endSection());
+        }
+      case ExamCommand.help:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          unawaited(_flow.sayHelp());
+        }
+      case ExamCommand.sayAgain:
+        if (!_flow.busy) unawaited(_flow.sayAgain());
+      case ExamCommand.yes:
+      case ExamCommand.no:
+      case ExamCommand.goOn:
+      case ExamCommand.again:
+      case ExamCommand.finish:
+        // soru sorulmamışken duyulan "evet", "devam"… komut değildir
+        final taken = _flow.reply(examReplyNames[command]!);
+        if (!taken && !fromVoice) why = 'Şu anda bu cevabı bekleyen bir soru yok.';
     }
     if (why != null) {
       _snack(why);
@@ -380,11 +442,80 @@ class _ExamScreenState extends State<ExamScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.review),
+                    child: const Text('Cevapları tekrarla'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.last),
+                    child: const Text('Son cevabı tekrarla'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.missing),
+                    child: const Text('Cevapsız sorular'),
+                  ),
+                  if (_flow.session.section > 0)
+                    OutlinedButton(
+                      onPressed: _flow.busy ? null : () => runCommand(ExamCommand.endSection),
+                      child: const Text('Bölümü tamamla'),
+                    ),
+                  OutlinedButton(
+                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.end),
+                    child: const Text('Testi bitir'),
+                  ),
+                ],
+              ),
+              if (_flow.menu != null)
+                Card(
+                  key: const Key('examMenu'),
+                  color: theme.colorScheme.secondaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_flow.menu!.text),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final option in _flow.menu!.options)
+                              FilledButton.tonal(
+                                onPressed: () => _flow.reply(option),
+                                child: Text(_replyLabels[option] ?? option),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_flow.session.section > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    '${_flow.session.section}. bölüm (${_flow.session.sectionPlan.length} bölümden)'
+                    '${_flow.session.sectionQuestions > 0 ? ' · bu bölümde ${_flow.session.sectionQuestions} soru' : ''}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                )
+              else if (_flow.session.finished)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('Test tamamlandı; yeni tarama yeni sınavı başlatır.', style: theme.textTheme.bodySmall),
+                ),
               if (s.stt != null && s.settings.examVoiceCommands)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Sesli komutlar: “taramayı başlat”, “durdur”, “PDF gönder”, “tekrar oku”, “yeni test”, “durum”.'
+                    'Sesli komutlar: “taramayı başlat”, “durdur”, “PDF gönder”, “tekrar oku”, “yeni test”, “durum”, '
+                    '“cevapları tekrarla”, “son cevabı tekrarla”, “beşinci sorunun cevabını tekrarla”, “cevapsız soruları söyle”, '
+                    '“bölümü tamamla”, “testi bitir”, “yardım”, “bir daha söyle”.'
                     '${_heard.isEmpty ? '' : ' Duyulan: $_heard'}',
                     style: theme.textTheme.bodySmall,
                   ),

@@ -15,11 +15,20 @@ import '../rag/cloud_engines.dart';
 import 'exam_answers.dart';
 import 'exam_frames.dart';
 import 'exam_prompts.dart';
+import 'exam_say.dart';
 import 'exam_session.dart';
 import 'jpeg_pdf.dart';
 import 'pdf_pages.dart';
 
-enum ExamPhase { idle, scanning, preparing, sending, reading }
+enum ExamPhase { idle, scanning, preparing, sending, reading, asking }
+
+/// Sorulan soru (testi bitir onayı, Devam / Tekrar / Bitir, yeni bölüm): ekranda düğme, sesle cevap.
+class ExamMenu {
+  const ExamMenu(this.kind, this.options, this.text);
+  final String kind;
+  final List<String> options;
+  final String text;
+}
 
 const double scanGrace = 6.0; // süre dolduktan sonra son kare için beklenen süre
 const double stallSeconds = 8.0; // bu kadar süre kare gelmezse kamera kopmuş sayılır
@@ -79,6 +88,10 @@ class ExamFlow extends ChangeNotifier {
   }
 
   void _set(ExamPhase p, String text) {
+    if (p == ExamPhase.idle) {
+      _noticeTimer?.cancel();
+      _noticeTimer = null;
+    }
     phase = p;
     status = text;
     if (!_disposed) notifyListeners();
@@ -88,6 +101,9 @@ class ExamFlow extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancel = true;
+    _noticeTimer?.cancel();
+    final w = _replyWaiter;
+    if (w != null && !w.isCompleted) w.complete(null);
     super.dispose();
   }
 
@@ -106,7 +122,8 @@ class ExamFlow extends ChangeNotifier {
         final n = DateTime.now();
         session.folder = '${n.year}${_two(n.month)}${_two(n.day)}${_two(n.hour)}${_two(n.minute)}${_two(n.second)}';
       }
-      final dir = Directory('${root.path}/${session.folder}');
+      final sub = session.sectionFolder;
+      final dir = Directory('${root.path}/${session.folder}${sub.isEmpty ? '' : '/$sub'}');
       await dir.create(recursive: true);
       return dir;
     } catch (_) {
@@ -138,11 +155,332 @@ class ExamFlow extends ChangeNotifier {
   /// Sesli söyler ve bitmesini bekler ("Cevapları sesli oku" kapalıysa ya da ses yoksa hiçbir şey yapmaz).
   Future<void> _say(String text) async {
     if (text.isEmpty || !s.settings.examReadAnswers || _cancel) return;
+    lastSaid = text;
+    onSay?.call(text);
     final tts = s.tts;
     if (tts == null) return;
+    _speaking++;
     try {
       await tts.speak(text);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _speaking--;
+    }
+  }
+
+  /// Sessiz bekleyişte kısa bilgi ("Cevap bekleniyor"): o sırada başka bir şey söyleniyorsa atlanır.
+  void _sayAside(String text) {
+    if (_speaking > 0 || _cancel || _disposed || text.isEmpty || !s.settings.examReadAnswers) return;
+    onSay?.call(text);
+    final tts = s.tts;
+    if (tts == null) return;
+    _speaking++;
+    unawaited(tts.speak(text).catchError((Object _) {}).whenComplete(() => _speaking--));
+  }
+
+  /// [first] hemen, sonra [every] aralıkla [repeat] söylenir (aşama [during] iken). Akış boşa dönünce kendiliğinden durur.
+  void _notices(String first, String repeat, Duration every, ExamPhase during) {
+    if (first.isNotEmpty) _sayAside(first);
+    _noticeTimer?.cancel();
+    _noticeTimer = Timer.periodic(every, (_) {
+      if (phase == during) _sayAside(repeat);
+    });
+  }
+
+  Timer? _noticeTimer;
+
+  /// "… gönderildi, cevap bekleniyor" ve aralıklı "Cevap bekleniyor" (ayar açıksa). Sınamada aralık kısaltılır.
+  Duration waitingEvery = stillWaitingEvery;
+  void _progressNotices() {
+    if (s.settings.examSpokenProgress) _notices(sayQuestionSent, sayStillWaiting, waitingEvery, ExamPhase.sending);
+  }
+
+  void _gapNotices() {
+    if (s.settings.examGapNarration) {
+      _notices('', sayGapChecking, Duration(seconds: s.settings.examGapNarrationSeconds), ExamPhase.preparing);
+    }
+  }
+
+  /// Kayıt sırasında çıkan notlar (ör. bölümün soru sayısından büyük numara) ekrana alınır.
+  void _takeNotes() {
+    for (final note in session.notes) {
+      if (!notes.contains(note)) notes.add(note);
+    }
+  }
+
+  // ---------------------------------------------------------------- soru sorma
+
+  /// Söylenen her cümle buraya da bildirilir (sınamalar ve günlük için).
+  void Function(String text)? onSay;
+
+  /// Sorulan soru (yoksa null).
+  ExamMenu? menu;
+
+  /// "Bir daha söyle" için son söylenen cümle.
+  String lastSaid = '';
+
+  /// Bir soruştan sonra cevap için beklenen süre (sınamada kısaltılır).
+  Duration menuTimeout = menuWait;
+
+  int _speaking = 0;
+  Completer<String?>? _replyWaiter;
+  String? _reply;
+
+  /// Sorulan soruya cevap (ekrandaki düğme ya da sesli komut): yes/no, continue/again/finish. Alındıysa true.
+  bool reply(String name) {
+    final m = menu;
+    if (m == null || !m.options.contains(name)) return false;
+    _reply = name;
+    final w = _replyWaiter;
+    if (w != null && !w.isCompleted) w.complete(name);
+    unawaited(s.stopSpeaking().catchError((Object _) {})); // soru hâlâ okunuyorsa kesilir
+    return true;
+  }
+
+  /// Soruyu söyler ve cevabı bekler; cevap gelmezse en çok [reminderLimit] kez yeniden sorar. Dönüş: seçenek ya da null.
+  Future<String?> _askUser(String kind, String text, String again, List<String> options) async {
+    String? answer;
+    for (var attempt = 1; attempt <= reminderLimit + 1; attempt++) {
+      final prompt = attempt == 1 ? text : reask(again, attempt);
+      _reply = null;
+      final waiter = _replyWaiter = Completer<String?>();
+      menu = ExamMenu(kind, options, prompt);
+      _set(ExamPhase.asking, prompt);
+      await _say(prompt);
+      if (_cancel) break;
+      final got = _reply ?? await waiter.future.timeout(menuTimeout, onTimeout: () => null);
+      if (_cancel) break;
+      if (got != null && options.contains(got)) {
+        answer = got;
+        break;
+      }
+    }
+    _replyWaiter = null;
+    menu = null;
+    if (!_disposed) notifyListeners();
+    return answer;
+  }
+
+  // ---------------------------------------------------------------- okuma komutları ve bölümler
+
+  String get _readyText => session.finished ? 'Test tamamlandı. Yeni tarama yeni sınavı başlatır.' : _ready;
+
+  /// Tarama / PDF başlarken: tamamlanmış testten sonra yeni sınav açılır; sınavın ilk işinde bölüm düzeni ayarlardan alınır.
+  Future<void> _beginExam() async {
+    if (session.finished) {
+      session.clear();
+      await _saveAnswersState();
+      await _say(sayStartingNew);
+    }
+    if (!session.started) {
+      session.started = true;
+      if (session.answers.isEmpty && session.section == 0) {
+        session.sectionPlan = s.settings.examSectionPlan;
+        session.section = session.sectionPlan.isEmpty ? 0 : 1;
+      }
+      await _saveAnswersState();
+      if (session.section > 0) await _say(sectionStart(session.section, session.sectionQuestions));
+    }
+  }
+
+  Future<bool> _speakOnce(String text) async {
+    if (busy) return false;
+    _cancel = false;
+    _set(ExamPhase.reading, text);
+    await _say(text);
+    _set(ExamPhase.idle, _readyText);
+    return true;
+  }
+
+  /// "Son cevabı tekrarla": en son kaydedilen cevap.
+  Future<bool> sayLast() {
+    final rows = session.rows;
+    if (rows.isEmpty) return _speakOnce(sayNothingToReplay);
+    var last = rows.first;
+    for (final r in rows) {
+      if (r.time.compareTo(last.time) > 0 || (r.time == last.time && r.number > last.number)) last = r;
+    }
+    return _speakOnce(last.spoken);
+  }
+
+  /// "Beşinci sorunun cevabını tekrarla".
+  Future<bool> sayAnswer(int number) => _speakOnce(session.answers[number]?.spoken ?? noAnswerFor(number));
+
+  /// "Cevapsız soruları söyle".
+  Future<bool> sayMissing() {
+    final (missing, highest) = session.unanswered;
+    return _speakOnce(session.sectionQuestions > 0 ? sectionMissing(missing, session.sectionQuestions) : missingAnswers(missing, highest));
+  }
+
+  /// "Durum": cevap sayısı, sıradaki numara ve (bölümlü sınavda) bölüm.
+  Future<bool> sayStatus() {
+    final text = statusText(session.answers.length, session.expected);
+    return _speakOnce(session.section > 0 ? '${sectionHere(session.section, session.sectionQuestions)} $text' : text);
+  }
+
+  Future<bool> sayHelp() => _speakOnce(sayHelpText);
+
+  /// "Bir daha söyle": son söylenen cümle aynen yinelenir.
+  Future<bool> sayAgain() => _speakOnce(lastSaid.isEmpty ? sayNothingToRepeat : lastSaid);
+
+  Future<void> _readShort(List<ExamRow> rows, double gap) async {
+    _set(ExamPhase.reading, '${rows.length} cevap okunuyor.');
+    for (var i = 0; i < rows.length; i++) {
+      if (_cancel) return;
+      await _say(rows[i].shortSpoken);
+      if (i + 1 < rows.length && gap > 0 && !_cancel && s.settings.examReadAnswers) {
+        await Future<void>.delayed(Duration(milliseconds: (gap * 1000).round()));
+      }
+    }
+  }
+
+  /// Cevapları okur ve ne yapılacağını sorar. Dönüş: "continue" | "finish" | null (durduruldu).
+  Future<String?> _review({required bool ending, required bool section}) async {
+    final sectionEnd = ending && section;
+    while (true) {
+      final rows = session.rows;
+      if (rows.isEmpty) {
+        if (ending) return 'finish';
+        await _say(sayNothingToReplay);
+        return 'continue';
+      }
+      _set(ExamPhase.reading, '${rows.length} cevap okunuyor.');
+      await _say(sectionEnd ? reviewStartSection(rows.length) : reviewStart(rows.length, ending: ending));
+      await _readShort(rows, s.settings.examReplayGap.toDouble());
+      if (_cancel) return null;
+      final choice = await _askUser(
+        'review',
+        '${reviewReport(rows.length)} ${sectionEnd ? sayReviewMenuSection : sayReviewMenu}',
+        sayReviewMenuAgain,
+        const ['continue', 'again', 'finish'],
+      );
+      if (_cancel) return null;
+      if (choice == 'again') continue;
+      if (choice == 'finish') return 'finish';
+      if (choice == 'continue') {
+        await _say(sayReviewBack);
+        return 'continue';
+      }
+      // Üç soruşta da cevap yok: bitirme isteğiyle gelindiyse test tamamlanır, tekrar isteğiyle gelindiyse teste devam edilir
+      if (ending) {
+        await _say(sayReviewNoAnswer);
+        return 'finish';
+      }
+      await _say('$sayReviewNoAnswer $sayReviewBack');
+      return 'continue';
+    }
+  }
+
+  /// "Cevapları tekrarla": cevaplar kısa okunur (numara ve şık), sonra "Devam, Tekrar ya da Bitir" sorulur.
+  Future<bool> review() async {
+    if (busy) return false;
+    _cancel = false;
+    final choice = await _review(ending: false, section: false);
+    if (choice == 'finish') {
+      await _completeTest('');
+    } else {
+      _set(ExamPhase.idle, choice == null ? 'Durduruldu.' : _readyText);
+    }
+    return true;
+  }
+
+  /// "Testi bitir": onay istenir; "Testi bitirince cevapları oku" açıksa önce cevaplar okunur.
+  Future<bool> endTest() => _end(section: false);
+
+  /// "Bölümü tamamla". Bölümsüz sınavda false döner ([error] nedenini söyler).
+  Future<bool> endSection() async {
+    if (busy) return false;
+    if (session.section <= 0) {
+      error = sayNoSections;
+      if (!_disposed) notifyListeners();
+      return false;
+    }
+    return _end(section: true);
+  }
+
+  Future<bool> _end({required bool section}) async {
+    if (busy) return false;
+    _cancel = false;
+    error = '';
+    final answer = await _askUser(
+      'confirm_end',
+      section ? sayConfirmSectionEnd : sayConfirmEnd,
+      section ? sayConfirmSectionEndAgain : sayConfirmEndAgain,
+      const ['yes', 'no'],
+    );
+    if (_cancel) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return true;
+    }
+    if (answer != 'yes') {
+      // hayır ya da üç soruşta da cevap yok: test / bölüm sürer
+      await _say(section ? saySectionEndCancelled : sayEndCancelled);
+      _set(ExamPhase.idle, _readyText);
+      return true;
+    }
+    if (s.settings.examReadAtEnd) {
+      final choice = await _review(ending: true, section: section);
+      if (choice == null) {
+        _set(ExamPhase.idle, 'Durduruldu.');
+        return true;
+      }
+      if (choice == 'continue') {
+        _set(ExamPhase.idle, _readyText);
+        return true;
+      }
+    }
+    if (section && session.section > 0) {
+      await _completeSection();
+    } else {
+      await _completeTest('');
+    }
+    return true;
+  }
+
+  Future<void> _completeSection() async {
+    final section = session.section;
+    final plan = session.sectionPlan;
+    final (missing, _) = session.unanswered;
+    if (section >= plan.length) {
+      // son bölüm: soru sormadan test tamamlanır
+      await _completeTest(plan.length > 1 ? '$sayAllSectionsDone ' : '');
+      return;
+    }
+    final answer = await _askUser(
+      'next_section',
+      '${sectionCompleted(section, session.answers.length, missing)} ${askNextSection(section + 1)}',
+      askNextSectionAgain(section + 1),
+      const ['yes', 'no'],
+    );
+    if (_cancel) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return;
+    }
+    if (answer == 'no') {
+      await _completeTest('');
+      return;
+    }
+    if (answer == null) await _say(sayNextSectionDefault);
+    session.nextSection();
+    if (await _folder() == null && await _root() != null) {
+      await _completeTest('$saySectionFolderFailed ');
+      return;
+    }
+    await _saveAnswersState();
+    await _say(sectionStart(session.section, session.sectionQuestions));
+    _set(ExamPhase.idle, _readyText);
+  }
+
+  Future<void> _completeTest(String prefix) async {
+    final (missing, _) = session.unanswered;
+    final text = session.section > 0
+        ? testCompletedSections([...session.sectionCounts, session.answers.length], session.section, missing)
+        : testCompleted(session.answers.length, missing);
+    session.finished = true;
+    await _saveAnswersState();
+    _set(ExamPhase.reading, '$prefix$text');
+    await _say('$prefix$text');
+    _set(ExamPhase.idle, _readyText);
   }
 
   Future<void> _fail(String text) async {
@@ -154,6 +492,8 @@ class ExamFlow extends ChangeNotifier {
   /// Süren işi (tarama, gönderme, okuma) durdurur.
   Future<void> stop() async {
     _cancel = true;
+    final w = _replyWaiter;
+    if (w != null && !w.isCompleted) w.complete(null);
     if (busy) {
       status = 'Durduruluyor…';
       if (!_disposed) notifyListeners();
@@ -167,6 +507,7 @@ class ExamFlow extends ChangeNotifier {
   Future<bool> clear() async {
     if (busy) return false;
     session.clear();
+    notes.clear();
     error = '';
     scanReport = '';
     _rejected = 0;
@@ -249,6 +590,7 @@ class ExamFlow extends ChangeNotifier {
     _cancel = false;
     error = '';
     notes.clear();
+    await _beginExam();
     final seconds = s.settings.examScanSeconds, rate = s.settings.examScanRate;
     final collector = ScanCollector(seconds.toDouble(), rate: rate);
     scanLeft = seconds;
@@ -297,6 +639,7 @@ class ExamFlow extends ChangeNotifier {
       return;
     }
     _set(ExamPhase.preparing, 'Kareler seçiliyor ve PDF hazırlanıyor…');
+    _gapNotices();
     // Gönderilmeyecek kadar kötü tarama yapay zekaya gitmez, yeniden tarama istenir; art arda
     // [maxRejected] kezden sonra tarama yine de gönderilir (kural yanılıyorsa kullanıcı kilitlenmesin).
     final verdict = unsendable(shots);
@@ -334,7 +677,9 @@ class ExamFlow extends ChangeNotifier {
     _cancel = false;
     error = '';
     notes.clear();
+    await _beginExam();
     _set(ExamPhase.preparing, 'PDF okunuyor: $name');
+    _gapNotices();
     final List<PdfPageShot> pages;
     try {
       pages = await _pdfReader(
@@ -384,6 +729,7 @@ class ExamFlow extends ChangeNotifier {
     }
 
     _set(ExamPhase.sending, waiting(0));
+    _progressNotices();
     // Parçalar sırayla başlatılır; aynı anda en çok [pdfParallel] istek sürer.
     final futures = List<Future<RaceAnswer?>?>.filled(count, null);
     var started = 0;
@@ -421,6 +767,7 @@ class ExamFlow extends ChangeNotifier {
       final items = parseAnswerLines(answersPart(reply.text));
       if (items.isNotEmpty) {
         rows.addAll(session.record(items, origin: 'pdf', model: reply.model.label, time: _clock()));
+        _takeNotes();
         await _saveAnswers();
       }
       _set(ExamPhase.sending, waiting(i + 1));
@@ -453,6 +800,7 @@ class ExamFlow extends ChangeNotifier {
           ? '${models.length} modele aynı anda gönderildi ($megabytes MB), cevaplar bekleniyor…'
           : 'Yapay zekaya gönderildi ($megabytes MB), cevap bekleniyor…',
     );
+    _progressNotices();
     var streamed = false;
     var found = false;
     var reading = Future<void>.value();
@@ -469,6 +817,7 @@ class ExamFlow extends ChangeNotifier {
           if (items.isEmpty) return;
           found = true;
           final rows = session.record(items, origin: origin, model: answer.model.label, time: _clock());
+          _takeNotes();
           saving = saving.then((_) => _saveAnswers());
           if (speak) reading = reading.then((_) => _read(rows, announceNext: false));
           if (!_disposed) notifyListeners();
@@ -497,6 +846,6 @@ class ExamFlow extends ChangeNotifier {
       return;
     }
     await _say('Sıradaki soru ${session.expected}.');
-    _set(ExamPhase.idle, _ready);
+    _set(ExamPhase.idle, _readyText);
   }
 }

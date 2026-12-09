@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -8,6 +9,7 @@ import 'package:egitim_asistani/rag/cloud_engines.dart';
 import 'package:egitim_asistani/sinav/exam_commands.dart';
 import 'package:egitim_asistani/sinav/exam_flow.dart';
 import 'package:egitim_asistani/sinav/exam_frames.dart';
+import 'package:egitim_asistani/sinav/exam_say.dart';
 import 'package:egitim_asistani/sinav/exam_session.dart';
 import 'package:egitim_asistani/sinav/pdf_pages.dart';
 import 'package:egitim_asistani/ui/engines_screen.dart';
@@ -440,6 +442,152 @@ void main() {
     flow.dispose();
   });
 
+  testWidgets('Sınav: cevapları tekrarla, testi bitir, bölümler ve kaldığı yerden devam (Windows ile aynı akış)', (tester) async {
+    final s = await services(tester, const {
+      'cloudEnabled': true, 'examReplayGap': 0, 'examAnswerGap': 0, 'examSpokenProgress': false, 'examGapNarration': false,
+      'examSection1On': true, 'examSection1Count': 3, 'examSection3On': true,
+    });
+    final cfg = EngineConfig.defaults()
+        .withKey(AiFirm.gemini, 'ANAHTAR')
+        .withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Gemini X', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    final replies = <String>[];
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async => (
+          status: 200,
+          body: jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': '=== CEVAPLAR ===\n${replies.removeAt(0)}'},
+                  ],
+                },
+              },
+            ],
+          }),
+        ));
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_okuma'));
+    PdfPageShot page(int i) => PdfPageShot(Uint8List.fromList([0xFF, 0xD8, i]), '');
+    ExamFlow make() => ExamFlow(s, root: () async => dir, pdfReader: (path, {onPage, cancelled}) async => [page(1)])
+      ..menuTimeout = const Duration(milliseconds: 250);
+    var flow = make();
+    final said = <String>[];
+    flow.onSay = said.add;
+    Future<void> send(String raw) async {
+      replies.add(raw);
+      await tester.runAsync(() => flow.sendPdf('/yok/a.pdf', name: 'a.pdf'));
+    }
+
+    /// Soru sorulunca sıradaki cevabı verir (null: bu soruşu cevapsız bırak).
+    Future<void> run(Future<bool> Function() command, List<String?> answers) async {
+      await tester.runAsync(() async {
+        final pending = [...answers];
+        final done = command();
+        var finished = false;
+        unawaited(done.whenComplete(() => finished = true));
+        ExamMenu? seen;
+        while (!finished) {
+          final m = flow.menu;
+          if (m != null && !identical(m, seen) && flow.phase == ExamPhase.asking) {
+            seen = m;
+            final next = pending.isEmpty ? null : pending.removeAt(0);
+            if (next != null) flow.reply(next);
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 15));
+        }
+        await done;
+      });
+    }
+
+    await send('Soru 1, A, bir\nSoru 2, Bursa, iki\nSoru 7, C, yedi');
+    expect(said.first, 'Birinci bölüme başlıyorum. Bu bölümde 3 soru var.');
+    expect(flow.session.answers.keys.toList()..sort(), [1, 2], reason: 'bölümün soru sayısından büyük numara kaydedilmez');
+    expect(flow.notes, contains('7 numaralı cevap kaydedilmedi: bu bölümde en çok 3 soru var.'));
+    expect(File('${dir!.path}/${flow.session.folder}/bolum_1/cevaplar.txt').existsSync(), isTrue);
+
+    said.clear();
+    await tester.runAsync(() => flow.sayAnswer(2));
+    await tester.runAsync(() => flow.sayAnswer(3));
+    await tester.runAsync(flow.sayMissing);
+    await tester.runAsync(flow.sayStatus);
+    await tester.runAsync(flow.sayAgain);
+    expect(said, [
+      'Soru 2, B şıkkı, iki',
+      '3 numaralı soru için kayıtlı cevap yok.',
+      'Cevabı olmayan sorular: 3.',
+      'Şu an birinci bölümdesiniz. Bu bölümde 3 soru var. 2 soru cevaplandı. Sıradaki soru numarası 3.',
+      'Şu an birinci bölümdesiniz. Bu bölümde 3 soru var. 2 soru cevaplandı. Sıradaki soru numarası 3.',
+    ]);
+
+    // Cevapları tekrarla: Tekrar -> yeniden okur; Devam -> teste döner
+    said.clear();
+    await run(flow.review, ['again', 'continue']);
+    expect(said.take(4).toList(), [
+      'Cevaplar baştan sona okunuyor. Toplam 2 cevap.',
+      'Soru 1, A şıkkı.',
+      'Soru 2, B şıkkı.',
+      '2 sorunun cevabı okundu. Başka cevap yok. $sayReviewMenu',
+    ]);
+    expect(said.where((t) => t == 'Soru 1, A şıkkı.').length, 2);
+    expect(said.last, sayReviewBack);
+    expect(flow.session.finished, isFalse);
+    expect(flow.reply('yes'), isFalse, reason: 'soru yokken cevap kabul edilmez');
+
+    // Menü cevapsız kalırsa iki kez hatırlatılır, sonra teste devam edilir
+    said.clear();
+    await run(flow.review, [null, null, null]);
+    expect(said.where((t) => t.contains('defa soruyorum')).toList(),
+        [sayReviewMenuAgain, sayReviewMenuAgain.replaceAll('ikinci defa', 'üçüncü defa')]);
+    expect(said.last, '$sayReviewNoAnswer $sayReviewBack');
+
+    // Bölümü tamamla: onay, okuma, Bitir, yeni bölüme evet
+    said.clear();
+    await run(flow.endSection, ['yes', 'finish', 'yes']);
+    expect(said.first, sayConfirmSectionEnd);
+    expect(said[1], '2 cevap kaydedildi. Bölümü tamamlamadan önce cevaplar sırayla okunuyor.');
+    expect(said.any((t) => t.startsWith('Birinci bölüm tamamlandı. 2 cevap kaydedildi. Cevabı olmayan sorular: 3. Yeni bir bölüm ile')), isTrue);
+    expect(said.last, 'İkinci bölüme başlıyorum.');
+    expect([flow.session.section, flow.session.expected, flow.session.answers.length, flow.session.sectionCounts], [2, 1, 0, [2]]);
+
+    await send('Soru 1, D, bir');
+    expect(File('${dir.path}/${flow.session.folder}/bolum_2/cevaplar.txt').readAsStringSync(), contains('D şıkkı'));
+    expect(File('${dir.path}/${flow.session.folder}/bolum_1/cevaplar.txt').readAsStringSync(), contains('A şıkkı'),
+        reason: 'iki bölümün 1. sorusu birbirini ezmez');
+
+    // Program yeniden açılır: cevaplar, sıradaki soru ve bölüm yerinde
+    flow.dispose();
+    flow = make()..onSay = said.add;
+    expect([flow.session.section, flow.session.expected, flow.session.sectionPlan, flow.session.sectionCounts], [2, 2, [3, 0], [2]]);
+
+    // Testi bitir: hayır -> sürer; evet + Bitir -> tamamlanır
+    said.clear();
+    await run(flow.endTest, ['no']);
+    expect(said, [sayConfirmEnd, sayEndCancelled]);
+    said.clear();
+    await run(flow.endTest, ['yes', 'finish']);
+    expect(said.last, 'Test tamamlandı. birinci bölümde 2, ikinci bölümde 1 cevap kaydedildi.');
+    expect(flow.session.finished, isTrue);
+    expect(flow.status, contains('Test tamamlandı'));
+
+    // Tamamlanan testten sonraki gönderim yeni sınavı başlatır; bölümler kapatıldıysa tek parça
+    await tester.runAsync(() async {
+      await s.settings.setExamSectionOn(0, false);
+      await s.settings.setExamSectionOn(2, false);
+      await s.settings.setExamReadAtEnd(false);
+    });
+    said.clear();
+    await send('Soru 9, E, dokuz');
+    expect(said.first, sayStartingNew);
+    expect([flow.session.section, flow.session.finished, flow.session.answers.keys.single], [0, false, 9]);
+    said.clear();
+    await run(flow.endTest, ['yes']);
+    expect(said, [sayConfirmEnd, 'Test tamamlandı. 1 cevap kaydedildi. Cevabı olmayan sorular: 1, 2, 3, 4, 5, 6, 7 ve 8.'],
+        reason: '"Testi bitirince cevapları oku" kapalıyken onaydan sonra doğrudan biter');
+    expect(await tester.runAsync(flow.endSection), isFalse);
+    expect(flow.error, sayNoSections);
+    flow.dispose();
+  });
+
   test('Sınav sesli komutları: Windows ile aynı söylenişler', () {
     expect(examCommandOf('Taramayı başlat.'), ExamCommand.scan);
     expect(examCommandOf('başlat'), ExamCommand.scan);
@@ -456,6 +604,22 @@ void main() {
     expect(examCommandOf('Tarama başladı. 60 saniye.'), isNull);
     expect(examCommandOf('bence taramayı başlat demek için henüz erken'), isNull);
     expect(examCommandOf('durumu'), isNull);
+    // Okuma komutları ve sorulan soruya cevaplar
+    expect(examCommandOf('Cevapları tekrarla'), ExamCommand.review);
+    expect(examCommandOf('son cevabı tekrarla'), ExamCommand.last);
+    expect(examCommandOf('Cevapsız soruları söyle.'), ExamCommand.missing);
+    expect(examCommandOf('Bölümü tamamla'), ExamCommand.endSection);
+    expect(examCommandOf('Testi bitir'), ExamCommand.end);
+    expect(examCommandOf('bitir'), ExamCommand.finish);
+    expect(examCommandOf('Tekrar oku'), ExamCommand.repeat);
+    expect(examCommandOf('tekrar'), ExamCommand.again);
+    expect(examCommandOf('Bir daha söyle'), ExamCommand.sayAgain);
+    expect(examCommandOf('Evet.'), ExamCommand.yes);
+    expect(examCommandOf('Hayır'), ExamCommand.no);
+    expect(examCommandOf('devam'), ExamCommand.goOn);
+    expect(examCommandOf('Yardım'), ExamCommand.help);
+    expect(examCommandOf('Yirmi birinci sorunun cevabını tekrarla'), ExamCommand.answer);
+    expect(examAnswerNumber('Yirmi birinci sorunun cevabını tekrarla'), 21);
     expect(examCommandOf(''), isNull);
   });
 

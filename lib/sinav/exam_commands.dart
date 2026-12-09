@@ -2,7 +2,26 @@
 /// Aynı işler ekrandaki düğmelerle de yapılır.
 library;
 
-enum ExamCommand { scan, stop, pdf, repeat, clear, status }
+import 'exam_say.dart';
+
+enum ExamCommand {
+  scan, stop, pdf, repeat, clear, status,
+  // okuma komutları ve bölümler (eski iPhone Sesli Kontrol'deki komutlar)
+  review, last, missing, endSection, end, help, sayAgain,
+  /// "Beşinci sorunun cevabını tekrarla": numara [examAnswerNumber] ile okunur.
+  answer,
+  // sorulan soruya cevaplar (yalnız soru sorulmuşken geçerlidir)
+  yes, no, goOn, again, finish,
+}
+
+/// Sorulan soruya cevap olan komutlar ve akıştaki adları.
+const Map<ExamCommand, String> examReplyNames = {
+  ExamCommand.yes: 'yes',
+  ExamCommand.no: 'no',
+  ExamCommand.goOn: 'continue',
+  ExamCommand.again: 'again',
+  ExamCommand.finish: 'finish',
+};
 
 const Map<ExamCommand, String> examCommandPhrases = {
   ExamCommand.scan: 'taramayı başlat, tarama başlat, taramaya başla, başlat',
@@ -11,6 +30,18 @@ const Map<ExamCommand, String> examCommandPhrases = {
   ExamCommand.repeat: 'tekrar oku, cevapları oku, yeniden oku',
   ExamCommand.clear: 'yeni test, testi sıfırla',
   ExamCommand.status: 'durum nedir, durum',
+  ExamCommand.review: 'cevapları tekrarla, cevapları baştan oku',
+  ExamCommand.last: 'son cevabı tekrarla, son cevabı oku',
+  ExamCommand.missing: 'cevapsız soruları söyle, cevapsız sorular',
+  ExamCommand.endSection: 'bölümü tamamla, bölümü bitir',
+  ExamCommand.end: 'testi bitir, testi tamamla, sınavı bitir',
+  ExamCommand.help: 'yardım, komutları say',
+  ExamCommand.sayAgain: 'bir daha söyle, yeniden söyle, tekrar söyle, anlamadım, duyamadım',
+  ExamCommand.yes: 'evet, bitirmek istiyorum',
+  ExamCommand.no: 'hayır',
+  ExamCommand.goOn: 'devam',
+  ExamCommand.again: 'tekrar',
+  ExamCommand.finish: 'bitir',
 };
 
 const Map<String, String> _plain = {'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u'};
@@ -48,6 +79,7 @@ final List<(ExamCommand, List<String>)> _table = () {
 /// uzun cümleler komut sayılmaz (okunan cevabın yankısı yanlışlıkla komut olmasın).
 ExamCommand? examCommandOf(String heard) {
   final words = commandWords(heard);
+  if (examAnswerNumber(heard) != null) return ExamCommand.answer;
   if (words.isEmpty || words.length > 4) return null;
   for (final (command, phrase) in _table) {
     for (var i = 0; i + phrase.length <= words.length; i++) {
@@ -62,4 +94,18 @@ ExamCommand? examCommandOf(String heard) {
     }
   }
   return null;
+}
+
+/// "Beşinci sorunun cevabını tekrarla", "5. sorunun cevabını oku", "yirmi bir numaralı sorunun cevabını tekrarla",
+/// "soru beş cevabını tekrarla" → soru numarası; böyle bir komut değilse null.
+int? examAnswerNumber(String heard) {
+  final words = commandWords(heard);
+  if (words.length < 3 || words.length > 7) return null;
+  final ci = words.indexWhere((w) => w == 'cevabini' || w == 'cevabi');
+  if (ci < 1) return null;
+  final verb = ci + 1 < words.length ? words[ci + 1] : '';
+  if (words.last != 'cevabi' && verb != 'tekrarla' && verb != 'oku' && verb != 'soyle') return null;
+  final head = words.sublist(0, ci);
+  if (!head.any((w) => w == 'sorunun' || w == 'soru' || w == 'sorusunun')) return null;
+  return spokenNumber([for (final w in head) if (w != 'sorunun' && w != 'soru' && w != 'sorusunun' && w != 'numarali') w]);
 }

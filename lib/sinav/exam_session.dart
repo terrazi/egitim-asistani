@@ -6,6 +6,7 @@ library;
 import 'dart:convert';
 
 import 'exam_answers.dart';
+import 'exam_say.dart';
 
 /// Kayıtlı bir cevap.
 class ExamRow {
@@ -95,6 +96,35 @@ class ExamSession {
 
   final List<String> notes = [];
 
+  /// Test tamamlandı: sıradaki tarama yeni sınavı başlatır.
+  bool finished = false;
+
+  /// Bu sınavın ilk taraması yapıldı (bölüm düzeni sınav başlarken ayarlardan alınır).
+  bool started = false;
+
+  /// Bölümler: [section] 0 = bölümsüz sınav; [sectionPlan] etkin bölümlerin soru sayıları; [sectionCounts] tamamlanan
+  /// bölümlerin cevap sayıları.
+  int section = 0;
+  List<int> sectionPlan = [];
+  List<int> sectionCounts = [];
+
+  /// Kabul edilen en büyük soru numarası: bölümün soru sayısı (yazılmışsa 0 değil); bölümsüz sınavda sınır yok (0).
+  int get numberLimit =>
+      section > 0 && section <= sectionPlan.length ? (sectionPlan[section - 1] > 0 ? sectionPlan[section - 1] : 100) : 0;
+
+  int get sectionQuestions => section > 0 && section <= sectionPlan.length ? sectionPlan[section - 1] : 0;
+
+  /// (cevapsız numaralar, bakılan en büyük numara): 1'den en yüksek cevaplanan numaraya (bölümde soru sayısına) kadar.
+  (List<int>, int) get unanswered {
+    final done = answers.keys.toSet();
+    var highest = done.isEmpty ? 0 : done.reduce((a, b) => a > b ? a : b);
+    if (sectionQuestions > highest) highest = sectionQuestions;
+    return ([for (var n = 1; n <= highest; n++) if (!done.contains(n)) n], highest);
+  }
+
+  /// Bölüm klasörünün adı (bölümsüz sınavda boş).
+  String get sectionFolder => section > 0 ? 'bolum_$section' : '';
+
   static String _key(int number, int slot) => '$number:$slot';
 
   /// Bütün kayıtlar: numara sırasıyla, her numaranın başka bölüm kayıtları hemen ardında.
@@ -105,9 +135,17 @@ class ExamSession {
   /// cevabı yenilenir, başka bölümün aynı numaralı sorusuysa ayrıca saklanır. Dönüş: kaydedilen satırlar.
   List<ExamRow> record(List<ParsedAnswer> items, {required String origin, required String model, required String time}) {
     final out = <ExamRow>[];
+    notes.clear(); // notlar yalnız bu kayda aittir
     var number = expected;
     for (final item in items) {
       final n = item.number ?? number;
+      final limit = numberLimit;
+      if (limit > 0 && n > limit) {
+        // bölümün soru sayısından büyük numara kabul edilmez
+        final note = numberRejected(n, limit);
+        if (!notes.contains(note)) notes.add(note);
+        continue;
+      }
       final spoken = item.option.isNotEmpty
           ? 'Soru $n, ${item.option}${item.text.isEmpty ? '' : ', ${item.text}'}'
           : 'Soru $n, ${item.spoken}';
@@ -140,7 +178,7 @@ class ExamSession {
       out.add(row);
       number = n + 1;
     }
-    if (answers.isNotEmpty) expected = answers.keys.reduce((a, b) => a > b ? a : b) + 1;
+    expected = answers.isEmpty ? 1 : answers.keys.reduce((a, b) => a > b ? a : b) + 1;
     return out;
   }
 
@@ -154,12 +192,31 @@ class ExamSession {
     notes.clear();
     expected = 1;
     folder = '';
+    finished = false;
+    started = false;
+    section = 0;
+    sectionPlan = [];
+    sectionCounts = [];
+  }
+
+  /// Sıradaki bölüme geçer: biten bölümün cevap sayısı saklanır, numara 1'den başlar.
+  void nextSection() {
+    sectionCounts.add(answers.length);
+    section++;
+    answers.clear();
+    others.clear();
+    expected = 1;
   }
 
   /// Kaldığı yerden devam için saklanan hâl.
   String encode() => jsonEncode({
         'expected': expected,
         'folder': folder,
+        'finished': finished,
+        'started': started,
+        'section': section,
+        'sectionPlan': sectionPlan,
+        'sectionCounts': sectionCounts,
         'rows': [for (final r in rows) r.toJson()],
       });
 
@@ -178,6 +235,11 @@ class ExamSession {
       }
       s.expected = ((j['expected'] ?? 1) as num).toInt();
       s.folder = (j['folder'] ?? '').toString();
+      s.finished = j['finished'] == true;
+      s.started = j['started'] == true || s.answers.isNotEmpty;
+      s.section = ((j['section'] ?? 0) as num).toInt();
+      s.sectionPlan = [for (final v in (j['sectionPlan'] as List? ?? const [])) (v as num).toInt()];
+      s.sectionCounts = [for (final v in (j['sectionCounts'] as List? ?? const [])) (v as num).toInt()];
     } catch (_) {}
     return s;
   }

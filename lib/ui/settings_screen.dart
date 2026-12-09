@@ -403,6 +403,104 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          const _Sub('Okuma komutları'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Testi bitirince cevapları oku'),
+            subtitle: const Text('“Testi bitir” onaylanınca cevaplar yalnız soru numarası ve şıkla okunur; sonra “Devam, Tekrar ya da '
+                'Bitir” sorulur. Kapalıyken onaydan sonra test doğrudan biter.'),
+            value: st.examReadAtEnd,
+            onChanged: (v) async {
+              await st.setExamReadAtEnd(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          _IntChoice(
+            label: 'Tekrarda cevaplar arası boşluk (sn)',
+            value: st.examReplayGap,
+            values: const [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+            onChanged: (v) async {
+              await st.setExamReplayGap(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Yapay zeka beklerken bilgi ver'),
+            subtitle: const Text('Gönderilince “Soru başarıyla alınıp yapay zekaya gönderildi, cevap bekleniyor” denir; cevap uzarsa '
+                '15 saniyede bir “Cevap bekleniyor” denir.'),
+            value: st.examSpokenProgress,
+            onChanged: (v) async {
+              await st.setExamSpokenProgress(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Boşluklarda kısa bilgi ver'),
+            subtitle: const Text('Program sessiz bir işle meşgulken “Sistem kontrol ediliyor, lütfen bekleyin” der.'),
+            value: st.examGapNarration,
+            onChanged: (v) async {
+              await st.setExamGapNarration(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          if (st.examGapNarration)
+            _IntChoice(
+              label: 'Meşgulken bilgi aralığı (sn)',
+              value: st.examGapNarrationSeconds,
+              values: const [5, 10, 15, 20, 25, 30],
+              onChanged: (v) async {
+                await st.setExamGapNarrationSeconds(v);
+                if (mounted) setState(() {});
+              },
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Uyarıları sesli söyle'),
+            subtitle: const Text('Ekrana yazılan uyarılar sesli de söylenir.'),
+            value: st.examSpokenWarnings,
+            onChanged: (v) async {
+              await st.setExamSpokenWarnings(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          const _Sub('Sınav bölümleri'),
+          for (var i = 0; i < 4; i++)
+            Row(
+              children: [
+                Expanded(
+                  child: SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${i + 1}. bölüm'),
+                    value: st.examSectionOn(i),
+                    onChanged: (v) async {
+                      await st.setExamSectionOn(i, v);
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ),
+                if (st.examSectionOn(i))
+                  SizedBox(
+                    width: 150,
+                    child: _IntChoice(
+                      label: 'Soru',
+                      value: st.examSectionCount(i),
+                      values: const [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 75, 80, 90, 100],
+                      onChanged: (v) async {
+                        await st.setExamSectionCount(i, v);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          const Text(
+            'Sınavda sayısal, sözel gibi ayrı bölümler varsa burada aç ve soru sayısını seç (0: sınır 100). Etkin bölümler sırayla '
+            'çalışır; her bölümün cevapları ayrı klasöre (bolum_1, bolum_2…) kaydedilir. Bölüm bitince “Bölümü tamamla” de: '
+            'cevaplar okunur, cevapsız sorular söylenir ve yeni bölüme geçilip geçilmeyeceği sorulur. Bölümün soru sayısından '
+            'büyük numaralı cevap kaydedilmez. Bölüm ayarı yeni başlayan sınava uygulanır.',
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Soruları verilen kaynaklara göre cevapla'),

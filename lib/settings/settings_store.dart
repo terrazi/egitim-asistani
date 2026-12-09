@@ -294,6 +294,54 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Cevapları sesli oku.
+  // ---- okuma komutları ve bölümler (eski iPhone Sesli Kontrol'deki seçenekler; üç sürümde aynı)
+
+  /// "Testi bitir" onaylanınca cevaplar (numara ve şık) okunur, sonra Devam / Tekrar / Bitir sorulur.
+  bool get examReadAtEnd => _p.getBool('examReadAtEnd') ?? true;
+  Future<void> setExamReadAtEnd(bool v) => _setBool('examReadAtEnd', v);
+
+  /// Yapay zekaya gönderilince "… gönderildi, cevap bekleniyor", uzarsa 15 sn'de bir "Cevap bekleniyor".
+  bool get examSpokenProgress => _p.getBool('examSpokenProgress') ?? true;
+  Future<void> setExamSpokenProgress(bool v) => _setBool('examSpokenProgress', v);
+
+  /// Program sessiz bir işle meşgulken kısa bilgi verir.
+  bool get examGapNarration => _p.getBool('examGapNarration') ?? true;
+  Future<void> setExamGapNarration(bool v) => _setBool('examGapNarration', v);
+
+  int get examGapNarrationSeconds => (_p.getInt('examGapNarrationSeconds') ?? 10).clamp(5, 30).toInt();
+  Future<void> setExamGapNarrationSeconds(int v) async {
+    await _p.setInt('examGapNarrationSeconds', v.clamp(5, 30).toInt());
+    notifyListeners();
+  }
+
+  /// Ekrana yazılan uyarılar sesli de söylenir.
+  bool get examSpokenWarnings => _p.getBool('examSpokenWarnings') ?? true;
+  Future<void> setExamSpokenWarnings(bool v) => _setBool('examSpokenWarnings', v);
+
+  /// "Cevapları tekrarla" / "Testi bitir" okumasında cevaplar arası boşluk (sn).
+  int get examReplayGap => (_p.getInt('examReplayGap') ?? 3).clamp(0, 10).toInt();
+  Future<void> setExamReplayGap(int v) async {
+    await _p.setInt('examReplayGap', v.clamp(0, 10).toInt());
+    notifyListeners();
+  }
+
+  /// Sınav bölümleri: [index] 0…3. Açık bölümler sırayla çalışır; soru sayısı 0 ise sınır 100'dür.
+  bool examSectionOn(int index) => _p.getBool('examSection${index + 1}On') ?? false;
+  Future<void> setExamSectionOn(int index, bool v) => _setBool('examSection${index + 1}On', v);
+  int examSectionCount(int index) => (_p.getInt('examSection${index + 1}Count') ?? 0).clamp(0, 100).toInt();
+  Future<void> setExamSectionCount(int index, int v) async {
+    await _p.setInt('examSection${index + 1}Count', v.clamp(0, 100).toInt());
+    notifyListeners();
+  }
+
+  /// Etkin bölümlerin soru sayıları (yeni başlayan sınava uygulanır).
+  List<int> get examSectionPlan => [for (var i = 0; i < 4; i++) if (examSectionOn(i)) examSectionCount(i)];
+
+  Future<void> _setBool(String key, bool v) async {
+    await _p.setBool(key, v);
+    notifyListeners();
+  }
+
   /// Soruları verilen kaynaklara göre cevapla (Gemini dosya arama deposu).
   bool get examUseSources => _p.getBool('examUseSources') ?? false;
   Future<void> setExamUseSources(bool v) async {
