@@ -44,10 +44,15 @@ void main() {
   }
 
   testWidgets('ana ekranda Sınav ve Eğitim modülleri seçilir; modüller ayrıdır', (tester) async {
+    // Uzun ekran: model paketi uyarısı da görünürken iki modül kartı ekrana sığsın.
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.reset());
     final s = await services(tester, const {});
     await tester.pumpWidget(MaterialApp(home: ModuleHome(services: s)));
     await settle(tester);
     expect(find.text('Eğitim Asistanım'), findsOneWidget);
+    expect(find.text('Model paketi kurulu değil'), findsOneWidget, reason: 'paket yokken ana ekranda uyarı görünür');
     expect(find.text('Sınav'), findsOneWidget);
     expect(find.text('Eğitim'), findsOneWidget);
     expect(find.byType(MainShell), findsNothing, reason: 'modül seçilmeden hiçbir bölüm açılmaz');
