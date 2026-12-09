@@ -1,4 +1,25 @@
-# Eğitim Asistanı (Flutter, tamamen çevrimdışı yapay zeka)
+# Eğitim Asistanım (Flutter; Sınav + Eğitim modülleri)
+
+> **Sürüm 2.0 — "Eğitim Asistanım".** "Sesli Kontrol"ün sınav bölümü ile "Eğitim Asistanı"nın
+> eğitim bölümü tek uygulamada birleşti.
+>
+> - **Ana ekranda modül seçimi:** *Sınav* (Soru Çöz · Ayarlar) ve *Eğitim* (Öğrenme · Kitaplarım ·
+>   Bilgi Bankası · Ayarlar). Alt menüdeki **Modüller** düğmesi ana ekrana döner.
+> - **Yapay zeka firmaları** (`lib/rag/cloud_engines.dart`, Ayarlar > Yapay zeka firmaları ve modelleri):
+>   Gemini, Claude, ChatGPT ve Modal. Her firmanın 6 model yuvası vardır; her firmadan bölüm başına en çok
+>   3 model **Sınav** ve/veya **Eğitim** için işaretlenir. Sınav'da işaretli modellere soru (ve kamera
+>   karesi, görüntü olarak) aynı anda gider: ilk gelen cevap okunur; üstünlük sırası daha yüksek model
+>   sonradan cevap verirse (ayara göre) cevap değişir ve yeniden okunur. Eğitim'de modeller üstünlük
+>   sırasıyla denenir. Hiç model işaretli değilse uygulama eskisi gibi çalışır (Modal RAG + telefondaki model).
+> - **Öğrenme** (`lib/ui/learn_screen.dart`, `lib/rag/learn_deck.dart`): karışık sırayla soru (deste bitmeden
+>   tekrar yok), kalıcı ilerleme, "yalnız yanlışlarım" tekrarı, açıklama ve aynı soru hakkında ek soru.
+>   Öğretmen sırası: Eğitim için işaretli modeller → Modal → telefondaki model (çevrimdışı).
+> - **Sınav zamanlayıcısı** (`lib/core/exam_timer.dart`, Ayarlar > Sınav zamanlayıcısı): her gün seçilen saatte
+>   Sınav modülü doğrudan açılır (uygulama açıkken kendisi; kapalıyken telefonun otomasyonu uygulamayı o saatte
+>   açarsa açılış Sınav'a gider). Eğitim modülü hiçbir zaman kendiliğinden açılmaz.
+>
+> Aşağıdaki bölümler çevrimdışı çekirdeği anlatır; çevrimdışı çalışma aynen sürer.
+
 
 Telefonda, internetsiz çalışan Türkçe yapay zeka ders asistanı:
 

@@ -1,7 +1,7 @@
 name: egitim_asistani
-description: "Çevrimdışı Türkçe yapay zeka ders asistanı: belgelerden kaynaklı açıklama, sesli sohbet, kamera ile okuma, harici mikrofon/kulaklık/kamera desteği."
+description: "Eğitim Asistanım (Sınav + Eğitim). Çevrimdışı Türkçe yapay zeka ders asistanı: belgelerden kaynaklı açıklama, sesli sohbet, kamera ile okuma, harici mikrofon/kulaklık/kamera desteği."
 publish_to: "none"
-version: 1.0.0+5
+version: 2.0.0+6
 
 environment:
   sdk: ">=3.10.7 <4.0.0"
