@@ -421,6 +421,13 @@ String shotLabel(Shot shot, int rate, double floor) {
 
 /// Gönderilecek kareler ve etiketleri. [sent]: saniyede en çok kaç kare gider (0: sınır yok);
 /// azaltmadan ÖNCE uygulanır.
+/// En iyi [count] karenin JPEG'leri, çekim sırasıyla (ortak paragraf çekimi için): önce bozuk olmayanlar, içlerinden en netler.
+List<Uint8List> bestJpegs(List<Shot> shots, int count) {
+  final ranked = [...shots]..sort((a, b) => b.score.compareTo(a.score));
+  final chosen = ranked.take(count < 1 ? 1 : count).toList()..sort((a, b) => a.time.compareTo(b.time));
+  return [for (final x in chosen) x.jpeg];
+}
+
 ({List<Shot> shots, List<String> labels, ThinReport report}) selectShots(
   List<Shot> shots,
   int rate, {

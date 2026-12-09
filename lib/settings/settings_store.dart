@@ -321,6 +321,10 @@ class SettingsStore extends ChangeNotifier {
   Future<void> setExamDictationSilence(int v) => _setInt('examDictationSilence', v.clamp(3, 60).toInt());
 
   /// Taramada süre anonsu (10 sn'de bir) ve 30 sn'lik sayfa denetimi; kapalıyken kalan süre 30 ve 10 sn'de söylenir.
+  /// Tek soru çekiminden önce sesle konumlandırma: kadraj sesle tarif edilir, uygun olunca çekim başlar.
+  bool get examGuidance => _p.getBool('examGuidance') ?? false;
+  Future<void> setExamGuidance(bool v) => _setBool('examGuidance', v);
+
   bool get examSeriesGuidance => _p.getBool('examSeriesGuidance') ?? false;
   Future<void> setExamSeriesGuidance(bool v) => _setBool('examSeriesGuidance', v);
 

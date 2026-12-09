@@ -114,7 +114,6 @@ for phrase in not_commands:
 print("// ÜRETİLMİŞ DOSYA: tools/rapor_sinama_uret.py <Windows klasörü> > test/rapor_test.dart")
 print("// Beklenen değerleri Windows programı (sk/say.py, sk/app.py) üretir; elle değiştirmeyin.")
 print("import 'dart:io';")
-print("import 'dart:typed_data';")
 print()
 print("import 'package:egitim_asistani/app_services.dart';")
 print("import 'package:egitim_asistani/audio/tts_service.dart';")

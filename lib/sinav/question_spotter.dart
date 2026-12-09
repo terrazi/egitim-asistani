@@ -37,6 +37,46 @@ class QuestionSight {
 
   /// Yarım soru: null | 'options_below' | 'head_above' | 'between'.
   String? cut;
+
+  /// Kadraj sorunu (bkz. [frameIssue]): null | 'no_text' | 'cut_left' | 'cut_right' | 'overflow' | 'small'.
+  String? issue;
+}
+
+// ---- kadraj sorunu (eski iPhone Sesli Kontrol: ShotIssue; burada yazı tanıma satırlarının kutularından, sadeleştirilmiş)
+const double frameEdge = 0.02; // satır kadrajın kenarına bu kadar yakınsa o kenarda kesiliyor sayılır
+const double frameEdgeShare = 0.5; // satırların en az bu oranı kenara değiyorsa yazı o kenarda kesiktir
+const int frameMinEdgeLines = 3; // kenar ve küçüklük hükmü için en az bu kadar satır gerekir
+const int frameEdgeLineLetters = 4; // bu kadar harfi olmayan satır (numara, şık harfi) hükme katılmaz
+const double frameSmallSpan = 0.35; // yazının yatay yayılımı kadrajın bu oranından azsa kamera uzaktır
+const int frameSmallLines = 4;
+const int frameMinText = 8; // toplam harf + rakam bundan azsa kadrajda yazı yok sayılır
+
+/// Karenin kadraj sorunu (Windows'taki spotter.frame_issue ile aynı kural).
+String? frameIssue(List<SpotLine> raw) {
+  var chars = 0;
+  final rows = <SpotLine>[];
+  for (final line in raw) {
+    final count = spotLetters(line.text);
+    if (count > 0) chars += count;
+    if (count >= frameEdgeLineLetters) rows.add(line);
+  }
+  if (chars < frameMinText) return 'no_text';
+  if (rows.length < frameMinEdgeLines) return null;
+  final need = rows.length * frameEdgeShare;
+  final atLeft = rows.where((r) => r.left <= frameEdge).length >= need;
+  final atRight = rows.where((r) => r.right >= 1.0 - frameEdge).length >= need;
+  if (atLeft && atRight) return 'overflow';
+  if (atLeft) return 'cut_left';
+  if (atRight) return 'cut_right';
+  if (rows.length >= frameSmallLines) {
+    var lo = rows.first.left, hi = rows.first.right;
+    for (final r in rows) {
+      if (r.left < lo) lo = r.left;
+      if (r.right > hi) hi = r.right;
+    }
+    if (hi - lo < frameSmallSpan) return 'small';
+  }
+  return null;
 }
 
 final RegExp _numberStart = RegExp(r'^\s*(\d{1,3})\s?[\.\)](?:\s+\S|[^\d\s])');
@@ -105,7 +145,7 @@ List<SpotLine> joinNumberRows(List<SpotLine> lines) {
 }
 
 QuestionSight questionSight(List<SpotLine> raw) {
-  final result = QuestionSight();
+  final result = QuestionSight()..issue = frameIssue(raw);
   final rows = <SpotLine>[];
   final allOptions = <String>{};
   for (final line in joinNumberRows(raw)) {

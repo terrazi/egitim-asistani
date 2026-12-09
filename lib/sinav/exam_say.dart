@@ -651,7 +651,10 @@ const int lowDiskMb = 200; // boş depolama bunun altındaysa "Depolama az."
 const int lowVolume = 30; // konuşma sesi bu yüzdenin altındaysa "Çok düşük" denir
 const int minVolume = 20; // konuşma sesi en az bu yüzde olabilir
 const int volumeStep = 10; // "sesi aç / kıs" adımı (yüzde)
-const List<String> reportKinds = ['internet', 'microphone', 'headphones', 'sound', 'camera', 'battery', 'thermal', 'memory', 'general'];
+const List<String> reportKinds = [
+  'internet', 'microphone', 'headphones', 'sound', 'camera', 'camera_battery', 'battery', 'thermal', 'memory', 'general', //
+];
+const String sayCameraBatteryUnknown = 'Kameranın şarjı okunamıyor. Bu bilgiyi yalnız Wi-Fi kamera, görüntü verirken gönderir.';
 
 /// Rapor komutları: ad -> söylenişler (Windows'taki REPORT_COMMANDS).
 const Map<String, String> reportCommands = {
@@ -659,6 +662,7 @@ const Map<String, String> reportCommands = {
   'report:microphone': 'mikrofon durumu, mikrofon raporu, mikrofon çalışıyor mu, beni duyuyor musun',
   'report:headphones': 'kulaklık durumu, kulaklık raporu, kulaklık bağlı mı',
   'report:camera': 'kamera durumu, kamera raporu, kamera ayarları',
+  'report:camera_battery': 'kamera pili, kamera şarjı, kameranın pili, kameranın şarjı',
   'report:battery': 'şarj durumu, şarj raporu, şarj kaç, pil durumu, pil raporu, pil kaç',
   'report:thermal': 'ısı durumu, ısı raporu, sıcaklık durumu, ısındı mı',
   'report:memory': 'ram durumu, ram raporu, bellek durumu, bellek raporu, hafıza durumu, depolama durumu',
@@ -770,14 +774,19 @@ String reportCamera(String source,
     required bool seriesGuidance,
     required int scanSeconds,
     required int captureSeconds,
-    required bool preview}) {
+    required bool preview,
+    int pending = 0,
+    bool guidance = false,
+    Object? battery}) {
   return [
     'Kaynak: $source.',
     live ? 'Kamera bağlı.' : 'Kamera bağlı değil.',
     'Görüntü kalitesi ${highQuality ? 'yüksek' : 'düşük'}.',
-    'Toplu çekimde sesli konumlandırma desteği ${seriesGuidance ? 'açık' : 'kapalı'}.',
+    'Sesle konumlandırma ${guidance ? 'açık' : 'kapalı'}. Toplu çekimde sesli konumlandırma desteği ${seriesGuidance ? 'açık' : 'kapalı'}.',
     'Tarama süresi $scanSeconds saniye, tek soru çekimi $captureSeconds saniye.',
     'Canlı önizleme ${preview ? 'açık' : 'kapalı'}.',
+    if (pending > 0) '$pending çekim gönderilmeyi bekliyor.',
+    if (battery != null) 'Son çekimde ${cameraBatteryPhrase(battery)} görüldü.',
   ].join(' ');
 }
 
@@ -836,3 +845,141 @@ String cameraPreview(bool on, {required bool already}) {
   if (already) return 'Canlı önizleme zaten ${on ? 'açık' : 'kapalı'}.';
   return on ? 'Canlı önizleme açıldı.' : 'Canlı önizleme kapatıldı. Pil tasarrufu için ekranda görüntü görünmez.';
 }
+
+
+// ================= Cevapsız kalan (gönderilemeyen) tarama: saklanır ve yeniden gönderilir =================
+const int pendingSendAttempts = 3; // bir tarama en çok bu kadar kez başarısız olur; sonra bu testte kendiliğinden denenmez
+const String sayCameraPendingSending = 'İnternet bağlantısı tekrar kuruldu, dosya gönderimi yapılıyor, lütfen biraz bekleyiniz.';
+const String sayCameraPendingDone =
+    'Bekleyen tüm dosyalar yapay zekaya gönderildi ve cevapları alındı. Canlı sorulara devam edebilirsiniz.';
+const String sayCameraPendingParked = 'Önceki tarama birkaç kez gönderilemedi. Klasörde duruyor; bu testte kendiliğinden denenmeyecek. '
+    'Göndermek için bekleyenleri gönder deyin.';
+const String sayNothingPending = 'Gönderilmeyi bekleyen tarama yok.';
+const String sayAutoResending = 'Evrak gösterilmedi. Önceki tarama yapay zekaya yeniden gönderiliyor.';
+const Map<String, String> resendCommands = {
+  'resend': 'bekleyenleri gönder, bekleyen taramaları gönder, taramayı yeniden gönder, yeniden gönder',
+};
+
+String scanSaved(int waiting) => 'Tarama saklandı. Şu an $waiting bekleyen tarama var; internet gelince eskiden yeniye sırayla gönderilecek. '
+    'Sıradaki soruya geçebilirsiniz.';
+
+String pendingSending(int count) => 'Bekleyen $count tarama gönderiliyor, lütfen biraz bekleyiniz.';
+
+String pendingLeft(int count) => '$count tarama yine gönderilemedi; klasörde bekliyor.';
+
+String autoGapResend(int seconds) => 'Önceki tarama cevapsız kaldı. Yeni tarama için $seconds saniye içinde evrakı kameraya gösterin; '
+    'göstermezseniz önceki tarama yapay zekaya yeniden gönderilecek.';
+
+// ================= Kadraj: beklenen soru görülmüyorsa nedeni, kadraj kontrolü ve sesle konumlandırma =================
+const Map<String, String> issueText = {
+  'no_text': 'Kadrajda yazı görünmüyor. Kamerayı sayfaya doğrultun.',
+  'small': 'Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.',
+  'cut_left': 'Yazı sol kenarda kesiliyor. Kamerayı biraz sola kaydırın.',
+  'cut_right': 'Yazı sağ kenarda kesiliyor. Kamerayı biraz sağa kaydırın.',
+  'overflow': 'Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın.',
+};
+const List<String> issueFaults = ['no_text', 'small']; // kareyi kullanılmaz kılan kusurlar
+const Map<String, String> cutText = {
+  'options_below':
+      'Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.',
+  'head_above':
+      'Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.',
+  'between': 'Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. '
+      'Bir soruyu numarasıyla ve şıklarıyla kadraja alın.',
+};
+const int troubleLooks = 3; // aynı neden art arda bu kadar bakışta görülürse söylenir
+const int troubleLimit = 3; // bir beklemede en çok bu kadar kez söylenir
+const String sayViewGood = 'Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.';
+const String sayViewTextOnly = 'Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.';
+const String sayViewNoText = 'Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.';
+const String sayViewNoOcr = 'Yazı tanıma çalışmadı, kadraj değerlendirilemedi.';
+const String sayViewNoFrames = 'Kameradan görüntü gelmiyor.';
+const String sayGuideOk = 'Uygun.';
+const String sayGuideTimeout = 'Kadraj tam ayarlanamadı; yine de çekiliyor.';
+const int guideLooks = 2; // aynı hüküm art arda bu kadar bakışta görülürse söylenir / kadraj uygun sayılır
+const Map<String, String> framingCommands = {
+  'view_check': 'kadraj kontrolü, kadrajı kontrol et, kadraj nasıl, kadraj iyi mi',
+  'set:guidance:1': 'sesle konumlandırmayı aç, konumlandırmayı aç, yönlendirmeyi aç',
+  'set:guidance:0': 'sesle konumlandırmayı kapat, konumlandırmayı kapat, yönlendirmeyi kapat',
+};
+
+/// Sınamada kısaltılabilen süreler (Windows: TROUBLE_EVERY, GUIDE_SECONDS, GUIDE_TICK, GUIDE_REPEAT).
+class FramingTiming {
+  static double troubleEvery = 20.0; // iki neden söyleyişi arasında en az bu kadar süre geçer (sn)
+  static double guideSeconds = 20.0; // tek soru çekiminden önce sesle konumlandırma en çok bu kadar sürer
+  static double guideTick = 1.0; // konumlandırmada bakış aralığı (sn)
+  static double guideRepeat = 6.0; // aynı öneri en erken bu kadar saniye sonra yinelenir
+}
+
+/// Beklenen soru görülmüyorsa söylenecek neden: (anahtar, cümle) ya da null. Önce kareyi kullanılmaz kılan kusur, sonra yarım görünen
+/// soru, en son yan kenar kesiği. [quietNoText]: "kadrajda yazı yok" söylenmez (kullanıcı henüz sayfayı göstermiyordur).
+(String, String)? sightTrouble(String? issue, String? cut, {bool quietNoText = true}) {
+  if (issue == 'no_text' && quietNoText) return null;
+  if (issue != null && issueFaults.contains(issue)) return (issue, issueText[issue]!);
+  if (cut != null && cutText.containsKey(cut)) return (cut, cutText[cut]!);
+  if (issue != null && issueText.containsKey(issue)) return (issue, issueText[issue]!);
+  return null;
+}
+
+bool shouldSayTrouble(int sameLooks, int said, [double? sinceLast]) {
+  if (sameLooks < troubleLooks || said >= troubleLimit) return false;
+  return sinceLast == null || sinceLast >= FramingTiming.troubleEvery;
+}
+
+/// "Kadraj kontrolü"nün cümlesi. [live]: kameradan görüntü geliyor mu; [seen]: bakış yapılabildi mi (yazı tanıma yoksa false).
+String viewVerdict(bool live, {required bool seen, String? issue, String? cut, bool question = false}) {
+  if (!live) return sayViewNoFrames;
+  if (!seen) return sayViewNoOcr;
+  if (issue == 'no_text') return sayViewNoText;
+  final trouble = sightTrouble(issue, cut);
+  if (trouble != null) return trouble.$2;
+  return question ? sayViewGood : sayViewTextOnly;
+}
+
+String cameraGuidance(bool on, {required bool already}) {
+  if (already) return 'Sesle konumlandırma zaten ${on ? 'açık' : 'kapalı'}.';
+  return on
+      ? 'Sesle konumlandırma açıldı. Toplu çekimde de kamera sizi sesle yönlendirecek.'
+      : 'Sesle konumlandırma kapatıldı. Kamera sizi yönlendirmeyecek.';
+}
+
+// ================= Kamera pili (eski iPhone Sesli Kontrol: CameraBattery). Değer: 'charging' | 0…4 =================
+String cameraBatteryShort(Object level) {
+  if (level == 'charging') return 'Kamera şarjda';
+  final n = level as int;
+  return 'Kamera pili ≈ %${n * 20}–${n * 20 + 20}';
+}
+
+String cameraBatteryPhrase(Object level) {
+  if (level == 'charging') return 'kamera şarjda';
+  final n = level as int;
+  if (n >= 4) return "kamera şarjı tahminen yüzde 80'in üzerinde";
+  if (n == 0) return "kamera şarjı tahminen yüzde 20'nin altında, kapanabilir";
+  return 'kamera şarjı tahminen yüzde ${n * 20} ile ${n * 20 + 20} arasında';
+}
+
+String cameraBatteryLow(int level) => level <= 0
+    ? "Kamera şarjı tahminen yüzde 20'nin altında, kapanabilir. Kamerayı şarja takın."
+    : 'Kamera şarjı tahminen yüzde 20 ile 40 arasında, düşük. Kamerayı şarja takın.';
+
+String reportCameraBattery(Object? level) {
+  if (level == null) return sayCameraBatteryUnknown;
+  final phrase = cameraBatteryPhrase(level);
+  return '${phrase[0].toUpperCase()}${phrase.substring(1)}.';
+}
+
+// ================= Kamerayla ortak paragraf =================
+const int passagePages = 3; // paragraf çekiminden saklanan en net kare sayısı
+const String sayPassageTakenCamera =
+    'Paragrafın fotoğrafı alındı. Bu paragraf hangi sorular için? Soru numaralarını söyleyip Tamam deyin.';
+const Map<String, String> passageCaptureCommands = {'capture_passage': 'ortak paragrafı çek, paragrafı çek, paragraf çek'};
+
+String passageCaptureStarted(int seconds) => 'Ortak paragraf çekiliyor. Paragrafı $seconds saniye görüntünün ortasında tutun.';
+
+String passagePagesForCapture(int pages, List<int> numbers) =>
+    "PDF'in ilk $pages sayfası kamerayla çekilen ortak paragraftır; ${listText(numbers)} numaralı sorular için ortaktır. Çekilen soru bu "
+    'numaralardan biriyse paragrafa göre çöz, değilse paragrafı yok say. Çekilen soru sonraki sayfalardadır.';
+
+String withPassagePages(String question, List<int> numbers) =>
+    'Ekteki görüntüler kamerayla çekilen ortak paragraftır (${listText(numbers)} numaralı sorular için ortaktır; soruyu bu paragrafa göre çöz).'
+    '\n\nŞimdi sorulan soru:\n$question';

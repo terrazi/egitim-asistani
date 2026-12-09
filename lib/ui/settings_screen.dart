@@ -446,6 +446,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
+            title: const Text('Tek soru çekiminde sesle konumlandırma'),
+            subtitle: const Text('Açıkken “Soruyu çek” denince önce kadraj sesle tarif edilir (“Yazı sol kenarda kesiliyor. Kamerayı biraz '
+                'sola kaydırın.”); kadraj uygun olunca “Uygun.” denir ve çekim başlar. En çok 20 saniye sürer; ayarlanamazsa yine de '
+                'çekilir. Sesle: “konumlandırmayı aç / kapat”, “kadraj kontrolü”.'),
+            value: st.examGuidance,
+            onChanged: (v) async {
+              await st.setExamGuidance(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
             title: const Text('Taramada süre anonsu ve sayfa denetimi'),
             subtitle: const Text('Açıkken her 10 saniyede geçen süre söylenir. Her 30 saniyenin (bir sayfalık tarama) sonunda o sayfanın '
                 'görüntülerine bakılır: iyiyse “Birinci sayfa tamam. Sonraki sayfaya geçin.” denir; kötüyse nedeni söylenir ve o sayfa '

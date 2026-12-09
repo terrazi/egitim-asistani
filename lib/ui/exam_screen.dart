@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../camera/camera_source.dart';
+import '../camera/lookcam_battery.dart';
+import '../camera/lookcam_camera_source.dart';
 import '../core/system_channel.dart';
 import '../rag/cloud_engines.dart';
 import '../audio/stt_service.dart';
@@ -47,6 +49,7 @@ const Map<String, String> _replyLabels = {'yes': 'Evet', 'no': 'Hayır', 'contin
 class _ExamScreenState extends State<ExamScreen> {
   late final ExamFlow _flow = widget.flow ?? ExamFlow(widget.services);
   CameraSource? _source;
+  final LowBatteryWatcher _lowBattery = LowBatteryWatcher();
   bool _opening = false;
   bool _disposed = false;
   bool _voiceRunning = false;
@@ -369,7 +372,26 @@ class _ExamScreenState extends State<ExamScreen> {
       case ExamCommand.named:
         // raporlar ve ses / kamera ayarı: iş sürerken de söylenebilir (araya kısa bilgi olarak okunur)
         _flow.system ??= PhoneSystem(s, live: () => _source != null);
-        if (name != null) unawaited(_flow.named(name));
+        switch (name ?? '') {
+          case '':
+            break;
+          case 'resend':
+            if (_flow.busy) {
+              why = busyText;
+            } else {
+              unawaited(_flow.resend());
+            }
+          case 'view_check':
+            unawaited(_viewCheck());
+          case 'capture_passage':
+            if (_flow.busy) {
+              why = busyText;
+            } else {
+              unawaited(_capturePassage());
+            }
+          default:
+            unawaited(_flow.named(name ?? ''));
+        }
       case ExamCommand.yes:
       case ExamCommand.no:
       case ExamCommand.goOn:
@@ -399,6 +421,12 @@ class _ExamScreenState extends State<ExamScreen> {
       await source.open();
       _source = source;
       _cameraError = null;
+      if (source is LookcamCameraSource) {
+        source.onBattery = _cameraBattery;
+        _flow.cameraBattery = () => source.batteryLevel;
+      } else {
+        _flow.cameraBattery = null;
+      }
     } catch (e) {
       _cameraError = friendlyError(e);
       try {
@@ -458,7 +486,39 @@ class _ExamScreenState extends State<ExamScreen> {
       _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
       return;
     }
-    await _flow.startCapture(source.captureJpeg);
+    await _flow.startCapture(source.captureJpeg, sighter: s.settings.examGuidance ? await _sighter(source) : null);
+  }
+
+  /// "Paragrafı çek": ortak paragraf kamerayla çekilir.
+  Future<void> _capturePassage() async {
+    await _openCamera();
+    final source = _source;
+    if (source == null) {
+      _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
+      return;
+    }
+    _flow.listener ??= s.stt == null ? null : _listenQuestion;
+    await _flow.startPassageCapture(source.captureJpeg);
+  }
+
+  /// "Kadraj kontrolü": kameranın o anki görüntüsüne bakılır ve durum sesle söylenir.
+  Future<void> _viewCheck() async {
+    if (!_flow.busy) await _openCamera();
+    final source = _source;
+    await _flow.viewCheck(grab: source?.captureJpeg, sighter: source == null ? null : await _sighter(source));
+  }
+
+  /// Wi-Fi kameranın pili değişti: düşükse (tarama sürerken) bir kez sesle uyarılır.
+  void _cameraBattery(Object level) {
+    final low = _lowBattery.update(level);
+    if (low == null || !_flow.busy) return;
+    final text = cameraBatteryLow(low);
+    _flow.notice(text);
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(text)));
+    }
   }
 
   /// Otomatik tarama: karedeki soruyu görmek için telefondaki yazı tanıma kullanılır (yoksa tarama süreyle / "Başla" ile başlar).
@@ -673,6 +733,19 @@ class _ExamScreenState extends State<ExamScreen> {
                     OutlinedButton(
                       onPressed: _flow.busy ? null : () => runCommand(ExamCommand.endSection),
                       child: const Text('Bölümü tamamla'),
+                    ),
+                  OutlinedButton(
+                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.named, name: 'capture_passage'),
+                    child: const Text('Paragrafı çek'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => runCommand(ExamCommand.named, name: 'view_check'),
+                    child: const Text('Kadraj kontrolü'),
+                  ),
+                  if (_flow.session.pending.isNotEmpty)
+                    OutlinedButton(
+                      onPressed: _flow.busy ? null : () => runCommand(ExamCommand.named, name: 'resend'),
+                      child: Text('Bekleyenleri gönder (${_flow.session.pending.length})'),
                     ),
                   OutlinedButton(
                     onPressed: () => runCommand(ExamCommand.named, name: 'report:general'),

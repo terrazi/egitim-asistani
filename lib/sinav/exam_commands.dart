@@ -129,7 +129,7 @@ int? examAnswerNumber(String heard) {
 
 final List<(String, List<String>)> _namedTable = () {
   final out = <(String, List<String>)>[];
-  for (final table in [settingCommands, volumeCommandPhrases(), reportCommands]) {
+  for (final table in [passageCaptureCommands, resendCommands, settingCommands, framingCommands, volumeCommandPhrases(), reportCommands]) {
     for (final e in table.entries) {
       for (final phrase in e.value.split(',')) {
         out.add((e.key, commandWords(phrase)));
@@ -141,7 +141,8 @@ final List<(String, List<String>)> _namedTable = () {
   return out;
 }();
 
-/// Rapor, ses seviyesi ya da kamera ayarı komutunun adı: "report:battery", "volume:50", "volume:up", "set:preview:0"; değilse null.
+/// Rapor, ses seviyesi, kamera ayarı ve öteki adlandırılmış komutların adı: "report:battery", "volume:50", "volume:up", "set:preview:0",
+/// "resend", "view_check", "capture_passage"; değilse null.
 /// Söz en çok altı sözcük olmalı ve söyleniş sözcük sözcük geçmelidir (soru metni komut sayılmasın).
 String? examNamedCommand(String heard) {
   final words = commandWords(heard);

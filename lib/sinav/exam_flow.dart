@@ -376,6 +376,12 @@ class ExamFlow extends ChangeNotifier {
   /// Raporların bilgi kaynağı (ekran verir); null ise okunamayanlar "okunamadı" diye söylenir.
   ExamSystem? system;
 
+  /// Wi-Fi kameranın pili (ekran verir): null | 'charging' | 0…4 (bkz. lookcam_battery.dart).
+  Object? Function()? cameraBattery;
+
+  /// Kendiliğinden uyarı (ör. kamera şarjı düşük): o sırada başka bir şey söylenmiyorsa araya söylenir.
+  void notice(String text) => _sayAside(text);
+
   /// Bilgi komutu: boştayken olağan okuma; iş sürerken (tarama, gönderme) araya kısa bilgi olarak söylenir.
   Future<bool> _inform(Future<String> Function() make) async {
     if (!busy) {
@@ -433,7 +439,12 @@ class ExamFlow extends ChangeNotifier {
             seriesGuidance: s.settings.examSeriesGuidance,
             scanSeconds: s.settings.examScanSeconds,
             captureSeconds: s.settings.examCaptureSeconds,
-            preview: !s.settings.examPreviewOff);
+            preview: !s.settings.examPreviewOff,
+            pending: session.pending.length,
+            guidance: s.settings.examGuidance,
+            battery: cameraBattery?.call());
+      case 'camera_battery':
+        return reportCameraBattery(cameraBattery?.call());
       case 'general':
         return reportGeneral([
           for (final k in const ['internet', 'headphones', 'microphone', 'sound', 'battery', 'thermal', 'memory']) await reportText(k),
@@ -465,6 +476,11 @@ class ExamFlow extends ChangeNotifier {
         final camera = s.settings.camera;
         text = cameraQuality(on, already: camera.highQuality == on);
         if (camera.highQuality != on) await s.settings.setCamera(camera.copyWith(highQuality: on));
+      case 'guidance':
+        // Düz "konumlandırmayı aç / kapat": tek soru yönlendirmesi ile toplu çekimdeki destek birlikte değişir
+        text = cameraGuidance(on, already: s.settings.examGuidance == on && s.settings.examSeriesGuidance == on);
+        await s.settings.setExamGuidance(on);
+        await s.settings.setExamSeriesGuidance(on);
       case 'series_guidance':
         text = cameraSeriesGuidance(on, already: s.settings.examSeriesGuidance == on);
         await s.settings.setExamSeriesGuidance(on);
@@ -648,7 +664,12 @@ class ExamFlow extends ChangeNotifier {
     lastHeard = text;
     final expected = session.expected;
     var question = text.isEmpty ? '(dikte metni boş; ses kaydını dinle)' : text;
-    if (session.hasPassage) question = withPassage(question, session.passageText, session.passageAll);
+    final lead = session.hasPassage ? await _passageImages() : const <Uint8List>[];
+    if (lead.isNotEmpty) {
+      question = withPassagePages(question, session.passageAll);
+    } else if (session.hasPassage && session.passageText.isNotEmpty) {
+      question = withPassage(question, session.passageText, session.passageAll);
+    }
     try {
       final dir = await _folder();
       if (dir != null) {
@@ -657,7 +678,7 @@ class ExamFlow extends ChangeNotifier {
         if (audio != null) await File('${dir.path}/sesli_$stamp.wav').writeAsBytes(audio, flush: true);
       }
     } catch (_) {}
-    await _ask(const [], spokenSystem, spokenUserText(question, expected, hasAudio: useAudio), 'sesli', audio: useAudio ? audio : null);
+    await _ask(lead, spokenSystem, spokenUserText(question, expected, hasAudio: useAudio), 'sesli', audio: useAudio ? audio : null);
     session.passageAnswered(_lastNumbers);
     await _saveAnswersState();
     if (!_disposed) notifyListeners();
@@ -678,9 +699,15 @@ class ExamFlow extends ChangeNotifier {
       await _say(sayPassageEmpty);
       return;
     }
+    await _passageTargets(sayPassageTaken, text, const []);
+  }
+
+  /// Paragrafın hangi sorulara ait olduğu sorulur ve paragraf kaydedilir ([text]: sesle okunan; [jpegs]: kamerayla çekilen kare dosyaları).
+  /// Dinleyici yoksa (mikrofon yok) soru sorulmaz: paragraf sıradaki soruya uygulanır.
+  Future<void> _passageTargets(String firstPrompt, String text, List<String> jpegs) async {
     var numbers = <int>[];
     final limit = session.numberLimit;
-    for (final prompt in const [sayPassageTaken, sayPassageTargetsAgain]) {
+    for (final prompt in listener == null ? const <String>[] : [firstPrompt, sayPassageTargetsAgain]) {
       final (heard, _, _) = await _listen('Paragraf hangi sorular için? Numaraları söyleyip “Tamam” deyin.', prompt);
       if (_cancel) {
         _set(ExamPhase.idle, 'Durduruldu.');
@@ -691,7 +718,7 @@ class ExamFlow extends ChangeNotifier {
     }
     final fallback = numbers.isEmpty;
     if (fallback) numbers = [session.expected];
-    session.setPassage(text, numbers);
+    session.setPassage(text, numbers, jpegs: jpegs);
     await _saveAnswersState();
     final note = fallback ? passageFallback(numbers.first) : passageReady(numbers);
     _set(ExamPhase.idle, 'Hazır. $note');
@@ -969,6 +996,10 @@ class ExamFlow extends ChangeNotifier {
   }) async {
     double? unreadSince;
     var missed = 0;
+    String? troubleKey;
+    var troubleSeen = 0;
+    var troubleSaid = 0;
+    double? troubleAt;
     while (!_cancel && !_disposed) {
       if (_go) return ('command', null);
       final sight = await _look(grab, sighter);
@@ -983,6 +1014,21 @@ class ExamFlow extends ChangeNotifier {
           number = acceptedQuestion(sight.numbers, ask, answered, limit: limit);
         }
         if (number != null) return ('question', number);
+        // Beklenen soru görülmüyor ve nedeni belli (yarım görünen soru, kenar kesiği, küçük yazı): aynı neden art arda görülürse söylenir;
+        // tarama başlamaz, soru yeniden beklenir
+        final trouble = sightTrouble(sight.issue, sight.cut);
+        if (trouble == null) {
+          troubleKey = null;
+          troubleSeen = 0;
+        } else {
+          troubleSeen = trouble.$1 == troubleKey ? troubleSeen + 1 : 1;
+          troubleKey = trouble.$1;
+          if (shouldSayTrouble(troubleSeen, troubleSaid, troubleAt == null ? null : now - troubleAt)) {
+            await _say(trouble.$2);
+            troubleSaid++;
+            troubleAt = _nowSeconds;
+          }
+        }
         if (missing == null) {
           // Soru yapısı görünüyor ama HİÇBİR numara okunamıyor (numarası okunan eski sayfa "okunamıyor" sayılmaz)
           if (sight.looks && sight.numbers.isEmpty) {
@@ -1101,6 +1147,24 @@ class ExamFlow extends ChangeNotifier {
           deadline = prompted + AutoTiming.minGap; // yazı tanıma yok: soru görülemez, süre dolunca başlanır
         }
         trigger = await _gate(grab, sighter, ask, answered, count, deadline);
+      } else if (_resendable != null) {
+        // Önceki tarama cevapsız kaldı: boşluk süresince kameraya evrak gösterilirse yeni tarama başlar; gösterilmezse önceki tarama
+        // yeniden gönderilir (tarama kendiliğinden başlamaz)
+        _set(ExamPhase.waiting, 'Önceki tarama cevapsız: yeni tarama için evrak bekleniyor.');
+        await _say(autoGapResend(AutoTiming.gapSeconds));
+        trigger = await _gate(grab, sighter, ask, answered, count, _nowSeconds + AutoTiming.gapSeconds);
+        if (trigger != null && (trigger.$1 == 'deadline' || trigger.$1 == 'unreadable') && !_cancel) {
+          final item = _resendable;
+          await _say(sayAutoResending);
+          if (item != null) {
+            final failure = await _sendPending(item);
+            if (failure != null && !_cancel) {
+              error = failure;
+              await _say(failure);
+            }
+          }
+          continue;
+        }
       } else {
         final missing = missingBetween(first, missingLimit(count, answered), answered);
         _set(ExamPhase.waiting, 'Yeni tarama için $ask. soru bekleniyor.');
@@ -1139,7 +1203,8 @@ class ExamFlow extends ChangeNotifier {
       error = '';
       await _scan(grab, sighter: sighter);
       if (_cancel) return;
-      if (error.isNotEmpty) await _say(sayAutoRetry);
+      // tarama saklandıysa "yeniden denenecek" denmez: sıradaki adım cevapsız tarama penceresidir
+      if (error.isNotEmpty && _resendable == null) await _say(sayAutoRetry);
       final fresh = session.answers.keys.toSet().difference(before);
       if (fresh.isNotEmpty) {
         empty = 0;
@@ -1307,13 +1372,94 @@ class ExamFlow extends ChangeNotifier {
   }
 
   /// "Soruyu çek": kameranın önündeki TEK soru kısa süre çekilir ve yalnız o soru cevaplanır (kenarlardaki komşu sorular yok sayılır).
-  Future<void> startCapture(Future<Uint8List?> Function() grab) async {
+  /// [sighter]: "Tek soru çekiminde sesle konumlandırma" açıkken kadrajı tarif etmek için (yazı tanıma; isteğe bağlı).
+  Future<void> startCapture(Future<Uint8List?> Function() grab, {Future<QuestionSight?> Function(Uint8List jpeg)? sighter}) async {
     if (busy) return;
     if (!_modelsReady()) return;
     _cancel = false;
     error = '';
     notes.clear();
-    await _scan(grab, single: true);
+    await _scan(grab, sighter: sighter, single: true);
+  }
+
+  /// "Paragrafı çek": ortak paragraf kamerayla çekilir, hangi sorulara ait olduğu sorulur; sonraki sorularla birlikte gider.
+  Future<void> startPassageCapture(Future<Uint8List?> Function() grab) async {
+    if (busy) return;
+    _cancel = false;
+    error = '';
+    notes.clear();
+    await _scan(grab, single: true, passageShot: true);
+  }
+
+  /// "Kadraj kontrolü": kameranın o anki görüntüsüne kısa bir bakış; yazı okunuyor mu, soru kadrajda mı, sesle söylenir (çekim başlamaz).
+  /// [grab] null: kamera yok; [sighter] null: yazı tanıma yok.
+  Future<bool> viewCheck({Future<Uint8List?> Function()? grab, Future<QuestionSight?> Function(Uint8List jpeg)? sighter}) {
+    return _inform(() async {
+      if (grab == null) return sayViewNoFrames;
+      Uint8List? jpeg;
+      try {
+        jpeg = await grab();
+      } catch (_) {}
+      if (jpeg == null) return sayViewNoFrames;
+      if (sighter == null) return sayViewNoOcr;
+      QuestionSight? sight;
+      try {
+        sight = await sighter(jpeg);
+      } catch (_) {}
+      if (sight == null) return sayViewNoOcr;
+      return viewVerdict(true, seen: true, issue: sight.issue, cut: sight.cut, question: sight.numbers.isNotEmpty || sight.looks);
+    });
+  }
+
+  /// Tek soru çekiminden önce sesle konumlandırma: kadraj sorunu söylenir, kadraj uygun olunca (ya da süre dolunca) çekim başlar.
+  /// Dönüş: false = durduruldu.
+  Future<bool> _guide(Future<Uint8List?> Function() grab, Future<QuestionSight?> Function(Uint8List jpeg)? sighter) async {
+    if (!s.settings.examGuidance || sighter == null) return true;
+    _set(ExamPhase.scanning, 'Kadraj ayarlanıyor: soruyu görüntünün ortasına getirin.');
+    final end = _nowSeconds + FramingTiming.guideSeconds;
+    String? key;
+    var looks = 0;
+    String? saidKey;
+    double? saidAt;
+    while (!_cancel && !_disposed) {
+      final now = _nowSeconds;
+      if (now >= end) {
+        await _say(sayGuideTimeout);
+        return !_cancel;
+      }
+      final sight = await _look(grab, sighter);
+      if (sight != null) {
+        final trouble = sightTrouble(sight.issue, sight.cut, quietNoText: false);
+        final fine = trouble == null && (sight.numbers.isNotEmpty || sight.looks);
+        final nowKey = fine ? 'ok' : (trouble?.$1 ?? 'text_only');
+        looks = nowKey == key ? looks + 1 : 1;
+        key = nowKey;
+        if (looks >= guideLooks) {
+          if (fine) {
+            await _say(sayGuideOk);
+            return !_cancel;
+          }
+          if (key != saidKey || saidAt == null || now - saidAt >= FramingTiming.guideRepeat) {
+            await _say(trouble?.$2 ?? sayViewTextOnly);
+            saidKey = key;
+            saidAt = _nowSeconds;
+          }
+        }
+      }
+      await Future<void>.delayed(Duration(milliseconds: (FramingTiming.guideTick * 1000).round()));
+    }
+    return false;
+  }
+
+  /// Kamerayla çekilen ortak paragrafın kareleri (dosyası silinmiş olan atlanır).
+  Future<List<Uint8List>> _passageImages() async {
+    final out = <Uint8List>[];
+    for (final path in session.passageJpegs) {
+      try {
+        out.add(await File(path).readAsBytes());
+      } catch (_) {}
+    }
+    return out;
   }
 
   /// Tek tarama (otomatik taramada art arda çağrılır). [single]: tek soru çekimi.
@@ -1321,12 +1467,20 @@ class ExamFlow extends ChangeNotifier {
     Future<Uint8List?> Function() grab, {
     Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
     bool single = false,
+    bool passageShot = false,
   }) async {
     await _beginExam();
     final seconds = single ? s.settings.examCaptureSeconds : s.settings.examScanSeconds, rate = s.settings.examScanRate;
+    if (single && !passageShot && !await _guide(grab, sighter)) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return;
+    }
     final collector = ScanCollector(seconds.toDouble(), rate: rate);
     scanLeft = seconds;
-    if (single) {
+    if (passageShot) {
+      _set(ExamPhase.scanning, 'Ortak paragraf çekiliyor: paragrafı görüntünün ortasında tutun.');
+      await _say(passageCaptureStarted(seconds));
+    } else if (single) {
       _set(ExamPhase.scanning, 'Soru çekiliyor: soruyu görüntünün ortasında tutun.');
       await _say(captureStarted(seconds));
     } else {
@@ -1420,6 +1574,23 @@ class ExamFlow extends ChangeNotifier {
       await _fail('Taramada hiç kare alınamadı. Kamera görüntüsünü denetleyin.');
       return;
     }
+    if (passageShot) {
+      // Ortak paragraf: en net kareler saklanır (yapay zekaya şimdi gitmez; sonraki sorularla birlikte gider)
+      final stamp = _clock('');
+      final paths = <String>[];
+      final dir = await _folder();
+      final best = bestJpegs(shots, passagePages);
+      for (var k = 0; dir != null && k < best.length; k++) {
+        final name = await _write('paragraf_${stamp}_${k + 1}.jpg', best[k]);
+        if (name != null) paths.add('${dir.path}/$name');
+      }
+      if (paths.isEmpty) {
+        await _fail('Paragraf kareleri kaydedilemedi.');
+        return;
+      }
+      await _passageTargets(sayPassageTakenCamera, '', paths);
+      return;
+    }
     _set(ExamPhase.preparing, 'Kareler seçiliyor ve PDF hazırlanıyor…');
     _gapNotices();
     // Gönderilmeyecek kadar kötü tarama yapay zekaya gitmez, yeniden tarama istenir; art arda
@@ -1447,21 +1618,28 @@ class ExamFlow extends ChangeNotifier {
     if (pdf != null) await _write('tarama_${_clock('')}.pdf', pdf);
     if (single) {
       await _say(verdict.bad ? forcedText : sayCaptureSending);
-      final passage = session.hasPassage ? passageForCapture(session.passageText, session.passageAll) : '';
-      await _ask(
-        images,
-        captureSystem,
+      // Kamerayla çekilen ortak paragrafın kareleri sorunun karelerinden önce gider
+      final lead = session.hasPassage ? await _passageImages() : const <Uint8List>[];
+      final passage = !session.hasPassage
+          ? ''
+          : lead.isNotEmpty
+              ? passagePagesForCapture(lead.length, session.passageAll)
+              : (session.passageText.isEmpty ? '' : passageForCapture(session.passageText, session.passageAll));
+      final sentOk = await _sendScan(
+        [...lead, ...images],
+        'capture',
         captureText(session.expected, sel.labels.length, extra: s.settings.examExtraInstruction, passage: passage),
         'soru',
       );
       session.passageAnswered(_lastNumbers);
       await _saveAnswersState();
       if (!_disposed) notifyListeners();
+      if (sentOk) await _drainPending();
       return;
     }
     await _say(verdict.bad ? forcedText : 'Tarama bitti. Gönderiliyor.');
     final text = pageText(session.expected, sel.labels.length, sel.labels, extra: s.settings.examExtraInstruction);
-    await _ask(images, pageSystem, text, 'kamera');
+    if (await _sendScan(images, 'page', text, 'kamera')) await _drainPending();
   }
 
   /// Soru PDF'ini gönderir. Belge az sayfalı parçalar hâlinde gider (bir istekte az soru olunca model
@@ -1587,7 +1765,9 @@ class ExamFlow extends ChangeNotifier {
 
   /// Kareleri Sınav için işaretli modellere AYNI ANDA sorar: ilk gelen cevap kaydedilir ve okunur;
   /// üstünlük sırası daha yüksek model sonradan cevap verirse (ayara göre) cevap yenilenir ve yeniden okunur.
-  Future<void> _ask(List<Uint8List> images, String system, String text, String origin, {Uint8List? audio}) async {
+  /// Dönüş: gönderim başarısızsa hata cümlesi, değilse null. [quietFail]: hata söylenmez, çağıran ele alır (tarama saklanır).
+  Future<String?> _ask(List<Uint8List> images, String system, String text, String origin,
+      {Uint8List? audio, bool quietFail = false}) async {
     final models = s.activeModels(AiScope.sinav);
     final megabytes = images.isEmpty ? 'okunan soru' : '${(images.fold<int>(0, (a, b) => a + b.length) / 1e6).toStringAsFixed(1)} MB';
     _lastNumbers = [];
@@ -1625,25 +1805,154 @@ class ExamFlow extends ChangeNotifier {
       await reading;
       if (_cancel) {
         _set(ExamPhase.idle, 'Durduruldu.');
-        return;
+        return null;
       }
       if (!streamed) {
-        await _fail(e is EngineError ? e.message : 'Yapay zeka cevap vermedi: $e');
-        return;
+        final message = e is EngineError ? e.message : 'Yapay zeka cevap vermedi: $e';
+        if (!quietFail) await _fail(message);
+        return message;
       }
     }
     await reading;
     await saving;
     if (_cancel) {
       _set(ExamPhase.idle, 'Durduruldu.');
-      return;
+      return null;
     }
     if (!found) {
       _set(ExamPhase.idle, 'Gönderilen görüntülerde soru bulunamadı.');
       await _say('Soru bulunamadı.');
-      return;
+      return null;
     }
     await _say('Sıradaki soru ${session.expected}.');
     _set(ExamPhase.idle, _readyText);
+    return null;
+  }
+
+  // ---------------------------------------------------------------- cevapsız kalan tarama: saklama ve yeniden gönderme
+  /// Bu açılışta kendiliğinden yeniden denenmiş taramalar (ilk kare dosyasının yolu).
+  final Set<String> _retried = {};
+
+  /// Taramayı gönderir. Gönderilemezse (internet yok, model cevap vermedi) kareleri saklanır ve hata, saklandığı bilgisiyle söylenir.
+  /// Dönüş: gönderim başarılı mı.
+  Future<bool> _sendScan(List<Uint8List> images, String kind, String text, String origin) async {
+    final failure = await _ask(images, kind == 'capture' ? captureSystem : pageSystem, text, origin, quietFail: true);
+    if (failure == null) return !_cancel;
+    final stamp = _clock('');
+    final paths = <String>[];
+    final dir = await _folder();
+    if (dir != null) {
+      for (var i = 0; i < images.length; i++) {
+        final name = await _write('bekleyen_${stamp}_${i + 1}.jpg', images[i]);
+        if (name != null) paths.add('${dir.path}/$name');
+      }
+    }
+    if (paths.isEmpty) {
+      await _fail(failure);
+      return false;
+    }
+    session.pending.add(PendingScan(paths: paths, kind: kind, text: text, origin: origin, failures: 1));
+    await _saveAnswersState();
+    await _fail('${failure.trimRight()} ${scanSaved(session.pending.length)}');
+    return false;
+  }
+
+  /// Kendiliğinden yeniden gönderilebilecek ilk tarama: bu açılışta denenmemiş ve sınırı dolmamış.
+  PendingScan? get _resendable {
+    for (final p in session.pending) {
+      if (!_retried.contains(p.paths.first) && p.failures < pendingSendAttempts) return p;
+    }
+    return null;
+  }
+
+  /// Saklanmış taramayı gönderir. Dönüş: hata cümlesi (başarılıysa ya da durdurulduysa null). Sınır dolduysa söylenir (tarama klasörde durur).
+  Future<String?> _sendPending(PendingScan item) async {
+    _retried.add(item.paths.first);
+    final images = <Uint8List>[];
+    for (final path in item.paths) {
+      try {
+        images.add(await File(path).readAsBytes());
+      } catch (_) {}
+    }
+    if (images.isEmpty) {
+      session.pending.remove(item);
+      await _saveAnswersState();
+      return 'Bekleyen tarama dosyası bulunamadı: ${item.paths.first.split('/').last}';
+    }
+    final failure =
+        await _ask(images, item.kind == 'capture' ? captureSystem : pageSystem, item.text, item.origin, quietFail: true);
+    if (_cancel) return null;
+    if (failure != null) {
+      item.failures++;
+      await _saveAnswersState();
+      if (item.failures == pendingSendAttempts) await _say(sayCameraPendingParked);
+      return failure;
+    }
+    session.pending.remove(item);
+    await _saveAnswersState();
+    return null;
+  }
+
+  /// Başarılı bir gönderimden sonra (internet var demektir): saklanmış taramalar eskiden yeniye gönderilir. Her tarama iki başarılı
+  /// gönderim arasında kendiliğinden en çok bir kez denenir.
+  Future<void> _drainPending() async {
+    if (_cancel) return;
+    _retried.clear();
+    var item = _resendable;
+    var announced = false;
+    while (item != null && !_cancel) {
+      _set(ExamPhase.sending, 'Bekleyen taramalar gönderiliyor…');
+      if (!announced) {
+        await _say(sayCameraPendingSending);
+        announced = true;
+      }
+      final failure = await _sendPending(item);
+      if (_cancel) return;
+      if (failure != null) {
+        await _fail(failure);
+        return;
+      }
+      item = _resendable;
+    }
+    if (announced && !_cancel && session.pending.isEmpty) {
+      _set(ExamPhase.reading, sayCameraPendingDone);
+      await _say(sayCameraPendingDone);
+      _set(ExamPhase.idle, _readyText);
+    }
+  }
+
+  /// "Bekleyenleri gönder": saklanmış taramaların hepsi (sınırı dolmuş olanlar da) eskiden yeniye bir kez gönderilir.
+  Future<bool> resend() async {
+    if (busy) return false;
+    _cancel = false;
+    error = '';
+    notes.clear();
+    final items = [...session.pending];
+    if (items.isEmpty) return _speakOnce(sayNothingPending);
+    if (!_modelsReady()) return false;
+    await _beginExam();
+    _set(ExamPhase.sending, 'Bekleyen taramalar gönderiliyor…');
+    await _say(pendingSending(items.length));
+    for (final item in items) {
+      if (_cancel) break;
+      _set(ExamPhase.sending, 'Bekleyen taramalar gönderiliyor…');
+      final failure = await _sendPending(item);
+      if (_cancel) break;
+      if (failure != null) {
+        error = failure;
+        _set(ExamPhase.reading, failure);
+        await _say(failure);
+        break;
+      }
+    }
+    if (_cancel) {
+      _set(ExamPhase.idle, 'Durduruldu.');
+      return true;
+    }
+    final text = session.pending.isEmpty ? sayCameraPendingDone : pendingLeft(session.pending.length);
+    _set(ExamPhase.reading, text);
+    await _say(text);
+    _set(ExamPhase.idle, _readyText);
+    return true;
   }
 }

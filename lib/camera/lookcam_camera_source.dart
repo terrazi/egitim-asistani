@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart' show NoVideoControls, Vide
 
 import '../core/system_channel.dart';
 import 'camera_source.dart';
+import 'lookcam_battery.dart';
 import 'lookcam_protocol.dart';
 
 /// LookCam / tcam Wi-Fi kamerasına bağlanan istemci (Windows programındaki CameraSession ile
@@ -350,6 +351,15 @@ class LookcamCameraSource implements CameraSource {
   /// true: yüksek (1920x1080), false: düşük (640x360) akış.
   final bool highQuality;
 
+  /// Kameranın pili: kare başlığından okunur ve süzülür (bkz. lookcam_battery.dart).
+  final BatteryMonitor battery = BatteryMonitor();
+
+  /// Kabul edilen pil değeri değişince çağrılır ('charging' | 0…4).
+  void Function(Object level)? onBattery;
+
+  /// Şu an geçerli pil bilgisi (yoksa null).
+  Object? get batteryLevel => battery.current(DateTime.now().millisecondsSinceEpoch / 1000.0);
+
   LookcamClient? _client;
   ServerSocket? _server;
   final List<Socket> _sinks = [];
@@ -424,6 +434,8 @@ class LookcamCameraSource implements CameraSource {
       _client = client;
       client.onStatus = (text) => status.value = text;
       client.onFrame = (frame) {
+        final level = battery.feed(frame.header, DateTime.now().millisecondsSinceEpoch / 1000.0);
+        if (level != null) onBattery?.call(level);
         if (startsKeyFrame(frame.payload)) {
           _gop.clear();
           _gopBytes = 0;

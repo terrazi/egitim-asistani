@@ -1,0 +1,297 @@
+  // ---- akış sınamaları (elle yazılmıştır; tools/kadraj_akis_sinamasi.dart.txt)
+  setUp(() {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final name in const ['egitim/system', 'com.llfbandit.record/messages']) {
+      messenger.setMockMethodCallHandler(MethodChannel(name), (call) async => null);
+    }
+    FramingTiming.troubleEvery = 20.0;
+    FramingTiming.guideSeconds = 20.0;
+    FramingTiming.guideTick = 1.0;
+    FramingTiming.guideRepeat = 6.0;
+  });
+
+  /// Sahte bulut: [replies] sırasındaki cevabı verir; 'HATA' gönderimi başarısız kılar (400: yeniden denenmeden bildirilir).
+  Future<AppServices> services(WidgetTester tester, List<String> replies, List<Map<String, dynamic>> bodies,
+      {Map<String, Object> prefs = const {}}) async {
+    SharedPreferences.setMockInitialValues({
+      'cloudEnabled': true, 'examScanSeconds': 60, 'examCaptureSeconds': 3, 'examAnswerGap': 0, 'examSpokenProgress': false,
+      'examGapNarration': false, ...prefs, //
+    });
+    final s = (await tester.runAsync(() async {
+      final dir = await Directory.systemTemp.createTemp('ea_kadraj_test');
+      return AppServices.createAt(dir.path, libraryRoot: '${dir.path}/kutuphaneler');
+    }))!;
+    final cfg = EngineConfig.defaults()
+        .withKey(AiFirm.gemini, 'ANAHTAR')
+        .withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Gemini X', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
+      bodies.add(jsonDecode(body) as Map<String, dynamic>);
+      final reply = replies.removeAt(0);
+      if (reply == 'HATA') return (status: 400, body: '{"error":{"message":"istek kabul edilmedi"}}');
+      return (
+        status: 200,
+        body: jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'text': reply},
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    });
+    return s;
+  }
+
+  var frameNo = 0;
+  Future<FrameMeasure?> measure(Uint8List jpeg) async => FrameMeasure(
+        400,
+        1.0,
+        Float32List(signatureRows * signatureCols)..fillRange(0, signatureRows * signatureCols, (frameNo++ * 5).toDouble()),
+        null,
+      );
+  var grabNo = 0;
+  Future<Uint8List?> grab() async {
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    return Uint8List.fromList([0xFF, 0xD8, grabNo++ & 0xFF]);
+  }
+
+  QuestionSight sight({Set<int> numbers = const {}, bool looks = false, String? cut, String? issue}) => QuestionSight()
+    ..numbers.addAll(numbers)
+    ..looks = looks
+    ..cut = cut
+    ..issue = issue;
+
+  int images(Map<String, dynamic> body) =>
+      (((body['contents'] as List).first as Map)['parts'] as List).where((p) => (p as Map).containsKey('inlineData')).length;
+  String textOf(Map<String, dynamic> body) => ((((body['contents'] as List).first as Map)['parts'] as List).last as Map)['text'] as String;
+
+  testWidgets('cevapsız tarama saklanır; sonraki başarılı gönderimden sonra ve komutla yeniden gönderilir', (tester) async {
+    final replies = <String>['HATA'];
+    final bodies = <Map<String, dynamic>>[];
+    final s = await services(tester, replies, bodies);
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_bekleyen'));
+    final flow = ExamFlow(s, measure: measure, root: () async => dir);
+    final said = <String>[];
+    flow.onSay = said.add;
+
+    // Gönderilemeyen tarama saklanır
+    await tester.runAsync(() => flow.startCapture(grab));
+    expect(flow.session.pending.length, 1);
+    final first = flow.session.pending.single;
+    expect(first.kind, 'capture');
+    expect(first.failures, 1);
+    expect(first.paths, isNotEmpty);
+    expect(await tester.runAsync(() => File(first.paths.first).exists()), isTrue);
+    expect(said.last, endsWith(scanSaved(1)));
+    expect(flow.phase, ExamPhase.idle);
+    expect(flow.session.answers, isEmpty);
+    final sentImages = images(bodies.single);
+
+    // Program kapanıp açılınca bekleyenler durur
+    final again = ExamSession.decode(flow.session.encode());
+    expect(again.pending.single.paths, first.paths);
+    expect(again.pending.single.kind, 'capture');
+    expect(again.pending.single.text, first.text);
+
+    // Başarılı gönderimden sonra bekleyen kendiliğinden gider
+    replies.addAll(['Soru 3, Çorum, x', 'Soru 1, Adana, x']);
+    bodies.clear();
+    said.clear();
+    await tester.runAsync(() => flow.startCapture(grab));
+    expect(bodies.length, 2);
+    expect(images(bodies[1]), sentImages, reason: 'saklanan taramanın kendi kareleri gider');
+    expect(textOf(bodies[1]), first.text);
+    expect(flow.session.pending, isEmpty);
+    expect(flow.session.answers.keys.toSet(), {1, 3});
+    expect(said.where((x) => x == sayCameraPendingSending).length, 1);
+    expect(said.last, sayCameraPendingDone);
+    expect(flow.phase, ExamPhase.idle);
+
+    // "Bekleyenleri gönder" komutu
+    await tester.runAsync(() => flow.resend());
+    expect(said.last, sayNothingPending);
+    replies.add('HATA');
+    await tester.runAsync(() => flow.startCapture(grab));
+    expect(flow.session.pending.length, 1);
+    replies.add('HATA');
+    await tester.runAsync(() => flow.resend());
+    expect(flow.session.pending.single.failures, 2);
+    expect(said, contains(pendingSending(1)));
+    expect(said.last, pendingLeft(1));
+    replies.add('HATA');
+    await tester.runAsync(() => flow.resend());
+    expect(flow.session.pending.single.failures, 3);
+    expect(said, contains(sayCameraPendingParked));
+    replies.add('Soru 4, Ağrı, x');
+    said.clear();
+    await tester.runAsync(() => flow.resend());
+    expect(flow.session.pending, isEmpty);
+    expect(flow.session.answers.containsKey(4), isTrue);
+    expect(said.last, sayCameraPendingDone);
+    expect(flow.phase, ExamPhase.idle);
+
+    // Kamera raporunda bekleyen çekim; yeni test bekleyenleri bırakır
+    replies.add('HATA');
+    await tester.runAsync(() => flow.startCapture(grab));
+    await tester.runAsync(() => flow.report('camera'));
+    expect(said.last, contains('1 çekim gönderilmeyi bekliyor.'));
+    flow.session.clear();
+    expect(flow.session.pending, isEmpty);
+    flow.dispose();
+  });
+
+  testWidgets('kadraj kontrolü ve tek soru çekiminden önce sesle konumlandırma', (tester) async {
+    final replies = <String>[];
+    final bodies = <Map<String, dynamic>>[];
+    final s = await services(tester, replies, bodies, prefs: const {'examGuidance': true});
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_kadraj'));
+    final flow = ExamFlow(s, measure: measure, root: () async => dir);
+    final said = <String>[];
+    flow.onSay = said.add;
+    QuestionSight? view = sight(numbers: {4});
+    Future<QuestionSight?> sighter(Uint8List jpeg) async => view;
+
+    // Kadraj kontrolü
+    await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
+    expect(said.last, sayViewGood);
+    view = sight(cut: 'head_above', looks: true);
+    await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
+    expect(said.last, cutText['head_above']);
+    view = sight(issue: 'no_text');
+    await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
+    expect(said.last, sayViewNoText);
+    view = sight();
+    await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
+    expect(said.last, sayViewTextOnly);
+    await tester.runAsync(() => flow.viewCheck());
+    expect(said.last, sayViewNoFrames);
+    await tester.runAsync(() => flow.viewCheck(grab: grab));
+    expect(said.last, sayViewNoOcr);
+    expect(flow.phase, ExamPhase.idle);
+
+    // Sesle ayar: "konumlandırmayı aç / kapat" ikisini birden değiştirir
+    await tester.runAsync(() => flow.named('set:guidance:0'));
+    expect(s.settings.examGuidance, isFalse);
+    expect(s.settings.examSeriesGuidance, isFalse);
+    expect(said.last, startsWith('Sesle konumlandırma kapatıldı.'));
+    await tester.runAsync(() => flow.named('set:guidance:1'));
+    expect(s.settings.examGuidance, isTrue);
+    expect(s.settings.examSeriesGuidance, isTrue);
+    await tester.runAsync(() => flow.named('set:guidance:1'));
+    expect(said.last, 'Sesle konumlandırma zaten açık.');
+    await tester.runAsync(() => flow.report('camera'));
+    expect(said.last, contains('Sesle konumlandırma açık.'));
+
+    // Konumlandırma: sorun söylenir, uygun olunca çekim başlar
+    FramingTiming.guideTick = 0.1;
+    FramingTiming.guideRepeat = 0.5;
+    view = sight(issue: 'cut_left', looks: true);
+    replies.add('Soru 1, Adana, x');
+    said.clear();
+    await tester.runAsync(() async {
+      final done = flow.startCapture(grab, sighter: sighter);
+      for (var i = 0; i < 100 && !said.contains(issueText['cut_left']); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(said, contains(issueText['cut_left']));
+      expect(said, isNot(contains(captureStarted(3))));
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      expect(said.where((x) => x == issueText['cut_left']).length, greaterThanOrEqualTo(2), reason: 'aynı öneri aralıkla yinelenir');
+      view = sight(numbers: {1});
+      await done;
+    });
+    expect(said, contains(sayGuideOk));
+    expect(said.indexOf(sayGuideOk), lessThan(said.indexOf(captureStarted(3))));
+    expect(flow.session.answers.containsKey(1), isTrue);
+
+    // Süre dolunca yine de çekilir
+    FramingTiming.guideSeconds = 1.0;
+    view = sight();
+    replies.add('Soru 2, Bursa, x');
+    said.clear();
+    await tester.runAsync(() => flow.startCapture(grab, sighter: sighter));
+    expect(said, contains(sayViewTextOnly));
+    expect(said, contains(sayGuideTimeout));
+    expect(said, contains(captureStarted(3)));
+
+    // Ayar kapalıyken konumlandırma yapılmaz
+    await tester.runAsync(() => s.settings.setExamGuidance(false));
+    view = sight(issue: 'cut_left', looks: true);
+    replies.add('Soru 3, Çorum, x');
+    said.clear();
+    await tester.runAsync(() => flow.startCapture(grab, sighter: sighter));
+    expect(said, isNot(contains(issueText['cut_left'])));
+    expect(said, contains(captureStarted(3)));
+    flow.dispose();
+  });
+
+  testWidgets('kamerayla ortak paragraf: çekilir, sorulur, çekilen ve okunan soruyla birlikte gider; kamera pili raporu', (tester) async {
+    final replies = <String>[];
+    final bodies = <Map<String, dynamic>>[];
+    final s = await services(tester, replies, bodies);
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_paragraf'));
+    final flow = ExamFlow(s, measure: measure, root: () async => dir)..menuTimeout = const Duration(milliseconds: 250);
+    final said = <String>[];
+    flow.onSay = said.add;
+    final heard = <(String, Uint8List?, String)>[('dört beş tamam', null, 'word')];
+    flow.listener = (cancelled) async => heard.removeAt(0);
+
+    await tester.runAsync(() => flow.startPassageCapture(grab));
+    expect(said, contains(passageCaptureStarted(3)));
+    expect(said, contains(sayPassageTakenCamera));
+    expect(said.last, passageReady([4, 5]));
+    expect(flow.session.passageJpegs.length, inInclusiveRange(1, passagePages));
+    expect(flow.session.passageText, '');
+    expect(flow.session.passageAll, [4, 5]);
+    expect(flow.session.hasPassage, isTrue);
+    expect(bodies, isEmpty, reason: 'paragraf çekimi yapay zekaya gitmez');
+    final lead = flow.session.passageJpegs.length;
+
+    // Oturum kaydı
+    final again = ExamSession.decode(flow.session.encode());
+    expect(again.passageJpegs, flow.session.passageJpegs);
+    expect(again.hasPassage, isTrue);
+
+    // Çekilen soruyla aynı istekte gider
+    replies.add('Soru 4, Denizli, x');
+    await tester.runAsync(() => flow.startCapture(grab));
+    expect(images(bodies.last), greaterThan(lead));
+    expect(textOf(bodies.last), endsWith(passagePagesForCapture(lead, [4, 5])));
+    expect(((bodies.last['systemInstruction'] as Map)['parts'] as List).first['text'], startsWith(captureSystem));
+    expect(flow.session.passageRemaining, [5]);
+
+    // Sesle okunan soruyla birlikte gider
+    heard.add(('soru beş hangisi doğrudur cevapla', null, 'word'));
+    replies.add('Soru 5, Edirne, y');
+    await tester.runAsync(() => flow.startDictation());
+    expect(images(bodies.last), lead);
+    expect(textOf(bodies.last), contains('Ekteki görüntüler kamerayla çekilen ortak paragraftır (4 ve 5 numaralı sorular için ortaktır'));
+    expect(flow.session.hasPassage, isFalse, reason: 'bütün soruları cevaplanınca paragraf bırakılır');
+
+    // Mikrofon yokken paragraf sıradaki soruya uygulanır
+    flow.listener = null;
+    said.clear();
+    await tester.runAsync(() => flow.startPassageCapture(grab));
+    expect(said, isNot(contains(sayPassageTakenCamera)));
+    expect(flow.session.passageAll, [flow.session.expected]);
+    expect(said.last, passageFallback(flow.session.expected));
+
+    // Kamera pili raporu
+    await tester.runAsync(() => flow.report('camera_battery'));
+    expect(said.last, sayCameraBatteryUnknown);
+    Object? level = 1;
+    flow.cameraBattery = () => level;
+    await tester.runAsync(() => flow.report('camera_battery'));
+    expect(said.last, 'Kamera şarjı tahminen yüzde 20 ile 40 arasında.');
+    await tester.runAsync(() => flow.report('camera'));
+    expect(said.last, endsWith('Son çekimde kamera şarjı tahminen yüzde 20 ile 40 arasında görüldü.'));
+    level = 'charging';
+    await tester.runAsync(() => flow.report('camera_battery'));
+    expect(said.last, 'Kamera şarjda.');
+    flow.dispose();
+  });

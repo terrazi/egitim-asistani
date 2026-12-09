@@ -185,27 +185,34 @@ class ExamSession {
   /// cevaplar.txt içeriği.
   String get fileText => '${[for (final r in rows) '${r.fileLine}\t(${r.origin}, ${r.model}, ${r.time})'].join('\n')}\n';
 
-  /// Kayıtlı ortak paragraf (sesle okunan): metni, ait olduğu numaralar ve henüz cevaplanmamış olanlar. Yoksa metin boştur.
+  /// Kayıtlı ortak paragraf: sesle okunanın metni ya da kamerayla çekilenin kare dosyaları ([passageJpegs]), ait olduğu numaralar ve henüz
+  /// cevaplanmamış olanlar. Yoksa metin de kare listesi de boştur.
   String passageText = '';
+  List<String> passageJpegs = [];
   List<int> passageAll = [];
   List<int> passageRemaining = [];
-  bool get hasPassage => passageText.isNotEmpty && passageRemaining.isNotEmpty;
+  bool get hasPassage => (passageText.isNotEmpty || passageJpegs.isNotEmpty) && passageRemaining.isNotEmpty;
 
-  void setPassage(String text, List<int> numbers) {
+  void setPassage(String text, List<int> numbers, {List<String> jpegs = const []}) {
     passageText = text;
+    passageJpegs = [...jpegs];
     passageAll = [...numbers];
     passageRemaining = [...numbers];
   }
 
   void dropPassage() {
     passageText = '';
+    passageJpegs = [];
     passageAll = [];
     passageRemaining = [];
   }
 
+  /// Cevapsız kalan (gönderilemeyen) taramalar, eskiden yeniye (bkz. [PendingScan]).
+  List<PendingScan> pending = [];
+
   /// Cevaplanan sorular paragrafın listesinden düşer; hepsi cevaplanınca (ya da paragrafın sorularının ötesine geçilince) paragraf bırakılır.
   void passageAnswered(Iterable<int> done) {
-    if (passageText.isEmpty) return;
+    if (passageText.isEmpty && passageJpegs.isEmpty) return;
     passageRemaining = [for (final n in passageRemaining) if (!done.contains(n)) n];
     final top = passageAll.isEmpty ? 0 : passageAll.reduce((a, b) => a > b ? a : b);
     if (passageRemaining.isEmpty || done.any((n) => n > top)) dropPassage();
@@ -249,12 +256,15 @@ class ExamSession {
     answers.remove(number);
     others.removeWhere((key, row) => row.number == number);
     expected = number;
-    if (passageText.isNotEmpty && passageAll.contains(number) && !passageRemaining.contains(number)) passageRemaining.add(number);
+    if ((passageText.isNotEmpty || passageJpegs.isNotEmpty) && passageAll.contains(number) && !passageRemaining.contains(number)) {
+      passageRemaining.add(number);
+    }
   }
 
   /// Yeni test: cevaplar silinir, soru sayacı 1'e döner (dosyalar yerinde kalır).
   void clear() {
     dropPassage();
+    pending = [];
     answers.clear();
     others.clear();
     notes.clear();
@@ -286,6 +296,8 @@ class ExamSession {
         'sectionPlan': sectionPlan,
         'sectionCounts': sectionCounts,
         'passageText': passageText,
+        'passageJpegs': passageJpegs,
+        'pending': [for (final p in pending) p.toJson()],
         'passageAll': passageAll,
         'passageRemaining': passageRemaining,
         'rows': [for (final r in rows) r.toJson()],
@@ -312,10 +324,37 @@ class ExamSession {
       s.sectionPlan = [for (final v in (j['sectionPlan'] as List? ?? const [])) (v as num).toInt()];
       s.sectionCounts = [for (final v in (j['sectionCounts'] as List? ?? const [])) (v as num).toInt()];
       s.passageText = (j['passageText'] ?? '').toString();
+      s.passageJpegs = [for (final v in (j['passageJpegs'] as List? ?? const [])) '$v'];
+      s.pending = [
+        for (final v in (j['pending'] as List? ?? const []))
+          if (v is Map && (v['paths'] as List? ?? const []).isNotEmpty) PendingScan.fromJson(v.cast<String, dynamic>()),
+      ];
       s.passageAll = [for (final v in (j['passageAll'] as List? ?? const [])) (v as num).toInt()];
       s.passageRemaining = [for (final v in (j['passageRemaining'] as List? ?? const [])) (v as num).toInt()];
       if (!s.hasPassage) s.dropPassage();
     } catch (_) {}
     return s;
   }
+}
+
+
+/// Cevapsız kalan (gönderilemeyen) tarama: karelerinin dosyaları, türü ("page" | "capture"), mesajı, kökeni ve başarısız gönderim sayısı.
+class PendingScan {
+  PendingScan({required this.paths, required this.kind, required this.text, required this.origin, this.failures = 0});
+
+  final List<String> paths;
+  final String kind;
+  final String text;
+  final String origin;
+  int failures;
+
+  Map<String, dynamic> toJson() => {'paths': paths, 'kind': kind, 'text': text, 'origin': origin, 'failures': failures};
+
+  static PendingScan fromJson(Map<String, dynamic> j) => PendingScan(
+        paths: [for (final v in (j['paths'] as List? ?? const [])) '$v'],
+        kind: '${j['kind'] ?? 'page'}',
+        text: '${j['text'] ?? ''}',
+        origin: '${j['origin'] ?? 'kamera'}',
+        failures: ((j['failures'] ?? 0) as num).toInt(),
+      );
 }
