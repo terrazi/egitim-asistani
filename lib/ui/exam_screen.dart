@@ -426,7 +426,21 @@ class _ExamScreenState extends State<ExamScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              if (widget.openCamera)
+              if (widget.openCamera && s.settings.examPreviewOff)
+                Container(
+                  key: const Key('examPreviewOff'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(16)),
+                  child: Text(
+                    _source != null
+                        ? 'Canlı ön izleme kapalı (pil tasarrufu). Tarama ve çekim aynen çalışır.'
+                        : (_cameraError ?? (_opening ? 'Kamera açılıyor…' : 'Kamera kapalı.')),
+                    style: const TextStyle(color: Colors.white),
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else if (widget.openCamera)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),
                   child: AspectRatio(

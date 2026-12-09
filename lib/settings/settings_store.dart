@@ -261,6 +261,13 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Ekran kilitliyken ekranı karart (pil ve dikkat dağılmaması için).
+  /// Canlı ön izlemeyi kapat: kamera görüntüsü ekrana çizilmez (pil tasarrufu; özellikle pili zayıf telefonlarda). Tarama ve çekim aynen çalışır.
+  bool get examPreviewOff => _p.getBool('examPreviewOff') ?? false;
+  Future<void> setExamPreviewOff(bool v) async {
+    await _p.setBool('examPreviewOff', v);
+    notifyListeners();
+  }
+
   bool get dimOnLock => _p.getBool('dimOnLock') ?? true;
   Future<void> setDimOnLock(bool v) async {
     await _p.setBool('dimOnLock', v);

@@ -963,6 +963,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          SwitchListTile(
+            key: const Key('examPreviewOff'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Canlı ön izlemeyi kapat (pil tasarrufu)'),
+            subtitle: const Text('Açıkken Sınav ekranında kamera görüntüsü çizilmez; tarama, çekim ve cevaplama aynen çalışır. '
+                'Pili çabuk biten telefonlarda (ör. iPhone 12 mini) pili korur. Kamerayı yerleştirirken kapatıp, yerleşince açmanız önerilir.'),
+            value: st.examPreviewOff,
+            onChanged: (v) async {
+              await st.setExamPreviewOff(v);
+              if (mounted) setState(() {});
+            },
+          ),
 
           // ------------------------------------------------ Hakkında
           const _Header('Hakkında', icon: Icons.info_outline,
