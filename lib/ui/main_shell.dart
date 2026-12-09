@@ -4,6 +4,7 @@ import '../app_services.dart';
 import 'app_theme.dart';
 import 'ask_screen.dart';
 import 'concepts_screen.dart';
+import 'exam_screen.dart';
 import 'home_screen.dart';
 import 'learn_screen.dart';
 import 'settings_screen.dart';
@@ -14,7 +15,7 @@ enum ShellMode { sinav, egitim }
 /// Bir modülün içi: alt menüden o modülün bölümleri. Bölümler arasında geçince
 /// açık sohbet ve okuma korunur (IndexedStack). Son düğme ("Ana ekran") bölüm
 /// seçimine döner. Her bölüm kendi rengiyle görünür (Sınav mavi, Eğitim yeşil).
-///  - Sınav : Soru Çöz · Ayarlar
+///  - Sınav : Sınav (seri tarama) · Soru Çöz · Ayarlar
 ///  - Eğitim: Öğrenme · Kitaplarım · Bilgi Bankası · Ayarlar
 class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.services, this.mode = ShellMode.egitim, this.initialIndex = 0});
@@ -51,6 +52,7 @@ class _MainShellState extends State<MainShell> {
     final settings = _Section('ayarlar', Icons.tune_outlined, Icons.tune, 'Ayarlar', SettingsScreen(services: s));
     if (widget.mode == ShellMode.sinav) {
       return [
+        _Section('sinav', Icons.document_scanner_outlined, Icons.document_scanner, 'Sınav', ExamScreen(services: s)),
         _Section('ask', Icons.fact_check_outlined, Icons.fact_check, 'Soru Çöz', AskScreen(services: s)),
         settings,
       ];

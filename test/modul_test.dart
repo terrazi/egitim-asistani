@@ -1,9 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:egitim_asistani/app_services.dart';
 import 'package:egitim_asistani/core/exam_timer.dart';
 import 'package:egitim_asistani/rag/cloud_engines.dart';
+import 'package:egitim_asistani/sinav/exam_flow.dart';
+import 'package:egitim_asistani/sinav/exam_frames.dart';
+import 'package:egitim_asistani/sinav/exam_session.dart';
 import 'package:egitim_asistani/ui/engines_screen.dart';
 import 'package:egitim_asistani/ui/learn_screen.dart';
 import 'package:egitim_asistani/ui/main_shell.dart';
@@ -174,7 +178,7 @@ void main() {
               }),
       );
     });
-    await tester.pumpWidget(MaterialApp(home: MainShell(services: s, mode: ShellMode.sinav)));
+    await tester.pumpWidget(MaterialApp(home: MainShell(services: s, mode: ShellMode.sinav, initialIndex: 1)));
     await settle(tester);
     await tester.enterText(find.byType(TextField).first, 'Aşağıdakilerden hangisi doğrudur? A) bir B) iki');
     await tester.pump();
@@ -213,7 +217,7 @@ void main() {
         }),
       );
     });
-    await tester.pumpWidget(MaterialApp(home: MainShell(services: s, mode: ShellMode.sinav)));
+    await tester.pumpWidget(MaterialApp(home: MainShell(services: s, mode: ShellMode.sinav, initialIndex: 1)));
     await settle(tester);
     await tester.enterText(find.byType(TextField).first, 'İlk soru hangisidir? A) bir B) iki');
     await tester.pump();
@@ -246,6 +250,75 @@ void main() {
     expect(bodies.last, contains('Yeni soru: Neden B?'));
     await settle(tester);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Sınav: tarama -> kare seçimi -> yapay zeka -> kayıt; yeni test ve kötü tarama', (tester) async {
+    final s = await services(tester, const {'cloudEnabled': true, 'examReadAnswers': false, 'examScanSeconds': 10});
+    final cfg = EngineConfig.defaults()
+        .withKey(AiFirm.gemini, 'ANAHTAR')
+        .withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Gemini X', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    final bodies = <String>[];
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
+      bodies.add(body);
+      return (
+        status: 200,
+        body: jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'text': 'düşünüyorum\n=== CEVAPLAR ===\nSoru 1, A, Bir || kök bir sorusu || şık\nSoru 2, Denizli, İki'},
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    });
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_sinav'));
+    var sharp = 400.0;
+    var k = 0;
+    final flow = ExamFlow(
+      s,
+      // her kare farklı bir görüntü (imza) gösterir: "aynı görüntü" diye azaltılmaz
+      measure: (jpeg) async => FrameMeasure(
+        sharp,
+        1.0,
+        Float32List(signatureRows * signatureCols)..fillRange(0, signatureRows * signatureCols, (k++ * 5).toDouble()),
+        null,
+      ),
+      root: () async => dir,
+    );
+    var n = 0;
+    Future<Uint8List?> grab() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      return Uint8List.fromList([0xFF, 0xD8, n++ & 0xFF]);
+    }
+
+    await tester.runAsync(() => flow.startScan(grab));
+    expect(flow.error, '');
+    expect(bodies.length, 1);
+    expect('inlineData'.allMatches(bodies.single).length, greaterThan(3), reason: 'birden çok kare tek istekte gider');
+    expect(bodies.single, contains('Sen bir sınav okuyucu'), reason: 'Windows ile aynı sistem talimatı');
+    expect(flow.session.rows.map((r) => r.fileLine).toList(), ['1. Soru / A şıkkı / Bir', '2. Soru / D şıkkı / İki']);
+    expect(flow.session.expected, 3);
+    expect(flow.status, 'Hazır. 2 cevap alındı; sıradaki soru 3.');
+    final files = dir!.listSync(recursive: true).whereType<File>().map((f) => f.path.split('/').last).toList();
+    expect(files, contains('cevaplar.txt'));
+    expect(ExamSession.decode(s.settings.examSession).expected, 3, reason: 'kaldığı yerden devam için saklanır');
+
+    // kötü tarama (net kare yok): gönderilmez
+    sharp = 5.0;
+    await tester.runAsync(() => flow.startScan(grab));
+    expect(bodies.length, 1);
+    expect(flow.error, rejectedText);
+    expect(flow.scanReport, contains('GÖNDERİLMEDİ'));
+
+    expect(await tester.runAsync(flow.clear), isTrue);
+    expect(flow.session.rows, isEmpty);
+    expect(flow.session.expected, 1);
+    flow.dispose();
   });
 
   testWidgets('Öğrenme: dosyadan yüklenen sorular havuza girer ve hemen sorulur', (tester) async {

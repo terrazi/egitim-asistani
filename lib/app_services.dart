@@ -253,8 +253,14 @@ class AppServices {
       settings.cloudEnabled ? settings.engines.active(scope) : const <AiModel>[];
 
   /// Tek bir modele sorar (anahtar ayarlardan alınır).
-  Future<String> askModel(AiModel m, {required String system, required String text, Uint8List? jpeg}) =>
-      engines.ask(m, settings.engines.keys[m.firm] ?? '', system: system, text: text, jpeg: jpeg);
+  Future<String> askModel(
+    AiModel m, {
+    required String system,
+    required String text,
+    Uint8List? jpeg,
+    List<Uint8List>? jpegs,
+  }) =>
+      engines.ask(m, settings.engines.keys[m.firm] ?? '', system: system, text: text, jpeg: jpeg, jpegs: jpegs);
 
   /// Kameradan en son okunan kare (Sınav: görebilen modellere görüntü olarak gider).
   Uint8List? lastCapture;

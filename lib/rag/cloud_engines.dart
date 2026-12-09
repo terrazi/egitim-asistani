@@ -310,15 +310,18 @@ class CloudEngines {
     required String system,
     required String text,
     Uint8List? jpeg,
+    List<Uint8List>? jpegs,
   }) async {
+    // Sınav taramasında birden çok kare aynı istekte gider (zaman sırasıyla).
+    final images = <Uint8List>[...?jpegs, if (jpeg != null) jpeg];
     if (key.trim().isEmpty) throw EngineError('${model.firm.label}: ${model.firm.keyLabel.toLowerCase()} girilmemiş.');
     final raw = switch (model.firm) {
-      AiFirm.gemini => await _gemini(model, key.trim(), system, text, jpeg),
-      AiFirm.claude => await _claude(model, key.trim(), system, text, jpeg),
+      AiFirm.gemini => await _gemini(model, key.trim(), system, text, images),
+      AiFirm.claude => await _claude(model, key.trim(), system, text, images),
       AiFirm.openai => await _openAiStyle(
-          Uri.parse('https://api.openai.com/v1/chat/completions'), model, key.trim(), system, text, jpeg,
+          Uri.parse('https://api.openai.com/v1/chat/completions'), model, key.trim(), system, text, images,
           firm: 'ChatGPT'),
-      AiFirm.modal => await _modal(model, key.trim(), system, text, jpeg),
+      AiFirm.modal => await _modal(model, key.trim(), system, text, images),
     };
     final clean = stripReasoning(raw);
     if (clean.isEmpty) throw EngineError('${model.label} boş cevap verdi.');
@@ -326,7 +329,7 @@ class CloudEngines {
   }
 
   // ------------------------------------------------------------------ Gemini
-  Future<String> _gemini(AiModel m, String key, String system, String text, Uint8List? jpeg) async {
+  Future<String> _gemini(AiModel m, String key, String system, String text, List<Uint8List> images) async {
     final uri = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/${m.id.trim()}:generateContent');
     final body = {
       if (system.isNotEmpty)
@@ -339,7 +342,7 @@ class CloudEngines {
         {
           'role': 'user',
           'parts': [
-            if (jpeg != null)
+            for (final jpeg in images)
               {
                 'inlineData': {'mimeType': 'image/jpeg', 'data': base64Encode(jpeg)},
               },
@@ -359,7 +362,7 @@ class CloudEngines {
   }
 
   // ------------------------------------------------------------------ Claude
-  Future<String> _claude(AiModel m, String key, String system, String text, Uint8List? jpeg) async {
+  Future<String> _claude(AiModel m, String key, String system, String text, List<Uint8List> images) async {
     final body = {
       'model': m.id.trim(),
       'max_tokens': 8000,
@@ -368,7 +371,7 @@ class CloudEngines {
         {
           'role': 'user',
           'content': [
-            if (jpeg != null)
+            for (final jpeg in images)
               {
                 'type': 'image',
                 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(jpeg)},
@@ -398,7 +401,7 @@ class CloudEngines {
     String key,
     String system,
     String text,
-    Uint8List? jpeg, {
+    List<Uint8List> images, {
     required String firm,
     bool ownServer = false,
   }) async {
@@ -407,7 +410,7 @@ class CloudEngines {
       {
         'role': 'user',
         'content': [
-          if (jpeg != null)
+          for (final jpeg in images)
             {
               'type': 'image_url',
               'image_url': {'url': 'data:image/jpeg;base64,${base64Encode(jpeg)}'},
@@ -452,10 +455,10 @@ class CloudEngines {
   // ------------------------------------------------------------------ Modal
   /// Adres "/v1" ile bitiyorsa OpenAI uyumlu görme sunucusu (Qwen3-VL), değilse
   /// kendi materyalinden cevaplayan RAG "sor" adresidir (yalnız metin).
-  Future<String> _modal(AiModel m, String address, String system, String text, Uint8List? jpeg) async {
+  Future<String> _modal(AiModel m, String address, String system, String text, List<Uint8List> images) async {
     final base = address.endsWith('/') ? address.substring(0, address.length - 1) : address;
     if (base.endsWith('/v1')) {
-      return _openAiStyle(Uri.parse('$base/chat/completions'), m, '', system, text, jpeg, firm: 'Modal', ownServer: true);
+      return _openAiStyle(Uri.parse('$base/chat/completions'), m, '', system, text, images, firm: 'Modal', ownServer: true);
     }
     final j = await _json(Uri.parse(base), const {}, {'soru': text}, 'Modal');
     return (j['cevap'] ?? '').toString();

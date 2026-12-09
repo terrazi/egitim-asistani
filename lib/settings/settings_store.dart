@@ -244,6 +244,63 @@ class SettingsStore extends ChangeNotifier {
     await _p.setBool('serialCamera', v);
   }
 
+  // ----------------------------------------------------------- Sınav (tarama) ayarları
+  // Varsayılanlar ve sınırlar Windows programıyla aynıdır.
+
+  /// Bir taramanın süresi (sn; 10–300).
+  int get examScanSeconds => (_p.getInt('examScanSeconds') ?? 60).clamp(10, 300).toInt();
+  Future<void> setExamScanSeconds(int v) async {
+    await _p.setInt('examScanSeconds', v.clamp(10, 300).toInt());
+  }
+
+  /// Saniyede seçilen kare (1–4).
+  int get examScanRate => (_p.getInt('examScanRate') ?? 2).clamp(1, 4).toInt();
+  Future<void> setExamScanRate(int v) async {
+    await _p.setInt('examScanRate', v.clamp(1, 4).toInt());
+  }
+
+  /// Yapay zekaya saniyede en çok giden kare (1 ya da 2); kamera hızlı kaydıysa ikinci kare de gider.
+  int get examSentPerSecond => (_p.getInt('examSentPerSecond') ?? 1).clamp(1, 2).toInt();
+  Future<void> setExamSentPerSecond(int v) async {
+    await _p.setInt('examSentPerSecond', v.clamp(1, 2).toInt());
+  }
+
+  /// Benzer ve bulanık kareleri azalt.
+  bool get examThinFrames => _p.getBool('examThinFrames') ?? true;
+  Future<void> setExamThinFrames(bool v) async {
+    await _p.setBool('examThinFrames', v);
+  }
+
+  /// Cevapları sesli oku.
+  bool get examReadAnswers => _p.getBool('examReadAnswers') ?? true;
+  Future<void> setExamReadAnswers(bool v) async {
+    await _p.setBool('examReadAnswers', v);
+  }
+
+  /// Cevaplar arasında beklenen süre (sn; 0–10).
+  int get examAnswerGap => (_p.getInt('examAnswerGap') ?? 2).clamp(0, 10).toInt();
+  Future<void> setExamAnswerGap(int v) async {
+    await _p.setInt('examAnswerGap', v.clamp(0, 10).toInt());
+  }
+
+  /// PDF dosyası bir istekte en çok bu kadar sayfa olarak gönderilir (1–20).
+  int get examPdfPages => (_p.getInt('examPdfPages') ?? 2).clamp(1, 20).toInt();
+  Future<void> setExamPdfPages(int v) async {
+    await _p.setInt('examPdfPages', v.clamp(1, 20).toInt());
+  }
+
+  /// Programın talimatına eklenen kullanıcı notu.
+  String get examExtraInstruction => _p.getString('examExtraInstruction') ?? '';
+  Future<void> setExamExtraInstruction(String v) async {
+    await _p.setString('examExtraInstruction', v);
+  }
+
+  /// Süren sınav oturumu (cevaplar, sıradaki soru): program kapanıp açılınca kaldığı yerden devam eder.
+  String? get examSession => _p.getString('examSession');
+  Future<void> setExamSession(String v) async {
+    await _p.setString('examSession', v);
+  }
+
   /// Kullanıcının dosyadan (PDF, Word, metin) yüklediği sorular: her satır bir
   /// soru (sorular.jsonl biçimi; bkz. rag/question_import.dart).
   String get userQuestions => _p.getString('userQuestions') ?? '';
