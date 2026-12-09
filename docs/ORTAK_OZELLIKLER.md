@@ -75,8 +75,46 @@ sürümlerde model başına bekleme süresi ayarı var).
 
 Soruyu görmek için cihazdaki yazı tanıma kullanılır: Windows'ta Windows'un kendi OCR'ı (PowerShell köprüsü), telefonlarda ML Kit.
 İkisi de gerçek cihazda denenmedi; yazı tanıma çalışmazsa program bunu söyler ve tarama süre dolunca / "Başla" ile başlar.
-Henüz taşınmayan parçalar: her 10 saniyede geçen süre anonsu ve 30 saniyelik sayfa denetimi ("Birinci sayfa tamam…"), cevapsız
-kalan taramayı yeniden gönderme penceresi, "soru neden görülmüyor" anonsları (bozulma, netlik, kadraj).
+Henüz taşınmayan parçalar: cevapsız kalan taramayı yeniden gönderme penceresi, "soru neden görülmüyor" anonsları (bozulma, netlik, kadraj).
+
+### 1d. Taramada süre anonsu ve sayfa denetimi (eski iPhone Sesli Kontrol'ün toplu çekim ritmi; 9.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| Ayar "Taramada süre anonsu ve sayfa denetimi" (varsayılan kapalı; kapalıyken kalan süre 30 ve 10 sn'de söylenir) | ✔ | ✔ | ✔ | T |
+| Her 10 saniyede geçen süre söylenir | ✔ | ✔ | ✔ | T |
+| Her 30 saniyede sayfa denetimi: "Birinci sayfa tamam. Görülen sorular: … Sonraki sayfaya geçin." | ✔ | ✔ | ✔ | T (kural özdeş) |
+| Sayfa kötüyse neden adıyla söylenir (bulanıklık / blok bozulmaları / yeterli görüntü gelmedi) ve o sayfa için bir kez 30 sn daha verilir | ✔ | ✔ | ✔ | T |
+
+### 1e. Soruyu sesle okuma ve ortak paragraf (eski iPhone Sesli Kontrol; 9.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| "Soruyu sesle oku" düğmesi / "soru oku" komutu: soru sesli okunur, "Cevapla" ya da "Gönder" denince yapay zekaya gider | ✔ | ✔ | ✔ | T; mikrofon ve yazıya dökme **G** |
+| "Cevapla" denmese de ayardaki süre (15 sn) kadar sessizlikte okuma biter | ✔ | ✔ | ✔ | G |
+| Yazıya dökülen metin her zaman gider; ses kaydı da gider (ayar; yalnız Sınav için tek firma Gemini seçiliyken) | ✔ | ✔ | ✔ | T |
+| Sistem talimatı eski programdakiyle aynı (dikte hatalarına ve İngilizce telaffuza hoşgörü; şık sözcükleri) | ✔ | ✔ | ✔ | T (üretilen metin) |
+| "Ortak paragraf": paragraf okunur ("Tamam"), hangi sorulara ait olduğu sorulur ("beş altı yedi, Tamam"); o sorularla birlikte gider | ✔ | ✔ | ✔ | T |
+| Numaralar iki kez anlaşılmazsa paragraf sıradaki soru için kaydedilir; bütün soruları cevaplanınca paragraf bırakılır | ✔ | ✔ | ✔ | T |
+| Program kapanıp açılınca kayıtlı ortak paragraf da geri gelir | ✔ | ✔ | ✔ | T |
+| "Ne duydun": okunan sorunun yazıya dökülmüş hâli (uzunsa son 30 sözcük) | ✔ | ✔ | ✔ | T |
+| "Son soruyu sil": onay sorulur; silinince aynı numara yeniden okunabilir | ✔ | ✔ | ✔ | T |
+
+Eski programdan farklar (bilerek sadeleştirildi): mikrofon sürekli açık durmaz, her soru için "soru oku" denir (ya da düğmeye basılır);
+numarası okunmayan soruya ayrıca "numarasını söyleyin" diye sorulmaz, sıradaki numara verilir; "soruyu iptal et", "soruyu atla",
+"son cümleyi sil" ve numara düzeltme (bir kaydın numarasını değiştirme) yoktur; İngilizce için ikinci tanıyıcı yoktur (ses kaydı gider).
+Windows'ta yazıya dökme programın içindeki Vosk modeliyle, telefonlarda Whisper modeliyle yapılır.
+
+### 1f. Tek soru çekimi (eski iPhone Sesli Kontrol'ün "kamera ile çekilen soru"su; 9.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| "Soruyu çek" düğmesi / komutu: kameranın önündeki tek soru kısa süre (ayar: 10 sn) çekilir, yalnız o soru cevaplanır | ✔ | ✔ | ✔ | T |
+| Talimat: ortadaki soru cevaplanır, kenarlardan yarım görünen komşu sorular yok sayılır (eski programdaki metin) | ✔ | ✔ | ✔ | T (üretilen metin) |
+| Sesle okutulan ortak paragraf, çekilen soruyla birlikte gider | ✔ | ✔ | ✔ | T |
+
+Eski programdan farklar: video gönderilmez (ardışık fotoğrafların PDF'i gider), ortak paragraf kamerayla çekilmez (sesle okutulur),
+çekimden önce kadrajı sesle tarif eden konumlandırma yoktur.
 
 ## 2. Kamera
 
@@ -97,6 +135,7 @@ Gerçek kamerayla denenmedi; ilk denemede sorun çıkarsa günlükle birlikte bi
 | Ekranı kilitle (dokunma/fare/klavye kapalı; 3 sn basılı tutunca açılır), karartma | ✔ | ✔ | ✔ | T |
 | "Programı kapat" düğmesi | ✔ | ✔ | ✔ | T |
 | Kapanma engeli (yalnız "Programı kapat" ile kapanır) | ✔ pencere kapatılamaz | ✔ geri tuşu + ekran sabitleme | ◐ iOS uygulamanın kapatılmasını engelletmez | T; G |
+| Canlı ön izlemeyi kapat (pil tasarrufu; tercih, varsayılan kapalı): görüntü ekrana çizilmez, tarama ve çekim aynen çalışır | ✔ | ✔ | ✔ | T (Windows); G |
 | Kapanınca yeniden açma | ✔ gözcü süreç (çökmede) | ◐ Modlar ve Rutinler | ◐ Kestirmeler otomasyonu + "Yeniden açılsın mı" eylemi | T (Windows); G |
 
 ## 4. Eğitim bölümü
@@ -114,18 +153,28 @@ Gerçek kamerayla denenmedi; ilk denemede sorun çıkarsa günlükle birlikte bi
 Eğitim Asistanı'ndan gelen kitaplık özellikleri (Kitaplarım, Bilgi Bankası, telefondaki model) yalnız telefonlardadır;
 Windows'a taşınmadı.
 
-## 5. Eski iPhone Sesli Kontrol'de olup üç yeni sürümde HENÜZ olmayan özellikler (taşınıyor)
+## 5. Eski iPhone Sesli Kontrol'de olup üç yeni sürümde olmayan özellikler
 
-Bunlar Windows Sesli Kontrol 4.12'de de yoktu; yeni iPhone sürümü Flutter ile yeniden yazıldığı için taşınmadılar:
+Taşınanlar yukarıda (1b–1f, Koruma). Aşağıdakiler üç yeni sürümde yoktur:
 
-- Çekim kipleri: tek soru / paragraf çekimi, toplu çekim (sayfa sayfa), "kamera açılırken soru mu paragraf mı diye sor".
-- Sesle konumlandırma: kadrajı tarif et, parlama uyarısı, sayfa kenarı algılama, yalnız belge çek, belgeyi otomatik
-  düzelt ve kırp, yazının yönünü bul, birkaç net kareyi birleştir, hareket takibi, güçlü yazı okuma.
-- Sesle soru okuma kipi (soruyu sesli okuyup "Cevapla" deme), ortak paragraf, eksik numarayı sor, sıradaki soruyu sor,
-  soruyu iptal et / atla / son soruyu sil, numara düzeltme, "ne duydun", "son cümleyi sil".
-- Kamera/gönderim durumunu söyle, sesli raporlar (internet, mikrofon, kulaklık, ses, kamera, şarj, ısı, bellek), sesle ayar komutları.
-- Kesintiden sonra akıllı devam, anında tespit (mikrofon ve internet nabzı), kamera denetim aralığı.
-- Bağlantı onarma kestirmeleri (kamera Wi-Fi'si, hücresel veri, Bluetooth, sistemi sıfırla, kulaklık düzeltme).
-- Videoyu Gemini'ye gönder, sesi gönder, İngilizce dikte, cevabı Gemini sesiyle oku, telefon sesi seçimi.
-- En iyi model denetçi olsun, büyük PDF'i dosya olarak yükle, eski kayıtları sil, kamera pili bilgisi.
-- Toplu çekimde süre anonsu ve sayfa denetimi, cevapsız taramayı yeniden gönderme, "soru neden görülmüyor" anonsları.
+**Henüz taşınmadı:**
+
+- Sesle konumlandırma: kadrajı tarif et, parlama uyarısı, sayfa kenarı algılama, yalnız belge çek, belgeyi otomatik düzelt ve kırp,
+  yazının yönünü bul, birkaç net kareyi birleştir, hareket takibi.
+- Sesli soru okumada: sürekli açık mikrofon, eksik numarayı sor, soruyu iptal et / atla, "son cümleyi sil", numara düzeltme, İngilizce dikte.
+- Sesli raporlar (internet, mikrofon, kulaklık, ses, kamera, şarj, ısı, bellek) ve sesle ayar komutları.
+- Anında tespit (mikrofon ve internet nabzı), kamera denetim aralığı, kamera pili bilgisi.
+- Bağlantı onarma kestirmeleri (kamera Wi-Fi'si, hücresel veri, Bluetooth, sistemi sıfırla, kulaklık düzeltme): iPhone'un Kestirmeler
+  uygulamasına özgüdür; Windows ve Samsung'da karşılığı yoktur.
+- Videoyu yapay zekaya gönderme, kamerayla ortak paragraf çekimi, eski kayıtları silme.
+- Cevapsız taramayı yeniden gönderme penceresi, "soru neden görülmüyor" anonsları.
+
+**Yeni sürümlerde başka biçimde var:**
+
+- "En iyi model denetçi olsun": çoklu (yarış) modunda üst sıradaki model sonradan cevap verirse cevap yenilenir ve yeniden okunur.
+- Kesintiden sonra devam: cevaplar, bölüm ve ortak paragraf saklanır; program açılınca kaldığı yerden sürer.
+
+**Bilerek taşınmadı:**
+
+- "Son fotoğrafı ana ekranda gösterme": çekilen soruyu ekrandan gizlemekten başka işlevi yoktur (pil etkisi yok).
+- "Yapay zeka 3 dakikada cevap vermezse beklemeyi bırak": yeni sürümlerde model başına bekleme süresi ayarı vardır.

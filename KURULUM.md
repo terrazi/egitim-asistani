@@ -142,6 +142,19 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   okununca sıradaki soruyu ister; soru görülünce, en geç 45 saniye sonra yeni tarama başlar. Eksik kalan soruları hatırlatır;
   soru sayısı girilmişse (Ayarlar > Sınav > Otomatik tarama) o sayıya ulaşınca cevapları baştan okur ve sınavı tamamlar.
   "Başla" beklemeden başlatır, "Durdur" bitirir. Soruyu görmek için telefondaki yazı tanıma kullanılır (internet gerekmez).
+- **Taramada süre anonsu ve sayfa denetimi** (Ayarlar > Sınav > Tarama; varsayılan kapalı): açıkken her 10 saniyede geçen süre
+  söylenir; her 30 saniyede o sayfanın görüntülerine bakılır ("Birinci sayfa tamam. Sonraki sayfaya geçin."); sayfa bulanık ya da
+  bozuksa nedeni söylenir ve o sayfa için bir kez 30 saniye daha verilir.
+- **Soruyu sesle oku** (Sınav sekmesindeki düğme; sesle "soru oku"): program "Dinliyorum" der. Soruyu şıklarıyla sesli oku, bitince
+  **"Cevapla"** de (demesen de 15 saniye sessizlikte biter). Yazıya dökülen metin yapay zekaya gider; Sınav için yalnız Gemini
+  seçiliyse ses kaydı da gider (Ayarlar > Sınav > Soruyu sesle okuma). Okumaya **"Ortak paragraf"** diye başlarsan paragrafı okuyup
+  "Tamam" de; program hangi sorular için olduğunu sorar ("beş altı yedi, Tamam"); paragraf o sorularla birlikte gider.
+  **"Ne duydun"** okuduğun sorunun yazıya dökülmüş hâlini söyler; **"Son soruyu sil"** en son cevabı onay alarak siler.
+- **Soruyu çek** (düğme; sesle "soruyu çek"): kameranın önündeki tek soruyu 10 saniye çeker (Ayarlar > Sınav > Tarama: *Tek soru
+  çekim süresi*) ve yalnız o soruyu cevaplar. Soruyu görüntünün ortasında tut.
+- **Pil tasarrufu:** Ayarlar → Koruma → *Canlı ön izlemeyi kapat* açıkken kamera görüntüsü ekrana çizilmez; tarama, çekim ve
+  cevaplama aynen çalışır (pili çabuk biten iPhone 12 mini için uygundur). *Ekran kilitliyken ekranı karart* da aynı yerdedir.
+  İkisi de tercihtir.
 - **Ekran kilidi:** ana ekrandaki ya da Sınav sekmesindeki kilit düğmesi bütün dokunuşları kapatır; program, ses ve
   tarama çalışmaya devam eder. Kilidi açmak için alttaki düğmeye **3 saniye basılı tut**. Samsung'da kilit açıkken
   ekran ayrıca sabitlenir (ilk seferde Android onay ister); Ana ekran ve Son uygulamalar tuşları çalışmaz.
