@@ -301,6 +301,10 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Cevapları sesli oku.
+  /// "Soruyu çek": tek soru çekiminin süresi (sn).
+  int get examCaptureSeconds => (_p.getInt('examCaptureSeconds') ?? 10).clamp(3, 30).toInt();
+  Future<void> setExamCaptureSeconds(int v) => _setInt('examCaptureSeconds', v.clamp(3, 30).toInt());
+
   /// Sesle okunan soruda ses kaydını da gönder (yalnız tek firma Gemini seçiliyken; asıl kaynak odur).
   bool get examDictationAudio => _p.getBool('examDictationAudio') ?? true;
   Future<void> setExamDictationAudio(bool v) => _setBool('examDictationAudio', v);

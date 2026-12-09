@@ -52,6 +52,16 @@ String pageText(int expected, int pages, List<String> labels, {String extra = ''
   return text;
 }
 
+/// Kamerayla çekilen tek soru için kullanıcı mesajı (Windows: capture_text).
+String captureText(int expected, int pages, {String extra = '', String passage = ''}) {
+  var text = 'İpucu: soru numarası görüntüden okunamazsa bu soruyu Soru $expected say. Numara okunuyorsa sıraya değil okunan numaraya uy.';
+  text += "\n\nBu mesajda sorunun $pages sayfalık PDF'i (saniyede bir çekilmiş ardışık fotoğraflar) var. Görüntülerin ortasındaki soruyu cevapla; "
+      'kenarlardan yarım görünen diğer soruları dikkate alma.';
+  if (extra.trim().isNotEmpty) text += '\n\nKullanıcının ek talimatı: ${extra.trim()}';
+  if (passage.trim().isNotEmpty) text += '\n\n${passage.trim()}';
+  return text;
+}
+
 /// PDF dosyası için kullanıcı mesajı. [pages]: (ilk, son, toplam) verilirse bu PDF'in belgenin
 /// bir parçası olduğu söylenir.
 String docText(int? expected, {String name = '', String extra = '', (int, int, int)? pages}) {

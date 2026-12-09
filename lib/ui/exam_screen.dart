@@ -285,6 +285,12 @@ class _ExamScreenState extends State<ExamScreen> {
         } else {
           unawaited(_flow.sayLast());
         }
+      case ExamCommand.capture:
+        if (_flow.busy) {
+          why = busyText;
+        } else {
+          unawaited(_capture());
+        }
       case ExamCommand.dictate:
         if (_flow.busy) {
           why = busyText;
@@ -417,6 +423,17 @@ class _ExamScreenState extends State<ExamScreen> {
       source.captureJpeg,
       sighter: s.settings.examSeriesGuidance ? await _sighter(source) : null,
     );
+  }
+
+  /// "Soruyu çek": kameranın önündeki tek soru.
+  Future<void> _capture() async {
+    await _openCamera();
+    final source = _source;
+    if (source == null) {
+      _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
+      return;
+    }
+    await _flow.startCapture(source.captureJpeg);
   }
 
   /// Otomatik tarama: karedeki soruyu görmek için telefondaki yazı tanıma kullanılır (yoksa tarama süreyle / "Başla" ile başlar).
@@ -590,6 +607,11 @@ class _ExamScreenState extends State<ExamScreen> {
                 runSpacing: 8,
                 children: [
                   OutlinedButton(
+                    key: const Key('examCapture'),
+                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.capture),
+                    child: const Text('Soruyu çek'),
+                  ),
+                  OutlinedButton(
                     key: const Key('examDictate'),
                     onPressed: _flow.busy ? null : () => runCommand(ExamCommand.dictate),
                     child: const Text('Soruyu sesle oku'),
@@ -676,7 +698,7 @@ class _ExamScreenState extends State<ExamScreen> {
                   child: Text(
                     'Sesli komutlar: “taramayı başlat”, “durdur”, “PDF gönder”, “tekrar oku”, “yeni test”, “durum”, '
                     '“cevapları tekrarla”, “son cevabı tekrarla”, “beşinci sorunun cevabını tekrarla”, “cevapsız soruları söyle”, '
-                    '“bölümü tamamla”, “testi bitir”, “otomatik başlat”, “yardım”, “bir daha söyle”, “soru oku”, “ne duydun”, “son soruyu sil”.'
+                    '“bölümü tamamla”, “testi bitir”, “otomatik başlat”, “yardım”, “bir daha söyle”, “soruyu çek”, “soru oku”, “ne duydun”, “son soruyu sil”.'
                     '${_heard.isEmpty ? '' : ' Duyulan: $_heard'}',
                     style: theme.textTheme.bodySmall,
                   ),

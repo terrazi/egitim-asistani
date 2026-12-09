@@ -311,6 +311,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           _IntChoice(
+            label: 'Tek soru çekim süresi (sn)',
+            value: st.examCaptureSeconds,
+            values: const [3, 5, 8, 10, 15, 20, 30],
+            onChanged: (v) async {
+              await st.setExamCaptureSeconds(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          _IntChoice(
             label: 'Saniyede seçilen kare',
             value: st.examScanRate,
             values: const [1, 2, 3, 4],

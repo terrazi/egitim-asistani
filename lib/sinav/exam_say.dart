@@ -569,3 +569,13 @@ String spokenUserText(String question, int expected, {bool hasAudio = false}) {
 /// Ortak paragraf soruyla birlikte gider.
 String withPassage(String question, String passage, List<int> numbers) =>
     'Ortak paragraf (${listText(numbers)} numaralı sorular için ortaktır; soruyu bu paragrafa göre çöz):\n$passage\n\nŞimdi sorulan soru:\n$question';
+
+// ================= Tek soru çekimi (Windows: sk/say.py; eski iPhone Sesli Kontrol: kamera ile çekilen soru) =================
+const String sayCaptureSending = 'Soru çekildi. Gönderiliyor.';
+
+String captureStarted(int seconds) => 'Soru çekiliyor. $seconds saniye. Soruyu görüntünün ortasında tutun.';
+
+/// Sesle okutulan ortak paragraf, kamerayla çekilen soruyla birlikte gider.
+String passageForCapture(String passage, List<int> numbers) =>
+    'Kullanıcı bu paragrafı sesle okuttu; ${listText(numbers)} numaralı sorular için ortaktır. Çekilen soru bu numaralardan biriyse '
+    'paragrafa göre çöz, değilse paragrafı yok say.\nOrtak paragraf (dikte metni, hatalı olabilir; fotoğraftaki yazı varsa onu esas al):\n$passage';

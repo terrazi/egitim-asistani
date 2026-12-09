@@ -175,6 +175,8 @@ eq("[sayListeningNow, sayNoQuestionHeard, sayNextQuestion, sayPassagePrompt, say
    [S.LISTENING_NOW, S.NO_QUESTION_HEARD, S.NEXT_QUESTION, S.PASSAGE_PROMPT, S.PASSAGE_TAKEN, S.PASSAGE_TARGETS_AGAIN, S.PASSAGE_EMPTY,
     S.NOTHING_TO_DELETE_LAST, S.DELETE_CANCELLED, S.NOTHING_HEARD, S.NO_LISTENER])
 eq("[sendWords, finishWords]", [list(S.SEND_WORDS), list(S.FINISH_WORDS)])
+eq("[sayCaptureSending, captureStarted(10), passageForCapture('metin', [5, 6, 7])]",
+   [S.CAPTURE_SENDING, S.capture_started(10), S.passage_for_capture("metin", [5, 6, 7])])
 phrases = out
 
 print("// BU DOSYA ÜRETİLMİŞTİR (tools/otomatik_sinama_uret.py); elle değiştirmeyin.")

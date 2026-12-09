@@ -1060,24 +1060,40 @@ class ExamFlow extends ChangeNotifier {
     await _scan(grab, sighter: sighter);
   }
 
-  /// Tek tarama (otomatik taramada art arda çağrılır).
+  /// "Soruyu çek": kameranın önündeki TEK soru kısa süre çekilir ve yalnız o soru cevaplanır (kenarlardaki komşu sorular yok sayılır).
+  Future<void> startCapture(Future<Uint8List?> Function() grab) async {
+    if (busy) return;
+    if (!_modelsReady()) return;
+    _cancel = false;
+    error = '';
+    notes.clear();
+    await _scan(grab, single: true);
+  }
+
+  /// Tek tarama (otomatik taramada art arda çağrılır). [single]: tek soru çekimi.
   Future<void> _scan(
     Future<Uint8List?> Function() grab, {
     Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
+    bool single = false,
   }) async {
     await _beginExam();
-    final seconds = s.settings.examScanSeconds, rate = s.settings.examScanRate;
+    final seconds = single ? s.settings.examCaptureSeconds : s.settings.examScanSeconds, rate = s.settings.examScanRate;
     final collector = ScanCollector(seconds.toDouble(), rate: rate);
     scanLeft = seconds;
-    _set(ExamPhase.scanning, 'Tarama sürüyor: kamerayı sayfaların üzerinde yavaşça gezdirin.');
-    await _say('Tarama başladı. $seconds saniye.');
+    if (single) {
+      _set(ExamPhase.scanning, 'Soru çekiliyor: soruyu görüntünün ortasında tutun.');
+      await _say(captureStarted(seconds));
+    } else {
+      _set(ExamPhase.scanning, 'Tarama sürüyor: kamerayı sayfaların üzerinde yavaşça gezdirin.');
+      await _say('Tarama başladı. $seconds saniye.');
+    }
     final cues = [for (final c in scanCues) if (c < seconds) c];
     final watch = Stopwatch()..start();
     double now() => watch.elapsedMicroseconds / 1e6;
     var lastFrame = now();
     // Süre anonsu ve sayfa denetimi (ayar): her 10 saniyede geçen süre söylenir; her 30 saniyenin (bir sayfalık tarama) sonunda o sayfanın
     // karelerine bakılır: iyiyse "… sayfa tamam", kötüyse nedeni söylenir ve o sayfa için bir kez 30 saniye daha verilir.
-    final guided = s.settings.examSeriesGuidance;
+    final guided = s.settings.examSeriesGuidance && !single;
     var nextSlot = SeriesTiming.slotSeconds;
     var page = 1;
     var pageStart = 0.0;
@@ -1183,6 +1199,20 @@ class ExamFlow extends ChangeNotifier {
         'kamera hızlı kaydığı için ${r.moved} kare fazladan gidiyor)'
         '${pdf == null ? '' : '; PDF ${(pdf.length / 1e6).toStringAsFixed(1)} MB'}';
     if (pdf != null) await _write('tarama_${_clock('')}.pdf', pdf);
+    if (single) {
+      await _say(verdict.bad ? forcedText : sayCaptureSending);
+      final passage = session.hasPassage ? passageForCapture(session.passageText, session.passageAll) : '';
+      await _ask(
+        images,
+        captureSystem,
+        captureText(session.expected, sel.labels.length, extra: s.settings.examExtraInstruction, passage: passage),
+        'soru',
+      );
+      session.passageAnswered(_lastNumbers);
+      await _saveAnswersState();
+      if (!_disposed) notifyListeners();
+      return;
+    }
     await _say(verdict.bad ? forcedText : 'Tarama bitti. Gönderiliyor.');
     final text = pageText(session.expected, sel.labels.length, sel.labels, extra: s.settings.examExtraInstruction);
     await _ask(images, pageSystem, text, 'kamera');

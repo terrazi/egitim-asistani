@@ -763,6 +763,70 @@ void main() {
     flow.dispose();
   });
 
+  testWidgets('Sınav: tek soru çekimi (Soruyu çek): kısa çekim, tek soru talimatı, sesle okutulan paragraf birlikte gider', (tester) async {
+    final s = await services(tester, const {
+      'cloudEnabled': true, 'examScanSeconds': 60, 'examCaptureSeconds': 3, 'examAnswerGap': 0, 'examSpokenProgress': false,
+      'examGapNarration': false,
+    });
+    final cfg = EngineConfig.defaults()
+        .withKey(AiFirm.gemini, 'ANAHTAR')
+        .withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Gemini X', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    final bodies = <Map<String, dynamic>>[];
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
+      bodies.add(jsonDecode(body) as Map<String, dynamic>);
+      return (
+        status: 200,
+        body: jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'text': 'Soru 2, Denizli, dört || Aşağıdakilerden hangisi || bir'},
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    });
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_cekim'));
+    var k = 0;
+    final flow = ExamFlow(
+      s,
+      measure: (jpeg) async => FrameMeasure(
+        400,
+        1.0,
+        Float32List(signatureRows * signatureCols)..fillRange(0, signatureRows * signatureCols, (k++ * 5).toDouble()),
+        null,
+      ),
+      root: () async => dir,
+    );
+    final said = <String>[];
+    flow.onSay = said.add;
+    flow.session.setPassage('bir metin', [2, 3]);
+    var n = 0;
+    Future<Uint8List?> grab() async {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      return Uint8List.fromList([0xFF, 0xD8, n++ & 0xFF]);
+    }
+
+    final watch = Stopwatch()..start();
+    await tester.runAsync(() => flow.startCapture(grab));
+    expect(watch.elapsedMilliseconds, inInclusiveRange(2500, 12000));
+    expect(said, contains(captureStarted(3)));
+    expect(said, contains(sayCaptureSending));
+    final parts = ((bodies.single['contents'] as List).first as Map)['parts'] as List;
+    final text = (parts.last as Map)['text'] as String;
+    expect(text, startsWith('İpucu: soru numarası görüntüden okunamazsa bu soruyu Soru 1 say.'));
+    expect(text, endsWith(passageForCapture('bir metin', [2, 3])));
+    expect(((bodies.single['systemInstruction'] as Map)['parts'] as List).first['text'], startsWith(captureSystem));
+    expect(flow.session.answers[2]!.origin, 'soru');
+    expect(flow.session.passageRemaining, [3]);
+    expect(examCommandOf('Soruyu çek'), ExamCommand.capture);
+    flow.dispose();
+  });
+
   testWidgets('Sınav: sesle soru okuma, ortak paragraf, ne duydun, son soruyu sil (Windows ile aynı akış)', (tester) async {
     final s = await services(tester, const {
       'cloudEnabled': true, 'examReplayGap': 0, 'examAnswerGap': 0, 'examSpokenProgress': false, 'examGapNarration': false,

@@ -85,6 +85,8 @@ print("  test('kullanıcı mesajları Windows programıyla kelimesi kelimesine a
 labels = ["0,0–0,5 sn", "0,5–1,0 sn (bulanık kare)", "1,0–1,5 sn"]
 print("    expect(pageText(7, 3, %s, extra: 'Kısa yaz'), %s);" % (d(labels).replace('"', "'"), d(A.page_text(7, 3, labels, "Kısa yaz"))))
 print("    expect(pageText(1, 2, const []), %s);" % d(A.page_text(1, 2, [])))
+print("    expect(captureText(4, 9), %s);" % d(A.capture_text(4, 9)))
+print("    expect(captureText(1, 3, extra: ' Kısa yaz ', passage: 'Paragraf notu'), %s);" % d(A.capture_text(1, 3, " Kısa yaz ", "Paragraf notu")))
 print("    expect(docText(5, name: 'deneme.pdf', extra: 'not', pages: (3, 4, 10)), %s);" % d(A.doc_text(5, "deneme.pdf", "not", (3, 4, 10))))
 print("    expect(docText(null), %s);" % d(A.doc_text(None)))
 print("  });")
