@@ -115,7 +115,8 @@ class _EnginesScreenState extends State<EnginesScreen> {
           ),
           _NumberTile(
             title: 'Değerlendirilecek cevap sayısı',
-            subtitle: '1: yalnız ilk gelen cevap. 2 ve üzeri: sonraki gelen cevaplar da üstünlüğe göre değerlendirilir.',
+            subtitle: '1: yalnız ilk gelen cevap. 2 ve üzeri: sonraki gelen cevaplar da üstünlüğe göre değerlendirilir. '
+                'En üst sıradaki modelin her zaman beklenmesi için işaretli model sayısına eşitle.',
             value: _cfg.raceCount,
             min: 1,
             max: 12,
