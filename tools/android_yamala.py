@@ -163,6 +163,20 @@ def patch_gradle_properties() -> None:
         print("gradle.properties güncellendi")
 
 
+def patch_icons() -> None:
+    """Uygulama simgesi: tools/simge/android/res altındaki hazır dosyalar projeye kopyalanır
+    (eski tip simge + Android 8 ve sonrası için uyarlanır simge: lacivert zemin + ön katman)."""
+    import shutil
+
+    src = Path(__file__).resolve().parent / "simge" / "android" / "res"
+    dst = ANDROID / "app" / "src" / "main" / "res"
+    if not src.exists():
+        print("simge: tools/simge/android/res yok, varsayılan simge kalıyor")
+        return
+    shutil.copytree(src, dst, dirs_exist_ok=True)
+    print("simge: %d dosya kopyalandı" % sum(1 for p in src.rglob("*") if p.is_file()))
+
+
 def main() -> None:
     if not ANDROID.exists():
         fail("android/ klasörü yok. Önce: flutter create --org com.ornek --project-name egitim_asistani --platforms android .")
@@ -170,6 +184,7 @@ def main() -> None:
     patch_manifest()
     patch_gradle()
     patch_gradle_properties()
+    patch_icons()
     print("\n--- android/app/build.gradle.kts ---")
     print((ANDROID / "app" / "build.gradle.kts").read_text(encoding="utf-8"))
 

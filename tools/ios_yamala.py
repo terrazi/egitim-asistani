@@ -122,3 +122,20 @@ text = pbx.read_text(encoding="utf-8")
 text = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [\d.]+;", f"IPHONEOS_DEPLOYMENT_TARGET = {MIN_IOS};", text)
 pbx.write_text(text, encoding="utf-8")
 print(f"En düşük iOS sürümü: {MIN_IOS}")
+
+# 5) Uygulama simgesi: tools/simge/ios altındaki hazır (opak, tam kare) dosyalar,
+#    Flutter'ın ürettiği AppIcon kümesindeki aynı adlı dosyaların yerine konur.
+icons_src = Path(__file__).resolve().parent / "simge" / "ios"
+icons_dst = IOS / "Runner/Assets.xcassets/AppIcon.appiconset"
+if icons_src.exists() and icons_dst.exists():
+    replaced, missing = 0, []
+    for target in sorted(icons_dst.glob("*.png")):
+        source = icons_src / target.name
+        if source.exists():
+            shutil.copyfile(source, target)
+            replaced += 1
+        else:
+            missing.append(target.name)
+    print(f"Simge: {replaced} dosya değiştirildi" + (f"; karşılığı olmayan: {', '.join(missing)}" if missing else ""))
+else:
+    print("Simge: AppIcon kümesi ya da tools/simge/ios bulunamadı, varsayılan simge kalıyor")
