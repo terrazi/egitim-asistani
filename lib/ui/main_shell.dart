@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
+import 'app_theme.dart';
 import 'ask_screen.dart';
 import 'concepts_screen.dart';
 import 'home_screen.dart';
@@ -11,8 +12,8 @@ import 'settings_screen.dart';
 enum ShellMode { sinav, egitim }
 
 /// Bir modülün içi: alt menüden o modülün bölümleri. Bölümler arasında geçince
-/// açık sohbet ve okuma korunur (IndexedStack). Son düğme ("Modüller") ana
-/// ekrandaki modül seçimine döner.
+/// açık sohbet ve okuma korunur (IndexedStack). Son düğme ("Ana ekran") bölüm
+/// seçimine döner. Her bölüm kendi rengiyle görünür (Sınav mavi, Eğitim yeşil).
 ///  - Sınav : Soru Çöz · Ayarlar
 ///  - Eğitim: Öğrenme · Kitaplarım · Bilgi Bankası · Ayarlar
 class MainShell extends StatefulWidget {
@@ -47,7 +48,7 @@ class _MainShellState extends State<MainShell> {
 
   List<_Section> _build() {
     final s = widget.services;
-    final settings = _Section('ayarlar', Icons.settings_outlined, Icons.settings, 'Ayarlar', SettingsScreen(services: s));
+    final settings = _Section('ayarlar', Icons.tune_outlined, Icons.tune, 'Ayarlar', SettingsScreen(services: s));
     if (widget.mode == ShellMode.sinav) {
       return [
         _Section('ask', Icons.fact_check_outlined, Icons.fact_check, 'Soru Çöz', AskScreen(services: s)),
@@ -90,7 +91,7 @@ class _MainShellState extends State<MainShell> {
 
   void _select(int i) {
     if (i >= _sections.length) {
-      // "Modüller": ana ekrandaki modül seçimine dön.
+      // "Ana ekran": bölüm seçimine dön.
       Navigator.of(context).popUntil((r) => r.isFirst);
       return;
     }
@@ -100,23 +101,27 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: [for (final t in _sections) t.child],
+    final color = widget.mode == ShellMode.sinav ? AppTheme.sinav : AppTheme.egitim;
+    return Theme(
+      data: AppTheme.module(Theme.of(context).brightness, color),
+      child: Scaffold(
+        body: IndexedStack(
+          index: _index,
+          children: [for (final t in _sections) t.child],
+        ),
+        // Klavye açıkken alt menü gizlenir (yazı alanı daralmasın).
+        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : NavigationBar(
+                selectedIndex: _index,
+                onDestinationSelected: _select,
+                destinations: [
+                  for (final t in _sections)
+                    NavigationDestination(icon: Icon(t.icon), selectedIcon: Icon(t.selectedIcon), label: t.label),
+                  const NavigationDestination(icon: Icon(Icons.grid_view_outlined), label: 'Ana ekran'),
+                ],
+              ),
       ),
-      // Klavye açıkken alt menü gizlenir (yazı alanı daralmasın).
-      bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
-          ? null
-          : NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: _select,
-              destinations: [
-                for (final t in _sections)
-                  NavigationDestination(icon: Icon(t.icon), selectedIcon: Icon(t.selectedIcon), label: t.label),
-                const NavigationDestination(icon: Icon(Icons.apps_outlined), label: 'Modüller'),
-              ],
-            ),
     );
   }
 }

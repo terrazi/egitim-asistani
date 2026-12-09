@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../core/exam_timer.dart';
+import 'app_theme.dart';
 import 'main_shell.dart';
 import 'settings_screen.dart';
+import 'widgets.dart';
 
 /// "Eğitim Asistanım" ana ekranı: kullanıcı iki modülden birini seçer.
 ///  - Sınav: soruyu kameradan, sesle ya da yazıyla ver; yapay zeka çözsün.
@@ -119,37 +121,36 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     return Scaffold(
-      appBar: AppBar(
-        actions: [
-          IconButton(tooltip: 'Ayarlar', icon: const Icon(Icons.settings_outlined), onPressed: _openSettings),
-        ],
-      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.school, size: 64, color: theme.colorScheme.primary),
-                  const SizedBox(height: 12),
-                  Text('Eğitim Asistanım', textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
-                  const SizedBox(height: 6),
-                  Text('Hangi bölüme girmek istersin?', textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+                  Row(
+                    children: [
+                      const IconBadge(icon: Icons.school_outlined, size: 44),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text('Eğitim Asistanım', style: theme.textTheme.titleLarge)),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  Text('Hangi bölümü açmak istersin?', style: theme.textTheme.headlineSmall),
                   if (widget.services.settings.examTimerEnabled) ...[
                     const SizedBox(height: 10),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.alarm, size: 18, color: theme.colorScheme.primary),
+                        Icon(Icons.alarm, size: 18, color: muted),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             'Zamanlayıcı: Sınav her gün ${ExamTimer.label(widget.services.settings.examTimerMinutes)} saatinde açılır',
-                            style: theme.textTheme.bodySmall,
+                            style: theme.textTheme.bodySmall?.copyWith(color: muted),
                           ),
                         ),
                       ],
@@ -185,23 +186,32 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 20),
                   _ModuleCard(
                     icon: Icons.fact_check_outlined,
                     title: 'Sınav',
                     subtitle: 'Soruyu kameradan okut, söyle ya da yaz; yapay zeka çözsün ve cevabı okusun.',
-                    background: theme.colorScheme.primaryContainer,
-                    foreground: theme.colorScheme.onPrimaryContainer,
+                    color: AppTheme.sinav,
                     onTap: () => _open(ShellMode.sinav),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   _ModuleCard(
                     icon: Icons.school_outlined,
                     title: 'Eğitim',
                     subtitle: 'Yapay zeka sana soru sorsun, yanlışını açıklasın; kitaplarını ve bilgi bankanı çalış.',
-                    background: theme.colorScheme.tertiaryContainer,
-                    foreground: theme.colorScheme.onTertiaryContainer,
+                    color: AppTheme.egitim,
                     onTap: () => _open(ShellMode.egitim),
+                  ),
+                  const SizedBox(height: 14),
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      leading: Icon(Icons.tune_outlined, color: muted),
+                      title: const Text('Ayarlar'),
+                      subtitle: const Text('Yapay zeka firmaları ve modelleri, kamera, zamanlayıcı, ses'),
+                      trailing: Icon(Icons.chevron_right, color: muted),
+                      onTap: _openSettings,
+                    ),
                   ),
                 ],
               ),
@@ -213,48 +223,51 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
   }
 }
 
+/// Ana ekrandaki bölüm kartı: bölümün rengiyle simge, başlık ve kısa açıklama.
 class _ModuleCard extends StatelessWidget {
   const _ModuleCard({
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.background,
-    required this.foreground,
+    required this.color,
     required this.onTap,
   });
   final IconData icon;
   final String title;
   final String subtitle;
-  final Color background;
-  final Color foreground;
+  final Color color;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(20),
+    final tone = ColorScheme.fromSeed(seedColor: color, brightness: theme.brightness);
+    return Card(
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(18),
           child: Row(
             children: [
-              Icon(icon, size: 44, color: foreground),
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(color: tone.primaryContainer, borderRadius: BorderRadius.circular(16)),
+                child: Icon(icon, size: 30, color: tone.onPrimaryContainer),
+              ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: theme.textTheme.headlineSmall?.copyWith(color: foreground)),
+                    Text(title, style: theme.textTheme.titleLarge),
                     const SizedBox(height: 4),
-                    Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: foreground)),
+                    Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: foreground),
+              Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
             ],
           ),
         ),

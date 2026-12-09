@@ -116,13 +116,14 @@ class CloudAnswerer {
 /// Firma modelinden (Gemini, Claude, ChatGPT, Modal) gelen düz metni cevap
 /// kartına çevirir. Her satır ayrı tutulur (çok sorulu sayfada "Soru 1: …",
 /// "Soru 2: …" alt alta görünsün); [note] kartın başında kalın yazılır.
-Answer cloudTextAnswer(String text, {String? note}) {
+Answer cloudTextAnswer(String text, {String? note, String label = 'Yapay zeka · internet'}) {
   final lines = [
     for (final l in text.split('\n'))
       if (l.trim().isNotEmpty) l.trim(),
   ];
   return Answer(
     mode: AnswerMode.uretken,
+    label: label,
     note: note,
     sentences: [
       for (var i = 0; i < lines.length; i++) AnswerSentence(i + 1 < lines.length ? '${lines[i]}\n' : lines[i]),

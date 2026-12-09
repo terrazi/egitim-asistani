@@ -1,0 +1,420 @@
+/// Dosyadan soru yükleme (Eğitim modülü): PDF, Word ya da metin dosyasındaki
+/// çoktan seçmeli sorular Öğrenme'nin soru havuzuna çevrilir.
+///
+/// Kullanıcı yalnız dosyayı seçer; gerisi otomatiktir:
+///  1. Dosyanın metni kurallarla ayrıştırılır (numara, kök, A)-E) şıkları,
+///     "Cevap: C" satırı ya da sondaki "CEVAP ANAHTARI").
+///  2. Düzen karışıksa (kurallar güvenilir sonuç vermezse) metin, Eğitim için
+///     işaretli yapay zekaya gönderilir; o da soruları kelimesini değiştirmeden
+///     düz biçime çevirir.
+///  3. Cevabı dosyada olmayan sorular yapay zekaya çözdürülür ve işaretlenir.
+library;
+
+import 'dart:convert';
+
+class ImportedQuestion {
+  ImportedQuestion({required this.no, required this.stem, required this.options, this.answer = '', this.byAi = false});
+  final int no;
+  final String stem;
+  final Map<String, String> options;
+
+  /// Doğru şık; bilinmiyorsa boş.
+  String answer;
+
+  /// Cevap dosyada yoktu, yapay zeka buldu.
+  bool byAi;
+}
+
+class ImportReport {
+  const ImportReport({required this.questions, required this.usedAi, required this.fromKey, required this.solved});
+
+  /// Bulunan bütün sorular (cevabı belirlenemeyenler dahil).
+  final List<ImportedQuestion> questions;
+
+  /// Sorular yapay zekayla düzenlendi (kurallar yetmedi).
+  final bool usedAi;
+
+  /// Cevabı dosyadan alınan soru sayısı.
+  final int fromKey;
+
+  /// Yapay zekanın çözdüğü soru sayısı.
+  final int solved;
+
+  int get found => questions.length;
+  int get answered => questions.where((q) => q.answer.isNotEmpty).length;
+  int get unanswered => found - answered;
+}
+
+/// Yapay zekaya soran işlev; cevap alınamazsa null.
+typedef AskAi = Future<String?> Function(String prompt, String system);
+
+const importSystem = 'Sen bir sınav sorusu aktarıcısısın. Verilen metin bir sınav dosyasından çıkarılmıştır; düzeni bozuk '
+    'olabilir. İçindeki ÇOKTAN SEÇMELİ soruları düz metne çevir.\n'
+    'Kurallar:\n'
+    '- Soru metnini ve şıkları dosyadaki gibi yaz: kelime değiştirme, kısaltma, ekleme ya da çıkarma yapma.\n'
+    '- Satır sonunda bölünmüş kelimeleri birleştir; karışmış sütunları doğru sıraya koy.\n'
+    '- Sayfa başlığı, altlık, sayfa numarası, kitapçık türü gibi soru dışı yazıları atla.\n'
+    '- Öncülleri (I, II, III) ayrı satırlara yaz.\n'
+    '- Soruları KENDİN ÇÖZME. Cevap yalnız metinde yazıyorsa (cevap anahtarı ya da işaretli şık) yazılır.\n'
+    'Her soruyu tam olarak şu biçimde yaz:\n'
+    '### <soru numarası>\n<soru kökü>\nA) <şık>\nB) <şık>\nC) <şık>\nD) <şık>\nE) <şık>\nCEVAP: <harf, metinde yoksa ?>\n'
+    'Metinde cevap anahtarı varsa en sona tek satır ekle: ANAHTAR: 1-C 2-A 3-E ...\n'
+    'Metinde soru yoksa yalnız YOK yaz. Başka hiçbir şey yazma.';
+
+const solveSystem = 'Sen dikkatli bir sınav çözücüsün. Verilen çoktan seçmeli soruların doğru şıkkını bul.\n'
+    'Her soru için yalnız bir satır yaz: <soru numarası>: <harf>\nAçıklama yazma.';
+
+const _letters = 'ABCDE';
+final _qStart = RegExp(r'^\s*(?:Soru\s*)?(\d{1,3})\s*[\.\)\-:]\s*(.*)$', caseSensitive: false);
+final _option = RegExp(r'^\s*\(?([A-Ea-e])\s*[\)\.]\s*(\S.*)$');
+final _inlineSplit = RegExp(r'\s+(?=\(?[B-E]\)\s*\S)');
+// Aşağıdaki üç kalıp küçük harfe çevrilmiş satırla karşılaştırılır.
+final _answerLine = RegExp(r'^\s*(?:do[ğg]ru\s+)?(?:cevap|yan[ıi]t)\s*[:\-]?\s*\(?([a-e])\)?\s*\.?\s*$');
+final _keyHead = RegExp(r'cevap\s*anahtar|yan[ıi]t\s*anahtar|^\s*cevaplar\s*(?::|$)|^\s*anahtar\s*:');
+final _pageNo = RegExp(r'^\s*(?:sayfa\s*)?\d{1,3}(?:\s*/\s*\d{1,3})?\s*$|^\s*-\s*\d{1,3}\s*-\s*$');
+final _keyPair = RegExp(r'(?<!\d)(\d{1,3})\s*[\.\)\-:]?\s*([A-Ea-e])(?![A-Za-zÇĞİÖŞÜçğıöşü])');
+final _keyNoise = RegExp(r'[\s,;|/\.\-–]');
+final _spaces = RegExp(r'\s+');
+
+String _clean(String text) => text
+    .replaceAll('\r\n', '\n')
+    .replaceAll('\r', '\n')
+    .replaceAll(' ', ' ')
+    .replaceAll('­', '')
+    .replaceAllMapped(RegExp(r'([A-Za-zÇĞİÖŞÜçğıöşü])-\n(?=[a-zçğıöşü])'), (m) => m.group(1) ?? '');
+
+String _join(Iterable<String> lines) =>
+    lines.map((l) => l.trim()).where((l) => l.isNotEmpty).join(' ').replaceAll(_spaces, ' ').trim();
+
+bool _isKeyLine(String line) =>
+    _keyPair.allMatches(line).length >= 3 && line.replaceAll(_keyPair, '').replaceAll(_keyNoise, '').isEmpty;
+
+/// Metindeki cevap anahtarı: soru numarası -> harf. "CEVAP ANAHTARI" başlığından
+/// sonraki ya da yalnız "1-C 2-A 3-D" çiftlerinden oluşan satırlar okunur.
+Map<int, String> findAnswerKey(String text) {
+  final key = <int, String>{};
+  var inKey = false;
+  for (final raw in _clean(text).split('\n')) {
+    var line = raw;
+    if (_keyHead.hasMatch(line.toLowerCase())) {
+      inKey = true;
+      final i = line.indexOf(':');
+      line = i >= 0 ? line.substring(i + 1) : '';
+    }
+    if (!inKey && !_isKeyLine(line)) continue;
+    for (final m in _keyPair.allMatches(line)) {
+      key.putIfAbsent(int.parse(m.group(1)!), () => m.group(2)!.toUpperCase());
+    }
+  }
+  return key;
+}
+
+class _Draft {
+  _Draft(this.no, String first) {
+    if (first.trim().isNotEmpty) stem.add(first);
+  }
+  final int no;
+  final List<String> stem = [];
+  final Map<String, String> options = {};
+  String answer = '';
+}
+
+/// Düz metindeki soruları ayrıştırır (cevabı bulunamayanların cevabı boştur).
+List<ImportedQuestion> parseQuestionText(String text) {
+  final out = <ImportedQuestion>[];
+  _Draft? cur;
+  String? lastOpt;
+  var inKey = false;
+
+  void close(_Draft? c) {
+    if (c == null || c.stem.isEmpty || c.options.length < 2) return;
+    out.add(ImportedQuestion(
+      no: c.no,
+      stem: _join(c.stem),
+      options: {for (final e in c.options.entries) e.key: _join([e.value])},
+      answer: c.answer,
+    ));
+  }
+
+  for (final raw in _clean(text).split('\n')) {
+    final line = raw.trim();
+    if (line.isEmpty || _pageNo.hasMatch(line.toLowerCase())) continue;
+    final low = line.toLowerCase();
+    if (_keyHead.hasMatch(low)) {
+      inKey = true;
+      continue;
+    }
+    if (inKey || _isKeyLine(line)) continue;
+    final c = cur;
+    final am = _answerLine.firstMatch(low);
+    if (am != null && c != null && c.options.isNotEmpty) {
+      c.answer = am.group(1)!.toUpperCase();
+      lastOpt = null;
+      continue;
+    }
+    final qm = _qStart.firstMatch(line);
+    if (qm != null) {
+      final no = int.parse(qm.group(1)!);
+      // Yeni soru: ilk soru ya da önceki sorunun şıkları tamamlanmışsa (kökteki
+      // "1. Dünya Savaşı" gibi satırlar yeni soru sayılmaz).
+      final fresh = c == null ||
+          (c.options.length >= 2 &&
+              (no == c.no + 1 || no == 1 || (c.options.length >= 4 && no > c.no && no - c.no <= 5)));
+      if (fresh) {
+        close(c);
+        cur = _Draft(no, qm.group(2) ?? '');
+        lastOpt = null;
+        continue;
+      }
+    }
+    if (c == null) continue;
+    final om = _option.firstMatch(line);
+    final expected = c.options.length < 5 ? _letters[c.options.length] : null;
+    if (om != null && expected != null && om.group(1)!.toUpperCase() == expected) {
+      // Aynı satırda birden çok şık olabilir: "A) x   B) y   C) z"
+      for (final piece in line.split(_inlineSplit)) {
+        final pm = _option.firstMatch(piece);
+        final next = c.options.length < 5 ? _letters[c.options.length] : null;
+        final prev = lastOpt;
+        if (pm != null && next != null && pm.group(1)!.toUpperCase() == next) {
+          lastOpt = next;
+          c.options[next] = pm.group(2)!.trim();
+        } else if (prev != null) {
+          c.options[prev] = '${c.options[prev] ?? ''} ${piece.trim()}';
+        }
+      }
+      continue;
+    }
+    final prev = lastOpt;
+    if (prev != null) {
+      c.options[prev] = '${c.options[prev] ?? ''} $line';
+    } else {
+      c.stem.add(line);
+    }
+  }
+  close(cur);
+  final key = findAnswerKey(text);
+  for (final q in out) {
+    final k = key[q.no];
+    if (q.answer.isEmpty && k != null && q.options.containsKey(k)) q.answer = k;
+  }
+  return out;
+}
+
+/// Kurallarla ayrıştırma güvenilir mi: soru var, şıklar tam, numaralar ardışık.
+bool importQuality(List<ImportedQuestion> qs) {
+  final n = qs.length;
+  if (n == 0) return false;
+  final full = qs.where((q) => q.options.length >= 4 && q.stem.length >= 10).length;
+  var steps = 0;
+  for (var i = 1; i < n; i++) {
+    if (qs[i].no == qs[i - 1].no + 1 || qs[i].no == 1) steps++;
+  }
+  return full >= 0.9 * n && (n == 1 || steps >= 0.9 * (n - 1));
+}
+
+final _aiKeyLine = RegExp(r'^\s*ANAHTAR\s*:\s*(.*)$', caseSensitive: false);
+final _aiHead = RegExp(r'^(?:Soru\s*)?(\d{1,3})\b[\.\):\-]?\s*(.*)$', caseSensitive: false);
+final _aiAnswer = RegExp(r'^CEVAP\s*:\s*\(?([A-Ea-e\?])\)?', caseSensitive: false);
+final _aiBlock = RegExp(r'^\s*#{2,}\s*', multiLine: true);
+
+/// Yapay zekanın [importSystem] biçimindeki cevabını sorulara çevirir.
+({List<ImportedQuestion> questions, Map<int, String> key}) parseAiQuestions(String text) {
+  final key = <int, String>{};
+  final body = <String>[];
+  for (final line in text.replaceAll('\r', '\n').split('\n')) {
+    final m = _aiKeyLine.firstMatch(line);
+    if (m == null) {
+      body.add(line);
+      continue;
+    }
+    for (final p in _keyPair.allMatches(m.group(1) ?? '')) {
+      key.putIfAbsent(int.parse(p.group(1)!), () => p.group(2)!.toUpperCase());
+    }
+  }
+  final out = <ImportedQuestion>[];
+  for (final block in body.join('\n').split(_aiBlock)) {
+    final lines = block.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    if (lines.isEmpty) continue;
+    final head = _aiHead.firstMatch(lines.first);
+    if (head == null) continue;
+    final first = head.group(2) ?? '';
+    final stem = <String>[if (first.isNotEmpty) first];
+    final options = <String, String>{};
+    var answer = '';
+    String? last;
+    for (final line in lines.skip(1)) {
+      final a = _aiAnswer.firstMatch(line);
+      if (a != null) {
+        final letter = a.group(1)!;
+        answer = letter == '?' ? '' : letter.toUpperCase();
+        last = null;
+        continue;
+      }
+      final o = _option.firstMatch(line);
+      final next = options.length < 5 ? _letters[options.length] : null;
+      final prev = last;
+      if (o != null && next != null && o.group(1)!.toUpperCase() == next) {
+        last = next;
+        options[next] = o.group(2)!.trim();
+      } else if (prev != null) {
+        options[prev] = '${options[prev] ?? ''} $line';
+      } else {
+        stem.add(line);
+      }
+    }
+    if (stem.isNotEmpty && options.length >= 2) {
+      out.add(ImportedQuestion(
+        no: int.parse(head.group(1)!),
+        stem: stem.join('\n'),
+        options: options,
+        answer: options.containsKey(answer) ? answer : '',
+      ));
+    }
+  }
+  return (questions: out, key: key);
+}
+
+String _optionLines(ImportedQuestion q) => [
+      for (final l in _letters.split(''))
+        if (q.options.containsKey(l)) '$l) ${q.options[l]}',
+    ].join('\n');
+
+/// Uzun metni, soru başlarından bölerek yaklaşık [size] karakterlik parçalara ayırır.
+List<String> _chunks(String text, int size) {
+  final out = <String>[];
+  final buf = StringBuffer();
+  for (final line in text.split('\n')) {
+    if (buf.length >= size && _qStart.hasMatch(line) || buf.length >= size * 2) {
+      out.add(buf.toString());
+      buf.clear();
+    }
+    buf.writeln(line);
+  }
+  if (buf.toString().trim().isNotEmpty) out.add(buf.toString());
+  return out;
+}
+
+/// Dosya metni -> sorular. [ask] verilmezse yalnız kurallarla ayrıştırılır.
+Future<ImportReport> importQuestions(String text, {AskAi? ask, void Function(String note)? progress}) async {
+  var questions = parseQuestionText(text);
+  var usedAi = false;
+  if (ask != null && !importQuality(questions)) {
+    final chunks = _chunks(_clean(text), 5000);
+    final ai = <ImportedQuestion>[];
+    final key = findAnswerKey(text);
+    for (var i = 0; i < chunks.length; i++) {
+      progress?.call('Yapay zeka soruları düzenliyor: ${i + 1} / ${chunks.length}');
+      final reply = await ask('Aşağıdaki metindeki soruları belirtilen biçimde yaz.\n\n${chunks[i]}', importSystem);
+      if (reply == null) continue;
+      final r = parseAiQuestions(reply);
+      ai.addAll(r.questions);
+      for (final e in r.key.entries) {
+        key.putIfAbsent(e.key, () => e.value);
+      }
+    }
+    for (final q in ai) {
+      final k = key[q.no];
+      if (q.answer.isEmpty && k != null && q.options.containsKey(k)) q.answer = k;
+    }
+    if (ai.isNotEmpty && ai.length >= questions.length) {
+      questions = ai;
+      usedAi = true;
+    }
+  }
+  // Aynı soru iki kez gelmesin.
+  final seen = <String>{};
+  final unique = <ImportedQuestion>[];
+  final nonWord = RegExp(r'[^a-z0-9çğıöşü]+');
+  for (final q in questions) {
+    final sig = q.stem.toLowerCase().replaceAll(nonWord, '');
+    if (seen.add(sig.length > 120 ? sig.substring(0, 120) : sig)) unique.add(q);
+  }
+  final fromKey = unique.where((q) => q.answer.isNotEmpty).length;
+  var solved = 0;
+  if (ask != null) {
+    final todo = unique.where((q) => q.answer.isEmpty).toList();
+    final lineRe = RegExp(r'^\s*(\d{1,3})\s*[:\.\)\-]\s*\(?([A-Ea-e])\b', multiLine: true);
+    for (var start = 0; start < todo.length; start += 8) {
+      final end = start + 8 > todo.length ? todo.length : start + 8;
+      final part = todo.sublist(start, end);
+      progress?.call('Cevap anahtarı olmayan sorular çözülüyor: $end / ${todo.length}');
+      final prompt = [
+        for (var i = 0; i < part.length; i++) '${i + 1}. ${part[i].stem}\n${_optionLines(part[i])}',
+      ].join('\n\n');
+      final reply = await ask(prompt, solveSystem);
+      if (reply == null) continue;
+      final found = <int, String>{
+        for (final m in lineRe.allMatches(reply)) int.parse(m.group(1)!): m.group(2)!.toUpperCase(),
+      };
+      for (var i = 0; i < part.length; i++) {
+        final letter = found[i + 1];
+        if (letter != null && part[i].options.containsKey(letter)) {
+          part[i].answer = letter;
+          part[i].byAi = true;
+          solved++;
+        }
+      }
+    }
+  }
+  return ImportReport(questions: unique, usedAi: usedAi, fromKey: fromKey, solved: solved);
+}
+
+// ----------------------------------------------------------- kayıt (jsonl)
+
+/// Dosya adından ders (set) adı: "Bankacılık_Deneme 1.pdf" -> "Bankacılık Deneme 1".
+String questionSetName(String fileName) {
+  var name = fileName.split('/').last.split('\\').last.trim();
+  name = name.replaceFirst(RegExp(r'\.(pdf|docx|txt)$', caseSensitive: false), '');
+  name = name.replaceAll('_', ' ').replaceAll(_spaces, ' ').trim();
+  if (name.length > 60) name = name.substring(0, 60).trim();
+  return name.isEmpty ? 'Yüklediğim sorular' : name;
+}
+
+/// Sorunun havuz satırı (uygulamayla gelen sorular.jsonl ile aynı biçim).
+String poolLine(ImportedQuestion q, String course) => jsonEncode({
+      'course': course,
+      'sinav': '',
+      'answer': q.answer,
+      'text': '${q.no}. ${q.stem}\n${_optionLines(q)}',
+      'by': q.byAi ? 'ai' : '',
+    });
+
+String _courseOf(String line) {
+  try {
+    final r = jsonDecode(line);
+    if (r is Map) return (r['course'] ?? '').toString();
+  } catch (_) {}
+  return '';
+}
+
+/// Kayıtlı sorulara [course] adlı seti ekler; aynı adlı eski set değişir.
+/// Yalnız cevabı belli sorular kaydedilir.
+String mergeUserQuestions(String existing, String course, List<ImportedQuestion> questions) {
+  final kept = [
+    for (final line in existing.split('\n'))
+      if (line.trim().isNotEmpty && _courseOf(line) != course) line,
+  ];
+  final added = [
+    for (final q in questions)
+      if (q.answer.isNotEmpty) poolLine(q, course),
+  ];
+  return [...kept, ...added].join('\n');
+}
+
+/// Kayıtlı sorulardan [course] adlı seti siler.
+String removeUserQuestionSet(String existing, String course) => [
+      for (final line in existing.split('\n'))
+        if (line.trim().isNotEmpty && _courseOf(line) != course) line,
+    ].join('\n');
+
+/// Kayıtlı setler: ad -> soru sayısı.
+Map<String, int> userQuestionSets(String existing) {
+  final out = <String, int>{};
+  for (final line in existing.split('\n')) {
+    if (line.trim().isEmpty) continue;
+    final c = _courseOf(line);
+    if (c.isNotEmpty) out[c] = (out[c] ?? 0) + 1;
+  }
+  return out;
+}

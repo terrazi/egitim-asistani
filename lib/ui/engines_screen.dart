@@ -198,7 +198,12 @@ class _EnginesScreenState extends State<EnginesScreen> {
             label: 'Model kimliği',
             hint: 'ör. ${_example(firm)}',
             value: m.id,
-            onChanged: (v) => _setModel(firm, i, m.copyWith(id: v.trim())),
+            // Kimlik silinirse işaretler de kalkar (boş yuva işaretli kalmasın).
+            onChanged: (v) => _setModel(
+              firm,
+              i,
+              v.trim().isEmpty ? m.copyWith(id: '', sinav: false, egitim: false) : m.copyWith(id: v.trim()),
+            ),
           ),
           _TextRow(
             key: ValueKey('name-$id'),
@@ -247,7 +252,7 @@ class _EnginesScreenState extends State<EnginesScreen> {
       };
 }
 
-/// Yazı alanı: odak kaybedilince ya da "bitti" denince kaydeder.
+/// Yazı alanı: her değişiklik anında kaydedilir (ekrandan çıkınca yazılan anahtar kaybolmasın).
 class _TextRow extends StatefulWidget {
   const _TextRow({super.key, required this.label, required this.hint, required this.value, required this.onChanged});
   final String label;
@@ -294,6 +299,7 @@ class _TextRowState extends State<_TextRow> {
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.done,
+          onChanged: (_) => _commit(),
           onSubmitted: (_) => _commit(),
           decoration: InputDecoration(labelText: widget.label, hintText: widget.hint, isDense: true),
         ),

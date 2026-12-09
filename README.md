@@ -1,10 +1,16 @@
 # Eğitim Asistanım (Flutter; Sınav + Eğitim modülleri)
 
-> **Sürüm 2.0 — "Eğitim Asistanım".** "Sesli Kontrol"ün sınav bölümü ile "Eğitim Asistanı"nın
+> **Sürüm 2.1 — "Eğitim Asistanım".** "Sesli Kontrol"ün sınav bölümü ile "Eğitim Asistanı"nın
 > eğitim bölümü tek uygulamada birleşti.
 >
 > - **Ana ekranda modül seçimi:** *Sınav* (Soru Çöz · Ayarlar) ve *Eğitim* (Öğrenme · Kitaplarım ·
->   Bilgi Bankası · Ayarlar). Alt menüdeki **Modüller** düğmesi ana ekrana döner.
+>   Bilgi Bankası · Ayarlar). Alt menüdeki **Ana ekran** düğmesi bölüm seçimine döner. Her bölümün kendi rengi
+>   vardır (Sınav mavi, Eğitim yeşil). Ayarlar, dokununca açılan başlıklar hâlindedir: Yapay zeka · Sınav ·
+>   Eğitim · Ses · Model paketi · Hakkında.
+> - **Dosyadan soru yükleme** (`lib/rag/question_import.dart`; Öğrenme ekranında sağ üstteki yükleme simgesi):
+>   PDF, Word ya da metin dosyasındaki çoktan seçmeli sorular kurallarla ayrıştırılır (numara, kök, şıklar,
+>   cevap anahtarı); düzen karışıksa Eğitim için işaretli yapay zeka soruları düz biçime çevirir, cevabı
+>   dosyada olmayan soruları çözer. Sorular dosyanın adıyla bir ders olarak havuza eklenir.
 > - **Yapay zeka firmaları** (`lib/rag/cloud_engines.dart`, Ayarlar > Yapay zeka firmaları ve modelleri):
 >   Gemini, Claude, ChatGPT ve Modal. Her firmanın 6 model yuvası vardır; her firmadan bölüm başına en çok
 >   3 model **Sınav** ve/veya **Eğitim** için işaretlenir. Sınav'da işaretli modellere soru (ve kamera

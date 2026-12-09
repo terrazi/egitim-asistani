@@ -275,7 +275,8 @@ class _AskScreenState extends State<AskScreen> {
     // Ayarlar'da Sınav için işaretli firmalar/modeller (yoksa eski yol: Modal RAG / telefon).
     final models = chatty ? const <AiModel>[] : s.activeModels(AiScope.sinav);
     if (models.isEmpty && !s.cloudReady && s.index.isEmpty && s.libraries.isEmpty && !canGeneral && !chatty) {
-      _snack('Önce Kitaplarım sekmesinden bir kitap ekle.');
+      _snack('Cevap verecek kaynak yok: Ayarlar > Yapay zeka firmaları bölümünde Sınav için bir model işaretle '
+          'ya da Eğitim bölümündeki Kitaplarım\'dan kitap ekle.');
       return;
     }
     final previous = _items.where((e) => e.done).map((e) => e.question).lastOrNull;
@@ -292,6 +293,13 @@ class _AskScreenState extends State<AskScreen> {
     final mode = s.settings.interactionMode;
     // Sesli ve görüntülü modda cevap her zaman sesli okunur; hibritte ayar belirler.
     final speaker = (mode == 'hibrit' ? s.settings.autoSpeak : true) ? tts : null;
+    // Durdurulan ya da yerine yeni soru sorulan bir cevabın geç gelen cümleleri okunmaz.
+    final void Function(String sentence)? speak = speaker == null
+        ? null
+        : (t) {
+            if (token == _askToken) speaker.enqueue(t);
+          };
+    _active = ex;
     void onUpdate(Answer partial) {
       if (!mounted) return;
       setState(() => ex.answer = partial);
@@ -305,18 +313,18 @@ class _AskScreenState extends State<AskScreen> {
       Future<Answer> fallback() async {
         if (s.cloudReady && !chatty) {
           try {
-            return await s.cloudAnswerer.answer(q, history: history, onSpeak: speaker?.enqueue);
+            return await s.cloudAnswerer.answer(q, history: history, onSpeak: speak);
           } catch (_) {}
         }
-        return _localAnswer(q, parsed, history, previous, onUpdate, speaker?.enqueue);
+        return _localAnswer(q, parsed, history, previous, onUpdate, speak);
       }
 
       if (models.isNotEmpty) {
         // İşaretli modellere aynı anda sor; ilk gelen okunur, üst sıradaki gelince güncellenir.
         try {
-          a = await _raceAnswer(q, image, models, ex, token, speaker?.enqueue);
+          a = await _raceAnswer(q, image, models, history, ex, token, speak);
         } catch (e) {
-          if (token != _askToken) return;
+          if (token != _askToken) return; // durduruldu ya da yeni soru soruldu
           _snack('Seçili modeller cevap veremedi (${friendlyError(e)}); yedek yola geçiliyor.');
           a = await fallback();
         }
@@ -324,7 +332,10 @@ class _AskScreenState extends State<AskScreen> {
         a = await fallback();
       }
       if (!mounted) return;
+      if (identical(_active, ex)) _active = null;
       setState(() {
+        // Durdurulduysa ya da bu arada yeni soru sorulduysa geç gelen cevap yalnız kendi kartını
+        // tamamlar; ekranın durumuna dokunmaz.
         ex.answer = a;
         ex.done = true;
         if (token == _askToken) {
@@ -337,7 +348,9 @@ class _AskScreenState extends State<AskScreen> {
       });
       _scrollToEnd();
     } catch (e) {
-      if (mounted && token == _askToken && !_bargeBusy) setState(() => _phase = _Phase.idle);
+      if (identical(_active, ex)) _active = null;
+      if (token != _askToken) return; // durduruldu
+      if (mounted && !_bargeBusy) setState(() => _phase = _Phase.idle);
       _snack('Cevap üretilemedi: ${friendlyError(e)}');
       return;
     }
@@ -353,12 +366,19 @@ class _AskScreenState extends State<AskScreen> {
     String q,
     Uint8List? image,
     List<AiModel> models,
+    List<ChatTurn> history,
     _Exchange ex,
     int token,
     void Function(String sentence)? onSpeak,
   ) async {
     final cfg = s.settings.engines;
-    final text = image == null ? q : 'Soru sayfasının fotoğrafı ektedir. OCR metni (hatalı olabilir):\n$q';
+    // Yazılı/sesli ek sorularda ("neden?", "B neden olmaz?") önceki konuşma da gider.
+    final earlier = image != null || history.isEmpty
+        ? ''
+        : 'Önceki konuşma (yeni soru buna bağlı olabilir):\n${[
+            for (final t in history) '${t.role == TurnRole.user ? 'Kullanıcı' : 'Asistan'}: ${t.text}',
+          ].join('\n')}\n\nYeni soru: ';
+    final text = image == null ? '$earlier$q' : 'Soru sayfasının fotoğrafı ektedir. OCR metni (hatalı olabilir):\n$q';
     Answer card(RaceAnswer r, {required bool first}) => cloudTextAnswer(
           r.text,
           note: first ? 'Cevaplayan: ${r.model.label}' : 'Üst sıradaki ${r.model.label} ile güncellendi',
@@ -376,9 +396,20 @@ class _AskScreenState extends State<AskScreen> {
         if (!mounted || token != _askToken) return;
         final a = card(r, first: first);
         shown = a;
-        setState(() => ex.answer = a);
+        setState(() {
+          ex.answer = a;
+          // İlk cevap geldi: ekran serbest kalır (üst sıradaki model arka planda beklenir).
+          ex.done = true;
+          if (_bargeBusy) {
+            _phaseBeforeBarge = _Phase.idle;
+          } else if (_phase == _Phase.thinking) {
+            _phase = _Phase.idle;
+          }
+        });
         _scrollToEnd();
         if (!speak || onSpeak == null) return;
+        // Kullanıcı bu arada konuşmaya başladıysa güncellenen cevap sesli okunmaz (ekranda görünür).
+        if (!first && _phase != _Phase.idle) return;
         if (first) {
           onSpeak(a.speechText);
         } else {
@@ -388,6 +419,26 @@ class _AskScreenState extends State<AskScreen> {
       },
     );
     return shown ?? card(winner, first: true);
+  }
+
+  /// Cevabı beklenen soru kartı (yoksa null).
+  _Exchange? _active;
+
+  /// "Durdur": süren cevap üretimini bırakır ve ekranı serbest bırakır. Telefondaki model
+  /// hemen durur; internete gitmiş istekler beklenmez, geç gelen cevapları okunmaz.
+  void _stopThinking() {
+    _cancelAll();
+    s.stopSpeaking();
+    final ex = _active;
+    _active = null;
+    _askToken++;
+    setState(() {
+      if (ex != null && ex.answer == null) {
+        ex.answer = cloudTextAnswer('Durduruldu.', label: 'Durduruldu');
+        ex.done = true;
+      }
+      _phase = _Phase.idle;
+    });
   }
 
   /// Cihaz-içi (offline) cevap: test sorusu çözücü ya da belge cevaplayıcı.
@@ -583,12 +634,11 @@ class _AskScreenState extends State<AskScreen> {
                   : 'Sohbet modu kapalı.');
             },
           ),
-          if (mode != 'sesli')
-            IconButton(
-              tooltip: 'Kameradan oku',
-              icon: const Icon(Icons.photo_camera_outlined),
-              onPressed: busy ? null : _fromCamera,
-            ),
+          IconButton(
+            tooltip: 'Kameradan oku',
+            icon: const Icon(Icons.photo_camera_outlined),
+            onPressed: busy ? null : _fromCamera,
+          ),
           if (tts != null)
             ValueListenableBuilder<bool>(
               valueListenable: tts.speaking,
@@ -654,7 +704,8 @@ class _AskScreenState extends State<AskScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              if (mode == 'goruntulu')
+              // Görüntülü kullanımda büyük düğme kameradır; cevap beklenirken "durdur" olur.
+              if (mode == 'goruntulu' && _phase != _Phase.thinking)
                 FloatingActionButton(
                   tooltip: 'Kameradan oku',
                   onPressed: busy ? null : _fromCamera,
@@ -662,14 +713,15 @@ class _AskScreenState extends State<AskScreen> {
                 )
               else
                 FloatingActionButton(
-                  tooltip: _phase == _Phase.listening ? 'Dinlemeyi bitir' : 'Sesli sor',
+                  tooltip: switch (_phase) {
+                    _Phase.listening => 'Dinlemeyi bitir',
+                    _Phase.thinking => 'Durdur',
+                    _ => 'Sesli sor',
+                  },
                   onPressed: switch (_phase) {
                     _Phase.listening => () => _bargeBusy ? _barge?.finishNow() : s.stt?.stopListening(),
                     _Phase.idle => _listen,
-                    _Phase.thinking => () {
-                        _cancelAll();
-                        s.stopSpeaking();
-                      },
+                    _Phase.thinking => _stopThinking,
                     _Phase.decoding => null,
                   },
                   child: Icon(switch (_phase) {
@@ -875,7 +927,7 @@ class _AnswerCard extends StatelessWidget {
     final theme = Theme.of(context);
     final a = answer;
     final lib = a.sources.isEmpty ? '' : a.sources.first.chunk.library;
-    final modeLabel = switch (a.mode) {
+    final modeLabel = a.label ?? switch (a.mode) {
       AnswerMode.alinti => lib.isEmpty ? 'Belgeden alıntı' : 'Alıntı · $lib',
       AnswerMode.uretken => lib.isEmpty ? 'Yapay zeka · belgeye dayalı' : 'Yapay zeka · $lib kaynaklı',
       AnswerMode.genel => 'Genel bilgi · kitaplarında yok',

@@ -60,11 +60,11 @@ void main() {
     await tester.tap(find.text('Sınav'));
     await settle(tester);
     expect(find.text('Soru Çöz'), findsWidgets);
-    expect(find.text('Modüller'), findsOneWidget);
+    expect(find.text('Ana ekran'), findsOneWidget);
     expect(find.text('Öğrenme'), findsNothing, reason: 'Sınav modülünde Eğitim bölümleri yoktur');
     expect(MainShell.openExams, 1);
 
-    await tester.tap(find.text('Modüller'));
+    await tester.tap(find.text('Ana ekran'));
     await settle(tester);
     expect(find.byType(MainShell), findsNothing);
     expect(MainShell.openExams, 0);
@@ -183,11 +183,115 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(asked.toSet(), {'gemini', 'claude'}, reason: 'iki firmaya aynı anda soruldu');
     expect(find.text('Cevaplayan: Hızlı Gemini'), findsOneWidget, reason: 'ilk gelen cevap hemen gösterilir');
+    expect(tester.widget<TextField>(find.byType(TextField).first).enabled, isTrue,
+        reason: 'ilk cevaptan sonra ekran serbest: üst model arka planda beklenir');
+    expect(find.byIcon(Icons.photo_camera_outlined), findsOneWidget, reason: 'kamera düğmesi Sınav ekranında hep var');
     await tester.pump(const Duration(milliseconds: 900));
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Üst sıradaki Üst Claude ile güncellendi'), findsOneWidget);
     expect(find.text('Cevaplayan: Hızlı Gemini'), findsNothing, reason: 'cevap üst sıradaki modelle değişti');
     await settle(tester);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Sınav: "durdur" bekleyen isteği bırakır, ekran serbest kalır; ek soruda önceki konuşma gider', (tester) async {
+    final s = await services(tester, const {'cloudEnabled': true, 'interactionMode': 'goruntulu'});
+    final cfg = EngineConfig.defaults().withKey(AiFirm.claude, 'c-anahtar').withModel(
+        AiFirm.claude, 0, const AiModel(firm: AiFirm.claude, id: 'claude-x', name: 'Yavaş Claude', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    var delayMs = 5000;
+    final bodies = <String>[];
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
+      bodies.add(body);
+      await Future<void>.delayed(Duration(milliseconds: delayMs));
+      return (
+        status: 200,
+        body: jsonEncode({
+          'content': [
+            {'type': 'text', 'text': 'Cevap: B şıkkı — deneme'},
+          ],
+        }),
+      );
+    });
+    await tester.pumpWidget(MaterialApp(home: MainShell(services: s, mode: ShellMode.sinav)));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField).first, 'İlk soru hangisidir? A) bir B) iki');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.widget<TextField>(find.byType(TextField).first).enabled, isFalse, reason: 'cevap beklenirken yazı alanı kapalı');
+    await tester.tap(find.byIcon(Icons.stop_circle_outlined));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Durduruldu'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField).first).enabled, isTrue, reason: 'durdurunca ekran serbest');
+    await tester.pump(const Duration(milliseconds: 5200)); // geç gelen cevap yok sayılır
+    expect(find.textContaining('Cevaplayan: Yavaş Claude'), findsNothing);
+    expect(find.text('Durduruldu'), findsOneWidget);
+
+    // Yeni soru cevaplanır; ardından ek soruda önceki konuşma modele gider.
+    delayMs = 50;
+    await tester.enterText(find.byType(TextField).first, 'İkinci soru hangisidir? A) bir B) iki');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Cevaplayan: Yavaş Claude'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Neden B?');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(bodies.last, contains('Önceki konuşma'));
+    expect(bodies.last, contains('İkinci soru hangisidir?'));
+    expect(bodies.last, contains('Yeni soru: Neden B?'));
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Öğrenme: dosyadan yüklenen sorular havuza girer ve hemen sorulur', (tester) async {
+    tester.view.physicalSize = const Size(1000, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.reset());
+    final s = await services(tester, const {});
+    const pool = '{"course":"Deneme Dersi","sinav":"ara","answer":"B","text":"1. Türkiye\'nin başkenti neresidir?\\nA) İzmir\\nB) Ankara\\nC) Bursa"}\n';
+    await tester.pumpWidget(MaterialApp(home: LearnScreen(services: s, poolText: pool)));
+    await settle(tester);
+    expect(find.byTooltip('Kendi sorularım (dosyadan soru yükle)'), findsOneWidget);
+    const text = '1. Reasüransın temel amacı aşağıdakilerden hangisidir?\nA) Riski paylaşmak\nB) Primi artırmak\n'
+        'C) Vergiden kaçınmak\nD) Acenteyi denetlemek\nE) Poliçeyi iptal etmek\n\nCEVAP ANAHTARI\n1-A\n';
+    final dynamic state = tester.state(find.byType(LearnScreen));
+    state.importText(text, 'Sigorta_Denemesi.pdf');
+    await settle(tester);
+    await settle(tester);
+    expect(s.settings.userQuestions, contains('Sigorta Denemesi'));
+    expect(find.textContaining('1 soru eklendi'), findsOneWidget);
+    expect(find.textContaining('Reasüransın temel amacı'), findsOneWidget, reason: 'yüklenen ders seçilir ve sorusu ekrana gelir');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Öğrenme: yalnız yanlışlarım kipinde doğru cevaplanan soru tekrar gelmez', (tester) async {
+    tester.view.physicalSize = const Size(1000, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.reset());
+    final s = await services(tester, const {'interactionMode': 'goruntulu'});
+    const pool = '{"course":"Deneme Dersi","sinav":"ara","answer":"B","text":"1. Türkiye\'nin başkenti neresidir?\\nA) İzmir\\nB) Ankara\\nC) Bursa"}\n'
+        '{"course":"Deneme Dersi","sinav":"final","answer":"A","text":"2. İki kere iki kaç eder?\\nA) Dört\\nB) Beş\\nC) Altı"}\n';
+    await tester.pumpWidget(MaterialApp(home: LearnScreen(services: s, poolText: pool)));
+    await settle(tester);
+    // Ekrandaki soruya göre doğru ve yanlış şık.
+    (String right, String wrong) letters() =>
+        find.textContaining('başkenti').evaluate().isNotEmpty ? ('B', 'A') : ('A', 'B');
+    await tester.tap(find.widgetWithText(CircleAvatar, letters().$2)); // yanlış cevap
+    await settle(tester);
+    expect(find.textContaining('Tekrar bekleyen: 1'), findsOneWidget);
+    await tester.tap(find.byType(SwitchListTile));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(CircleAvatar, letters().$1)); // aynı soru, bu kez doğru
+    await settle(tester);
+    expect(find.textContaining('Tekrar bekleyen: 0'), findsOneWidget);
+    await tester.tap(find.textContaining('Sonraki soru'));
+    await settle(tester);
+    expect(find.textContaining('Tekrar edilecek yanlış soru kalmadı'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

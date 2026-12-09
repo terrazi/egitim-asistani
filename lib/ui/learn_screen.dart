@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../app_services.dart';
+import '../core/system_channel.dart';
 import '../rag/cloud_engines.dart';
 import '../rag/learn_deck.dart';
 import '../rag/llm_engine.dart';
+import '../rag/question_import.dart';
+import 'widgets.dart';
 
 /// Öğrenme modu (Eğitim modülü): yapay zeka KULLANICIYA soru sorar.
 /// Havuzdan (gömülü çıkmış sorular) karışık sırayla soru gelir, kullanıcı şık
@@ -27,10 +30,19 @@ class LearnScreen extends StatefulWidget {
 }
 
 class _Q {
-  _Q({required this.course, required this.sinav, required this.answer, required this.stem, required this.options})
-      : key = learnKey(course, sinav, stem);
+  _Q({
+    required this.course,
+    required this.sinav,
+    required this.answer,
+    required this.stem,
+    required this.options,
+    this.byAi = false,
+  }) : key = learnKey(course, sinav, stem);
   final String course;
   final String sinav;
+
+  /// Dosyadan yüklenen soru: cevabı dosyada yoktu, yapay zeka buldu.
+  final bool byAi;
   final String answer; // 'A'..'E'
   final String stem;
   final Map<String, String> options;
@@ -55,6 +67,9 @@ class _LearnScreenState extends State<LearnScreen> {
   String? _course; // null = tüm dersler
   bool _onlyWrong = false; // yalnız yanlışlarım
   bool _loaded = false;
+
+  /// Dosyadan soru yüklenirken gösterilen durum (yükleme yoksa null).
+  String? _importNote;
 
   List<_Q> _pool = const [];
   LearnDeck _deck = LearnDeck(0);
@@ -96,8 +111,16 @@ class _LearnScreenState extends State<LearnScreen> {
         } catch (_) {}
       }
     } catch (_) {}
+    // Kullanıcının dosyadan yüklediği sorular (ders adı = dosya adı).
+    for (final line in s.settings.userQuestions.split('\n')) {
+      if (line.trim().isEmpty) continue;
+      try {
+        list.add(_parse(jsonDecode(line) as Map<String, dynamic>));
+      } catch (_) {}
+    }
     _all = list.where((q) => q.options.length >= 2 && q.options.containsKey(q.answer)).toList();
     _courses = ({for (final q in _all) q.course}.toList())..sort();
+    if (_course != null && !_courses.contains(_course)) _course = null;
     if (!mounted) return;
     setState(() => _loaded = true);
     _rebuildPool();
@@ -128,6 +151,7 @@ class _LearnScreenState extends State<LearnScreen> {
       answer: (r['answer'] ?? '').toString(),
       stem: stem,
       options: options,
+      byAi: (r['by'] ?? '').toString() == 'ai',
     );
   }
 
@@ -143,6 +167,15 @@ class _LearnScreenState extends State<LearnScreen> {
 
   void _next() {
     _run++;
+    final was = _current;
+    if (_onlyWrong && was != null && !_progress.wrong.contains(was.key)) {
+      // Doğru cevaplanan soru tekrar listesinden çıktı: deste kalan yanlışlarla yeniden kurulur.
+      _pool = [
+        for (final q in _pool)
+          if (_progress.wrong.contains(q.key)) q,
+      ];
+      _deck = LearnDeck(_pool.length);
+    }
     final i = _deck.next();
     setState(() {
       _current = i == null ? null : _pool[i];
@@ -252,6 +285,134 @@ class _LearnScreenState extends State<LearnScreen> {
     return null;
   }
 
+  // ------------------------------------------------------------ dosyadan soru yükleme
+
+  /// Yüklenen soruları düzenlemek / çözmek için Eğitim'e işaretli modele sorar.
+  Future<String?> _askAi(String prompt, String system) async {
+    final models = s.activeModels(AiScope.egitim);
+    if (models.isEmpty) return null;
+    try {
+      final r = await firstAnswer(models, (m) => s.askModel(m, system: system, text: prompt));
+      return r.text;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _snack(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m), duration: const Duration(seconds: 8)));
+  }
+
+  /// "Kendi sorularım": yüklenen setler (silinebilir) ve dosya seçme.
+  Future<void> _myQuestions() async {
+    final sets = userQuestionSets(s.settings.userQuestions);
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Kendi sorularım'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Soruların olduğu dosyayı seç (PDF, Word ya da metin). Uygulama soruları kendisi ayırır, '
+                  'düzenler ve metne çevirir; cevap anahtarı varsa onu kullanır, yoksa soruları yapay zekaya çözdürür. '
+                  'Yüklenen sorular ders listesinde dosyanın adıyla görünür.'),
+              for (final e in sets.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(e.key),
+                  subtitle: Text('${e.value} soru'),
+                  trailing: IconButton(
+                    tooltip: 'Sil',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => Navigator.of(ctx).pop('sil:${e.key}'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Kapat')),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(ctx).pop('sec'),
+            icon: const Icon(Icons.upload_file_outlined),
+            label: const Text('Dosya seç'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'sec') {
+      await _importFile();
+    } else if (action.startsWith('sil:')) {
+      final course = action.substring(4);
+      await s.settings.setUserQuestions(removeUserQuestionSet(s.settings.userQuestions, course));
+      await _load();
+      _snack('"$course" soruları silindi.');
+    }
+  }
+
+  Future<void> _importFile() async {
+    ({String path, String name, String ext})? picked;
+    try {
+      picked = await SystemChannel.pickDocument();
+    } catch (e) {
+      _snack('Dosya seçilemedi: ${friendlyError(e)}');
+    }
+    if (picked == null) return;
+    if (!{'pdf', 'docx', 'txt'}.contains(picked.ext)) {
+      _snack('Bu dosya türü desteklenmiyor. PDF, Word (.docx) ya da metin (.txt) seç.');
+      return;
+    }
+    final name = picked.name;
+    setState(() => _importNote = 'Dosya okunuyor…');
+    try {
+      final text = await s.ingestor.readAllText(picked.path, picked.ext);
+      await importText(text, name);
+    } catch (e) {
+      _snack('Dosya okunamadı: ${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _importNote = null);
+    }
+  }
+
+  /// Dosya metnindeki soruları havuza ekler ve sonucu bildirir (sınamalar da bunu çağırır).
+  @visibleForTesting
+  Future<void> importText(String text, String fileName) async {
+    final canAsk = s.activeModels(AiScope.egitim).isNotEmpty;
+    final report = await importQuestions(
+      text,
+      ask: canAsk ? _askAi : null,
+      progress: (note) {
+        if (mounted) setState(() => _importNote = note);
+      },
+    );
+    final ready = report.questions.where((q) => q.answer.isNotEmpty).toList();
+    if (ready.isEmpty) {
+      _snack(report.found == 0
+          ? 'Dosyada çoktan seçmeli soru bulunamadı.'
+          : '${report.found} soru bulundu ama cevapları belirlenemedi. Dosyada cevap anahtarı yoksa soruları çözmesi için '
+              'Ayarlar > Yapay zeka firmaları ve modelleri bölümünde bir modeli Eğitim için işaretle.');
+      return;
+    }
+    final course = questionSetName(fileName);
+    await s.settings.setUserQuestions(mergeUserQuestions(s.settings.userQuestions, course, ready));
+    _course = course; // yüklenen sorular hemen sorulmaya başlar
+    _onlyWrong = false;
+    await _load();
+    final detail = [
+      if (report.fromKey > 0) '${report.fromKey} sorunun cevabı dosyadan alındı',
+      if (report.solved > 0) '${report.solved} soruyu yapay zeka çözdü',
+      if (report.unanswered > 0) '${report.unanswered} soru cevabı bulunamadığı için eklenmedi',
+      if (report.usedAi) 'sorular yapay zekayla düzenlendi',
+    ].join('; ');
+    _snack('"$course": ${ready.length} soru eklendi${detail.isEmpty ? '' : ' ($detail)'}.');
+  }
+
   Future<void> _explain() async {
     final q = _current;
     if (q == null || _explaining) return;
@@ -355,6 +516,11 @@ class _LearnScreenState extends State<LearnScreen> {
               onPressed: q == null ? null : _speakForce,
             ),
           IconButton(
+            tooltip: 'Kendi sorularım (dosyadan soru yükle)',
+            icon: const Icon(Icons.upload_file_outlined),
+            onPressed: _importNote != null ? null : _myQuestions,
+          ),
+          IconButton(
             tooltip: 'İlerlemeyi sıfırla',
             icon: const Icon(Icons.restart_alt),
             onPressed: _progress.total == 0 ? null : _resetProgress,
@@ -367,6 +533,12 @@ class _LearnScreenState extends State<LearnScreen> {
               controller: _scroll,
               padding: const EdgeInsets.all(16),
               children: [
+                if (_importNote != null) ...[
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: 6),
+                  Text(_importNote ?? '', style: theme.textTheme.bodySmall),
+                  const SizedBox(height: 12),
+                ],
                 Row(
                   children: [
                     const Icon(Icons.psychology_alt_outlined),
@@ -564,6 +736,8 @@ class _QuestionCard extends StatelessWidget {
               Chip(label: Text(q.course, overflow: TextOverflow.ellipsis), visualDensity: VisualDensity.compact),
               if (q.sinav.isNotEmpty)
                 Chip(label: Text(q.sinav == 'ara' ? 'Ara sınav' : 'Final'), visualDensity: VisualDensity.compact),
+              if (q.byAi)
+                const Chip(label: Text('Cevabı yapay zeka buldu'), visualDensity: VisualDensity.compact),
             ]),
             const SizedBox(height: 8),
             Text(q.stem, style: theme.textTheme.bodyLarge),

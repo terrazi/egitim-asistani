@@ -76,8 +76,10 @@ abstract class CameraSource {
   Future<void> close();
 }
 
-CameraSource createCameraSource(CameraSourceConfig c) => switch (c.kind) {
-      CameraKind.dahili => PhoneCameraSource(cameraName: c.phoneCameraName),
+/// [detailed]: kare bir yapay zeka modeline görüntü olarak gidecekse telefon kamerası daha
+/// yüksek çözünürlükte açılır (küçük yazılar okunabilsin). Yalnız telefondaki OCR için gerekmez.
+CameraSource createCameraSource(CameraSourceConfig c, {bool detailed = false}) => switch (c.kind) {
+      CameraKind.dahili => PhoneCameraSource(cameraName: c.phoneCameraName, detailed: detailed),
       CameraKind.usb => UvcCameraSource(),
       CameraKind.rtsp => RtspCameraSource(url: c.url ?? ''),
       CameraKind.httpJpeg => HttpJpegCameraSource(url: c.url ?? ''),

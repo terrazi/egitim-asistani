@@ -52,7 +52,7 @@ ister. Bunu ücretsiz **Sideloadly** yapar.
    (telefon yeniden başlar), sonra **Ayarlar → Genel → VPN ve Cihaz Yönetimi**
    → Apple kimliğin → **Güven**.
 5. **Model paketini iPhone'a kopyala:** iTunes'ta (ya da Apple Aygıtları'nda)
-   iPhone → **Dosya Paylaşımı / Dosyalar** → **Eğitim Asistanı** →
+   iPhone → **Dosya Paylaşımı / Dosyalar** → **Eğitim Asistanım** →
    `egitim-asistani-modeller-iphone.tar` dosyasını (parçalıysa hepsini) bu
    alana sürükle. Kopyalama birkaç dakika sürer.
    *(Alternatif: dosyayı iCloud Drive'a koyup iPhone'da Dosyalar uygulamasıyla
@@ -76,7 +76,7 @@ Model paketi kurulduktan sonra:
   Kütüphaneler → Kütüphane paketi kur** → bir paketin **bütün parçalarını**
   birlikte seç. Diğer paket için aynısını tekrarla.
 - **iPhone:** paket dosyalarını model paketi gibi iTunes / Apple Aygıtları ile
-  **Eğitim Asistanı** klasörüne sürükle → **Ayarlar → Kütüphaneler →
+  **Eğitim Asistanım** klasörüne sürükle → **Ayarlar → Kütüphaneler →
   Kopyaladığın kütüphane paketlerini kur** (hepsi sırayla kurulur).
 
 Kurulunca asistan önce senin kitaplarında arar; orada yoksa MEB kitaplarında,
@@ -90,8 +90,27 @@ kaldırabilirsin.
 
 ## Kullanım
 
-Alttaki menü: **Asistan** (soru sor), **Kitaplarım** (kitap ekle, sesli
-oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar), **Ayarlar**.
+Uygulamanın adı **Eğitim Asistanım**. Açılışta **ana ekran** gelir: **Sınav** ve **Eğitim**
+kartlarından birine dokunup o bölüme girersin; altında **Ayarlar** vardır. Her bölümün
+alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
+
+- **Sınav** (mavi): **Soru Çöz** — soruyu kameradan okut, söyle ya da yaz; yapay zeka çözer ve cevabı okur.
+- **Eğitim** (yeşil): **Öğrenme** (uygulama sana soru sorar, yanlışını açıklar), **Kitaplarım** (kitap ekle,
+  sesli oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar). Eğitim bölümü yalnız elle açılır.
+- **Ayarlar** dokununca açılan başlıklardan oluşur: **Yapay zeka** (firmalar, modeller, anahtarlar; telefondaki
+  internetsiz model), **Sınav** (soru sorma biçimi, kamera, zamanlayıcı), **Eğitim**, **Ses**, **Model paketi**,
+  **Hakkında**.
+- **Yapay zeka firmaları ve modelleri** (Ayarlar → Yapay zeka): Gemini, Claude, ChatGPT ve Modal aynı ekranda,
+  aynı düzende durur. Firmanın anahtarını gir, modelleri **Sınav** ve/veya **Eğitim** için işaretle.
+- **Kendi sorularını yükle** (Eğitim → Öğrenme → sağ üstteki yükleme simgesi → **Dosya seç**): soruların olduğu
+  PDF, Word ya da metin dosyasını seç. Uygulama soruları kendisi ayırır ve düzenler; dosyada cevap anahtarı
+  (sonda "CEVAP ANAHTARI 1-C 2-A …" ya da her sorunun altında "Cevap: C") varsa onu kullanır. Düzeni karışık
+  dosyaları ve cevabı olmayan soruları, Eğitim için işaretlediğin yapay zeka düzenler / çözer (bu sorularda
+  "Cevabı yapay zeka buldu" yazar). Sorular dosyanın adıyla bir ders olur ve hemen sorulmaya başlar; aynı
+  yerden silebilirsin.
+- **Zamanlayıcı** (Ayarlar → Sınav): seçtiğin saatte uygulama açıksa Sınav bölümüne geçer.
+
+Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Soru Çöz** ekranıdır.
 
 - **Kitap ekle:** Kitaplarım → **Kitap ekle**. PDF, Word (.docx) veya metin
   (.txt). Taranmış PDF sayfaları telefonda okunur (OCR). Kitap hemen

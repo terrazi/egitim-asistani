@@ -1,19 +1,25 @@
 import 'package:flutter/material.dart';
 
-/// Uygulamanın görsel kimliği: sakin, kurumsal bir mavi; yuvarlak köşeli
-/// kartlar, okunaklı yazılar. Açık ve koyu (gece) tema.
+/// Uygulamanın görsel kimliği: sade, yuvarlak köşeli kartlar, okunaklı yazılar.
+/// Her bölümün kendi rengi vardır (Windows sürümüyle aynı): Sınav mavi, Eğitim
+/// yeşil; ana ekran ve ortak ekranlar sakin lacivert. Açık ve koyu (gece) tema.
 class AppTheme {
-  static const Color seed = Color(0xFF1E5AA8);
+  static const Color seed = Color(0xFF34435E);
+  static const Color sinav = Color(0xFF2F4FD0);
+  static const Color egitim = Color(0xFF0E7C6B);
 
-  static ThemeData light() => _build(Brightness.light);
-  static ThemeData dark() => _build(Brightness.dark);
+  static ThemeData light() => _build(Brightness.light, seed);
+  static ThemeData dark() => _build(Brightness.dark, seed);
 
-  static ThemeData _build(Brightness brightness) {
-    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+  /// Bir bölümün (Sınav / Eğitim) kendi rengiyle tema.
+  static ThemeData module(Brightness brightness, Color color) => _build(brightness, color);
+
+  static ThemeData _build(Brightness brightness, Color seedColor) {
+    final scheme = ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness);
     final base = ThemeData(useMaterial3: true, colorScheme: scheme, brightness: brightness);
     final text = base.textTheme;
     final light = brightness == Brightness.light;
-    final background = light ? const Color(0xFFF5F7FB) : scheme.surface;
+    final background = light ? const Color(0xFFF2F4F7) : scheme.surface;
     final cardColor = light ? Colors.white : scheme.surfaceContainerLow;
     final radius = BorderRadius.circular(16);
 

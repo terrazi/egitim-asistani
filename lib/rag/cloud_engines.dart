@@ -266,7 +266,9 @@ Future<HttpReply> _ioPost(Uri uri, Map<String, String> headers, String body, Dur
     final req = await client.postUrl(uri);
     headers.forEach(req.headers.set);
     req.headers.contentType = ContentType('application', 'json', charset: 'utf-8');
-    req.add(utf8.encode(body));
+    final bytes = utf8.encode(body);
+    req.contentLength = bytes.length; // parçalı (chunked) gönderim yerine net uzunluk
+    req.add(bytes);
     final resp = await req.close().timeout(timeout);
     final text = await resp.transform(utf8.decoder).join().timeout(timeout);
     return (status: resp.statusCode, body: text);
@@ -295,7 +297,7 @@ String stripReasoning(String text) {
 
 /// Firmaların API'leriyle konuşan istemci.
 class CloudEngines {
-  CloudEngines({HttpPost? post, this.timeout = const Duration(seconds: 240)}) : _post = post ?? _ioPost;
+  CloudEngines({HttpPost? post, this.timeout = const Duration(seconds: 150)}) : _post = post ?? _ioPost;
 
   final HttpPost _post;
   final Duration timeout;

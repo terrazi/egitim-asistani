@@ -65,9 +65,13 @@ class Answer {
     this.searchedFor,
     this.generating = false,
     this.solution,
+    this.label,
   });
 
   final AnswerMode mode;
+
+  /// Cevap kartının etiketi (verilmezse [mode]'a göre yazılır).
+  final String? label;
   final List<SourceRef> sources;
 
   /// Dokümandan alıntı (alıntı modunda cevabın kendisi, yapay zeka

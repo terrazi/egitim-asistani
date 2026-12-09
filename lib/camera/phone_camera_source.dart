@@ -8,9 +8,12 @@ import 'camera_source.dart';
 
 /// Telefonun dahili ön/arka kamerası (`camera` paketi).
 class PhoneCameraSource implements CameraSource {
-  PhoneCameraSource({this.cameraName});
+  PhoneCameraSource({this.cameraName, this.detailed = false});
 
   final String? cameraName;
+
+  /// Kare yapay zekaya görüntü olarak gidecek: 1080p (yoksa telefon en yakınını seçer).
+  final bool detailed;
   CameraController? _controller;
 
   /// Ayarlar ekranında listelemek için.
@@ -32,8 +35,13 @@ class PhoneCameraSource implements CameraSource {
     final desc = cams.where((c) => c.name == cameraName).firstOrNull ??
         cams.where((c) => c.lensDirection == CameraLensDirection.back).firstOrNull ??
         cams.first;
-    // Yüksek çözünürlük yeterli; daha fazlası OCR'a katkı vermez, ısıtır.
-    final ctrl = CameraController(desc, ResolutionPreset.high, enableAudio: false);
+    // Telefondaki OCR için 720p yeterli (daha fazlası katkı vermez, ısıtır). Sayfayı yapay zeka
+    // okuyacaksa küçük yazılar için 1080p kullanılır.
+    final ctrl = CameraController(
+      desc,
+      detailed ? ResolutionPreset.veryHigh : ResolutionPreset.high,
+      enableAudio: false,
+    );
     await ctrl.initialize();
     _controller = ctrl;
   }

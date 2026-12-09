@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../camera/camera_source.dart';
 import '../rag/answerer.dart' show AnswerLength;
+import '../core/exam_timer.dart';
 import '../rag/cloud_engines.dart';
 
 /// Kullanıcının cihaz ve kullanım seçimleri (telefonda kalıcı).
@@ -197,14 +198,28 @@ class SettingsStore extends ChangeNotifier {
   bool get examTimerEnabled => _p.getBool('examTimerEnabled') ?? false;
   Future<void> setExamTimerEnabled(bool v) async {
     await _p.setBool('examTimerEnabled', v);
+    if (v) await _skipTodayIfPassed();
     notifyListeners();
+  }
+
+  /// Zamanlayıcı açılırken ya da saati değişirken: seçilen saat bugün geçtiyse ilk
+  /// açılış yarındır (ayar yapılır yapılmaz Sınav açılmasın); geçmediyse bugün açılır.
+  Future<void> _skipTodayIfPassed() async {
+    final now = DateTime.now();
+    final m = examTimerMinutes;
+    final at = DateTime(now.year, now.month, now.day, m ~/ 60, m % 60);
+    if (at.isAfter(now)) {
+      await _p.remove('examTimerFired');
+    } else {
+      await _p.setString('examTimerFired', ExamTimer.dayKey(now));
+    }
   }
 
   /// Zamanlayıcının saati: gece yarısından itibaren dakika (varsayılan 09:00).
   int get examTimerMinutes => _p.getInt('examTimerMinutes') ?? 9 * 60;
   Future<void> setExamTimerMinutes(int v) async {
     await _p.setInt('examTimerMinutes', v < 0 ? 0 : (v > 1439 ? 1439 : v));
-    await _p.remove('examTimerFired'); // saat değişti: bugün yeniden tetiklenebilir
+    await _skipTodayIfPassed();
     notifyListeners();
   }
 
@@ -220,6 +235,13 @@ class SettingsStore extends ChangeNotifier {
   String? get learnProgress => _p.getString('learnProgress');
   Future<void> setLearnProgress(String v) async {
     await _p.setString('learnProgress', v);
+  }
+
+  /// Kullanıcının dosyadan (PDF, Word, metin) yüklediği sorular: her satır bir
+  /// soru (sorular.jsonl biçimi; bkz. rag/question_import.dart).
+  String get userQuestions => _p.getString('userQuestions') ?? '';
+  Future<void> setUserQuestions(String v) async {
+    await _p.setString('userQuestions', v);
   }
 
   // ----------------------------------------------------------- kamera

@@ -17,8 +17,9 @@ class CameraScreen extends StatefulWidget {
 }
 
 class _CameraScreenState extends State<CameraScreen> {
-  late final CameraSource _source = createCameraSource(widget.services.settings.camera);
-  final _gate = FrameGate();
+  late final CameraSource _source = createCameraSource(widget.services.settings.camera, detailed: _vision);
+  // Kare yapay zekaya görüntü olarak gidecekse daha büyük tutulur (uzun kenar 1920 piksel).
+  late final _gate = FrameGate(maxSide: _vision ? 1920 : 1280);
   String? _error;
   String? _text;
   bool _opening = true;

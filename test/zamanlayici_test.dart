@@ -1,5 +1,7 @@
 import 'package:egitim_asistani/core/exam_timer.dart';
+import 'package:egitim_asistani/settings/settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Sınav zamanlayıcısı', () {
@@ -23,6 +25,32 @@ void main() {
       final now = DateTime(2026, 12, 9, 9, 2);
       expect(ExamTimer.due(now, enabled: true, minutes: 540, lastFiredDay: ExamTimer.dayKey(now)), isFalse);
       expect(ExamTimer.due(DateTime(2026, 12, 10, 9, 2), enabled: true, minutes: 540, lastFiredDay: ExamTimer.dayKey(now)), isTrue);
+    });
+
+    test('geçmiş bir saat seçilince hemen açılmaz (ilk açılış yarın); ileri saat bugün açılır', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final st = await SettingsStore.load();
+      final now = DateTime.now();
+      final nowMin = now.hour * 60 + now.minute;
+      // Şimdiki dakika (az önce geçti): zamanlayıcı açılır açılmaz tetiklenmemeli.
+      await st.setExamTimerMinutes(nowMin);
+      await st.setExamTimerEnabled(true);
+      expect(
+        ExamTimer.due(DateTime.now(), enabled: st.examTimerEnabled, minutes: st.examTimerMinutes, lastFiredDay: st.examTimerFired),
+        isFalse,
+      );
+      expect(st.examTimerFired, ExamTimer.dayKey(now));
+      // İleri bir saat (gün bitmiyorsa): bugün tetiklenebilir durumda kalır.
+      if (nowMin < 1438) {
+        await st.setExamTimerMinutes(nowMin + 2);
+        expect(st.examTimerFired, isNull);
+      }
+      // Kapatıp açınca da aynı kural.
+      await st.setExamTimerMinutes(nowMin);
+      await st.setExamTimerEnabled(false);
+      await st.setExamTimerEnabled(true);
+      expect(st.examTimerFired, ExamTimer.dayKey(now));
     });
 
     test('saat yazımı ve sınırlar', () {
