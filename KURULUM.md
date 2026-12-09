@@ -122,7 +122,7 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   o firmanın anahtarı ve kimliği dolu modelleri yuva sırasıyla denenir; "Çoklu"da "Sınav" işaretli modellerin hepsine
   aynı anda sorulur. Varsayılan, Windows programındaki gibi "Yalnız Gemini"dir.
 - **Sesli komutlar** (Sınav sekmesi açıkken; model paketi kurulu olmalı): "taramayı başlat", "durdur", "PDF gönder",
-  "tekrar oku", "yeni test", "durum". Ayarlar > Sınav > "Sesli komutlar" ile kapatılır.
+  "tekrar oku", "yeni test", "durum" ve aşağıda anlatılan öteki komutlar. Ayarlar > Sınav > "Sesli komutlar" ile kapatılır.
 - **Kaynaklara göre cevaplama:** Ayarlar > Sınav > "Soruları verilen kaynaklara göre cevapla" > "Kaynakları yönet".
   Kitaplarını ve notlarını (PDF, .docx, .txt, .md) yüklersin; Gemini soruları bu kaynaklara bakarak cevaplar.
   Kaynaklar Gemini anahtarına bağlı depoda durur: Windows programından yüklediklerin telefonda da görünür.
@@ -152,6 +152,27 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   **"Ne duydun"** okuduğun sorunun yazıya dökülmüş hâlini söyler; **"Son soruyu sil"** en son cevabı onay alarak siler.
 - **Soruyu çek** (düğme; sesle "soruyu çek"): kameranın önündeki tek soruyu 10 saniye çeker (Ayarlar > Sınav > Tarama: *Tek soru
   çekim süresi*) ve yalnız o soruyu cevaplar. Soruyu görüntünün ortasında tut.
+- **Paragrafı çek** (düğme; sesle "paragrafı çek"): ortak paragrafı kamerayla çeker (en net 3 kare saklanır), hangi sorular
+  için olduğunu sorar; paragraf sonraki "soruyu çek" ve "soru oku" istekleriyle birlikte gider.
+- **Numarayı düzelt / Soru sil / "soruyu iptal et":** bir kaydın numarası sesle değiştirilir; numarası söylenen kayıt onayla
+  silinir; soru okunurken "soruyu iptal et" denirse okunan soru gönderilmez.
+- **Kadraj kontrolü** (düğme; sesle "kadraj kontrolü"): kameranın o anki görüntüsüne bakılır ve durum söylenir ("Kadraj iyi…",
+  "Yazı sol kenarda kesiliyor. Kamerayı biraz sola kaydırın."). Ayarlar → Sınav → Tarama → *Tek soru çekiminde sesle
+  konumlandırma* açıkken "Soruyu çek"ten önce kadraj sesle tarif edilir, uygun olunca "Uygun." denir ve çekilir (en çok 20 sn).
+  Otomatik taramada beklenen soru görülmüyorsa nedeni söylenir. Bu, eski iPhone programındaki konumlandırmanın sadeleştirilmiş
+  hâlidir: eğiklik, parlama ve "çok yakın" ayrımı yapılmaz.
+- **Gönderilemeyen tarama:** internet yokken ya da yapay zeka cevap vermediğinde tarama saklanır; sonraki başarılı gönderimden
+  sonra kendiliğinden, ya da **Bekleyenleri gönder** düğmesiyle (sesle "bekleyenleri gönder") yeniden gönderilir.
+- **Sesli raporlar:** "internet raporu", "mikrofon durumu", "kulaklık durumu", "ses seviyesi", "kamera durumu", "kamera pili",
+  "şarj durumu", "ısı durumu", "ram durumu", "genel rapor" (ekranda **Genel rapor** düğmesi). **Ses:** "sesi aç", "sesi kıs",
+  "sesi yüzde elli yap" (programın konuşma sesi; Ayarlar → Ses → *Konuşma sesi*; daha yükseği için telefonun ses tuşları).
+  **Kamera ayarı:** "görüntü kalitesini yüksek / düşük yap", "önizlemeyi aç / kapat", "konumlandırmayı aç / kapat".
+- **Wi-Fi kameranın pili:** kamera pil kademesini görüntüyle birlikte gönderir; tarama sürerken şarj düşünce bir kez uyarılır.
+- **Eski kayıtları sil:** Ayarlar → Sınav → *Eski kayıtları sil* (son 1 saat, 6 saat, 24 saat ya da tümü).
+- **Programla gelen sorular** (Eğitim → Öğrenme): özgün setler (ALES Sayısal 285, YDS–YÖKDİL Sosyal Bilimler 100, ALES Sözel 50,
+  Türk Dili ve Edebiyatı 30) ve senin verdiğin dosyalardan hazırlanan kişisel sorular (8 Açıköğretim dersi ve YDS çıkmış
+  soruları; 1914 soru). Açıköğretim sınav PDF'lerini telefondan da doğrudan yükleyebilirsin; aynı ya da çok benzer soru bir kez
+  tutulur. Yüklediğin sorular telefondaki modelin örnek bankasını da besler.
 - **Pil tasarrufu:** Ayarlar → Koruma → *Canlı ön izlemeyi kapat* açıkken kamera görüntüsü ekrana çizilmez; tarama, çekim ve
   cevaplama aynen çalışır (pili çabuk biten iPhone 12 mini için uygundur). *Ekran kilitliyken ekranı karart* da aynı yerdedir.
   İkisi de tercihtir.

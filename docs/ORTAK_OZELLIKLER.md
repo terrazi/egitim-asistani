@@ -1,7 +1,7 @@
 # Eğitim Asistanım — üç sürümün özellik karşılaştırması
 
-Sürümler: **W** = Windows 5.8, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
-Ölçü: eski programlar (Sesli Kontrol Windows 4.12, Sesli Kontrol iPhone, Eğitim Asistanı). Son güncelleme: 9.12.2026.
+Sürümler: **W** = Windows 5.9, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
+Ölçü: eski programlar (Sesli Kontrol Windows 4.12, Sesli Kontrol iPhone, Eğitim Asistanı). Son güncelleme: 10.12.2026.
 
 "Sınandı" sütunu: **T** = otomatik sınamayla doğrulandı (Windows: test_win takımları; telefon: derleme sunucusundaki
 sınamalar), **G** = gerçek cihazda denenmesi gerekiyor (bu ortamda telefon, kamera ve gerçek anahtar yok).
@@ -100,10 +100,14 @@ Henüz taşınmayan parçalar: cevapsız kalan taramayı yeniden gönderme pence
 | "Ne duydun": okunan sorunun yazıya dökülmüş hâli (uzunsa son 30 sözcük) | ✔ | ✔ | ✔ | T |
 | "Son soruyu sil": onay sorulur; silinince aynı numara yeniden okunabilir | ✔ | ✔ | ✔ | T |
 
+| Okurken "soruyu iptal et": okunan soru gönderilmez | ✔ | ✔ | ✔ | T |
+| "Numarayı düzelt": bir kaydın numarası sesle değiştirilir (eski ve yeni numara sorulur, onay alınır) | ✔ | ✔ | ✔ | T |
+| "Soru sil": numarası söylenen kayıt onay alınarak silinir | ✔ | ✔ | ✔ | T |
+
 Eski programdan farklar (bilerek sadeleştirildi): mikrofon sürekli açık durmaz, her soru için "soru oku" denir (ya da düğmeye basılır);
-numarası okunmayan soruya ayrıca "numarasını söyleyin" diye sorulmaz, sıradaki numara verilir; "soruyu iptal et", "soruyu atla",
-"son cümleyi sil" ve numara düzeltme (bir kaydın numarasını değiştirme) yoktur; İngilizce için ikinci tanıyıcı yoktur (ses kaydı gider).
-Windows'ta yazıya dökme programın içindeki Vosk modeliyle, telefonlarda Whisper modeliyle yapılır.
+numarası okunmayan soruya ayrıca "numarasını söyleyin" diye sorulmaz, sıradaki numara verilir; "soruyu atla" ve "son cümleyi sil" yoktur;
+İngilizce için ikinci tanıyıcı yoktur (ses kaydı gider). Windows'ta yazıya dökme programın içindeki Vosk modeliyle, telefonlarda
+Whisper modeliyle yapılır.
 
 ### 1f. Tek soru çekimi (eski iPhone Sesli Kontrol'ün "kamera ile çekilen soru"su; 9.12.2026)
 
@@ -113,8 +117,82 @@ Windows'ta yazıya dökme programın içindeki Vosk modeliyle, telefonlarda Whis
 | Talimat: ortadaki soru cevaplanır, kenarlardan yarım görünen komşu sorular yok sayılır (eski programdaki metin) | ✔ | ✔ | ✔ | T (üretilen metin) |
 | Sesle okutulan ortak paragraf, çekilen soruyla birlikte gider | ✔ | ✔ | ✔ | T |
 
-Eski programdan farklar: video gönderilmez (ardışık fotoğrafların PDF'i gider), ortak paragraf kamerayla çekilmez (sesle okutulur),
-çekimden önce kadrajı sesle tarif eden konumlandırma yoktur.
+| Kamerayla çekilen ortak paragraf, çekilen soruyla aynı istekte (önce paragraf kareleri) gider | ✔ | ✔ | ✔ | T |
+| Tek soru çekiminden önce sesle konumlandırma (ayar; bkz. 1i) | ✔ | ✔ | ✔ | T; G |
+
+Eski programdan fark: video gönderilmez (ardışık fotoğraflar gider; bkz. 5. bölüm).
+
+### 1g. Sesli raporlar ve sesle ayar (eski iPhone Sesli Kontrol; 10.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| "İnternet raporu": ağa bağlı mı, internete çıkılıyor mu, seçili yapay zeka firmasının sunucusuna ulaşılıyor mu | ✔ | ✔ | ✔ | T; G |
+| "Mikrofon durumu", "kulaklık durumu", "ses seviyesi" | ✔ | ✔ | ✔ | T; G |
+| "Şarj durumu" (yüzde, şarjda mı, düşük güç modu) | ✔ pili yoksa söyler | ✔ | ✔ | T; G |
+| "Isı durumu" | ◐ Windows ısıyı vermez: "okunamıyor" der | ✔ | ✔ | T; G |
+| "Ram durumu" (kalan bellek, programın kullandığı, boş depolama) | ✔ | ✔ | ◐ programın kullandığı bellek söylenmez | T; G |
+| "Kamera durumu" (kaynak, bağlı mı, kalite, konumlandırma, süreler, önizleme, bekleyen çekim, kamera pili) | ✔ | ✔ | ✔ | T |
+| "Genel rapor" (hepsi sırayla) ve ekranda "Genel rapor" düğmesi | ✔ | ✔ | ✔ | T |
+| Raporlar iş sürerken de (tarama, gönderme) araya kısa bilgi olarak söylenir | ✔ | ✔ | ✔ | T |
+| "Sesi aç", "sesi kıs", "sesi yüzde elli yap", "sesi sonuna kadar aç" (Ayarlar'da "Konuşma sesi") | ✔ | ✔ | ✔ | T |
+| Sesle kamera ayarı: "görüntü kalitesini yüksek / düşük yap", "önizlemeyi aç / kapat", "konumlandırmayı aç / kapat", "toplu çekimde konumlandırmayı aç / kapat" | ✔ | ✔ | ✔ | T |
+| Çekim sürerken kamera ayarı değiştirilmez ("Kamera çalışırken ayar değiştirilemez…") | ✔ | ✔ | ✔ | T |
+
+Eski programdan farklar: "sesi aç / kıs" telefonun SİSTEM sesini değil programın KONUŞMA sesini (yüzde 20–100) değiştirir; iPhone sistem sesini
+uygulamalara çoğu zaman değiştirtmediği için eski programda bu komut sık sık "değiştirilemedi" derdi. Daha yüksek ses için cihazın ses tuşları
+kullanılır. Kulaklık raporu Bluetooth şartı aramaz (kablolu ve USB kulaklık da kulaklıktır). Görüntü yönü, kadraj yönü (dikey / yatay),
+fotoğraf iyileştirme ve video süresi ayarları yeni sürümlerde olmadığı için sesli komutları da yoktur.
+
+### 1h. Cevapsız kalan taramayı saklama ve yeniden gönderme (eski iPhone Sesli Kontrol'ün bekleyen çekimleri; 10.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| Gönderilemeyen tarama / çekim (internet yok, model cevap vermedi) saklanır; hata ve kaç tarama beklediği söylenir | ✔ | ✔ | ✔ | T |
+| Sonraki başarılı gönderimden sonra bekleyenler eskiden yeniye kendiliğinden gönderilir ("İnternet bağlantısı tekrar kuruldu…") | ✔ | ✔ | ✔ | T |
+| "Bekleyenleri gönder" komutu / düğmesi (bekleyen varken görünür) | ✔ | ✔ | ✔ | T |
+| Bir tarama üç kez gönderilemezse bu testte kendiliğinden denenmez (klasörde durur; komutla yine gönderilir) | ✔ | ✔ | ✔ | T |
+| Otomatik taramada: "Önceki tarama cevapsız kaldı…" denir; süre içinde evrak gösterilmezse önceki tarama yeniden gönderilir | ✔ | ✔ | ✔ | T (Windows); telefonda aynı kod yolu, ayrı sınaması yok |
+| Program kapanıp açılınca bekleyenler durur; "Yeni test" listeyi boşaltır (dosyalar silinmez) | ✔ | ✔ | ✔ | T |
+
+### 1i. Kadraj: neden görülmüyor, kadraj kontrolü, sesle konumlandırma (10.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| Otomatik taramada beklenen soru görülmüyorsa nedeni söylenir (aynı neden art arda 3 bakışta; en çok 3 kez; 20 sn arayla) | ✔ | ✔ | ✔ | T (Windows); G |
+| Nedenler: sorunun başı var şıkları kadrajın altında / şıklar var başı üstte / iki sorunun arasında; yazı solda ya da sağda kesik; yazı kadraja sığmıyor; yazı çok küçük | ✔ | ✔ | ✔ | T (kural özdeşliği) |
+| "Kadraj kontrolü" komutu / düğmesi: o anki görüntüye bakılır, durum söylenir (çekim başlamaz) | ✔ | ✔ | ✔ | T; G |
+| "Tek soru çekiminde sesle konumlandırma" (ayar; varsayılan kapalı): çekimden önce kadraj tarif edilir, uygun olunca "Uygun." denir ve çekilir; en çok 20 sn | ✔ | ✔ | ✔ | T; G |
+
+**Eski programdan fark (önemli):** eski iPhone programının konumlandırması görüntünün piksellerini çözümlüyordu (sayfa kenarı, eğiklik,
+ışık parlaması, blok bozulması, "çok yakın", hareket takibi; yaklaşık 4.500 satır, iOS'un Vision kitaplığına bağlı). Bu, üç sürüme bire bir
+taşınamadı. Yeni sürümlerdeki konumlandırma SADELEŞTİRİLMİŞTİR: hüküm yalnız yazı tanıma satırlarının konumundan verilir. Eğiklik, parlama
+ve "çok yakın" ayrımı yapılmaz; yazı tanıma gerekir (Windows'ta Windows'un kendi yazı tanıması, telefonda ML Kit).
+
+### 1j. Wi-Fi kameranın pili (eski iPhone Sesli Kontrol; 10.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| Kameranın pil kademesi her görüntü karesinin başlığından okunur (5 kademe ya da "şarjda"); bozuk tek kare sayılmaz | ✔ | ✔ | ✔ | T (aynı kod çözme); G |
+| Tarama sürerken şarj düşünce (yüzde 40'ın, sonra 20'nin altı) birer kez sesle uyarılır | ✔ | ✔ | ✔ | T (Windows); G |
+| "Kamera pili" komutu; kamera raporunda "Son çekimde kamera şarjı … görüldü" | ✔ | ✔ | ✔ | T |
+
+Yalnız LookCam / tcam Wi-Fi kamerasında çalışır (öteki kameralar pil bilgisi göndermez).
+
+### 1k. Kamerayla ortak paragraf (eski iPhone Sesli Kontrol; 10.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| "Paragrafı çek" komutu / düğmesi: paragraf kısa süre çekilir, en net 3 kare saklanır (yapay zekaya o anda gitmez) | ✔ | ✔ | ✔ | T |
+| Hangi sorulara ait olduğu sorulur; mikrofon yoksa sıradaki soruya uygulanır | ✔ | ✔ | ✔ | T |
+| Sonraki "soruyu çek" ve "soru oku" istekleriyle birlikte gider; bütün soruları cevaplanınca bırakılır | ✔ | ✔ | ✔ | T |
+| Program kapanıp açılınca çekilen paragraf da geri gelir | ✔ | ✔ | ✔ | T |
+
+### 1l. Eski kayıtları silme (eski iPhone Sesli Kontrol; 9.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| Ayarlar > "Eski kayıtları sil": son 1 saat / 6 saat / 24 saat / tüm kayıtlar; önce kaç klasör silineceği sorulur | ✔ | ✔ | ✔ | T |
+| Test sürerken silinmez | ✔ | ✔ | ✔ | T |
 
 ## 2. Kamera
 
@@ -144,6 +222,11 @@ Gerçek kamerayla denenmedi; ilk denemede sorun çıkarsa günlükle birlikte bi
 |---|---|---|---|
 | Yapay zekanın soru sorması, yanlışı açıklaması, ek soru | ✔ | ✔ | ✔ |
 | Kendi sorularını PDF'ten yükleme (program metne çevirir, düzenler) | ✔ | ✔ | ✔ |
+| Açıköğretim sınav PDF'leri (cevap anahtarı sonda, iki sütun, kitapçık türleri) doğrudan yüklenir; düz metin (.txt) de yüklenir | ✔ | ✔ | ✔ |
+| Mükerrer ayıklama: aynı ya da çok benzer (yüzde 90) soru bir kez tutulur; programla gelen sorularla da karşılaştırılır | ✔ | ✔ | ✔ |
+| Programla gelen özgün setler: ALES Sayısal 285, YDS–YÖKDİL Sosyal Bilimler 100, ALES Sözel 50, Türk Dili ve Edebiyatı 30 | ✔ | ✔ | ✔ |
+| Kişisel soru dosyası (kullanıcının verdiği dosyalardan 1914 soru; yalnız kullanıcının kendi kopyasında) | ✔ | ✔ | ✔ |
+| Yüklenen sorular telefondaki modelin örnek bankasını da besler; 200 çözümlü özgün örnek | ✖ Windows'ta telefon modeli yok | ✔ | ✔ |
 | Eğitim için işaretli modeller (firma başına en çok 3, üstünlük sırasıyla) | ✔ | ✔ | ✔ |
 | Açıklamayı kendiliğinden getir | ✔ | ✔ | ✔ |
 | Soruyu sesli oku | ✔ ayar | ◐ sesli / görüntülü kipte | ◐ sesli / görüntülü kipte |
@@ -153,28 +236,35 @@ Gerçek kamerayla denenmedi; ilk denemede sorun çıkarsa günlükle birlikte bi
 Eğitim Asistanı'ndan gelen kitaplık özellikleri (Kitaplarım, Bilgi Bankası, telefondaki model) yalnız telefonlardadır;
 Windows'a taşınmadı.
 
-## 5. Eski iPhone Sesli Kontrol'de olup üç yeni sürümde olmayan özellikler
+## 5. Eski iPhone Sesli Kontrol'de olup üç yeni sürümde olmayan ya da değişen özellikler
 
-Taşınanlar yukarıda (1b–1f, Koruma). Aşağıdakiler üç yeni sürümde yoktur:
+Taşınanlar yukarıda (1b–1l, Koruma).
 
-**Henüz taşınmadı:**
+**Sadeleştirilerek taşındı (eskisiyle aynı değil):**
 
-- Sesle konumlandırma: kadrajı tarif et, parlama uyarısı, sayfa kenarı algılama, yalnız belge çek, belgeyi otomatik düzelt ve kırp,
-  yazının yönünü bul, birkaç net kareyi birleştir, hareket takibi.
-- Sesli soru okumada: sürekli açık mikrofon, eksik numarayı sor, soruyu iptal et / atla, "son cümleyi sil", numara düzeltme, İngilizce dikte.
-- Sesli raporlar (internet, mikrofon, kulaklık, ses, kamera, şarj, ısı, bellek) ve sesle ayar komutları.
-- Anında tespit (mikrofon ve internet nabzı), kamera denetim aralığı, kamera pili bilgisi.
+- Sesle konumlandırma ve "soru neden görülmüyor" anonsları: piksel çözümlemesi yerine yazı tanıma satırlarıyla (bkz. 1i). Eğiklik, ışık
+  parlaması, blok bozulması, "çok yakın", sayfa kenarı algılama, belgeyi otomatik düzeltip kırpma, yazının yönünü bulma, birkaç net kareyi
+  birleştirme ve hareket takibi YOKTUR.
+- Sesle ses seviyesi: sistem sesi yerine programın konuşma sesi (bkz. 1g).
+- Sesle soru okuma: mikrofon sürekli açık değildir; "soruyu atla", "son cümleyi sil", eksik numarayı sorma ve İngilizce için ikinci
+  tanıyıcı yoktur (bkz. 1e).
+
+**Taşınmadı:**
+
+- Videoyu yapay zekaya gönderme ve video süresi ayarı: telefon sürümlerinde video kodlayıcı yoktur ve video yalnız Gemini'ye gidebilir;
+  yeni sürümler zaten saniyede 1–2 net kareyi gönderir.
+- Deneme çekimi ("deneme çekimi" komutu): yerine "kadraj kontrolü" ve tek soru çekimi vardır.
+- Görüntü yönü, kadraj yönü (dikey / yatay) ve fotoğraf iyileştirme ayarları.
+- Anında tespit (mikrofon ve internet nabzı), kamera denetim aralığı.
 - Bağlantı onarma kestirmeleri (kamera Wi-Fi'si, hücresel veri, Bluetooth, sistemi sıfırla, kulaklık düzeltme): iPhone'un Kestirmeler
   uygulamasına özgüdür; Windows ve Samsung'da karşılığı yoktur.
-- Videoyu yapay zekaya gönderme, kamerayla ortak paragraf çekimi, eski kayıtları silme.
-- Cevapsız taramayı yeniden gönderme penceresi, "soru neden görülmüyor" anonsları.
 
 **Yeni sürümlerde başka biçimde var:**
 
 - "En iyi model denetçi olsun": çoklu (yarış) modunda üst sıradaki model sonradan cevap verirse cevap yenilenir ve yeniden okunur.
-- Kesintiden sonra devam: cevaplar, bölüm ve ortak paragraf saklanır; program açılınca kaldığı yerden sürer.
+- Kesintiden sonra devam: cevaplar, bölüm, ortak paragraf ve bekleyen taramalar saklanır; program açılınca kaldığı yerden sürer.
+- "Yapay zeka 3 dakikada cevap vermezse beklemeyi bırak": model başına bekleme süresi ayarı vardır.
 
 **Bilerek taşınmadı:**
 
 - "Son fotoğrafı ana ekranda gösterme": çekilen soruyu ekrandan gizlemekten başka işlevi yoktur (pil etkisi yok).
-- "Yapay zeka 3 dakikada cevap vermezse beklemeyi bırak": yeni sürümlerde model başına bekleme süresi ayarı vardır.
