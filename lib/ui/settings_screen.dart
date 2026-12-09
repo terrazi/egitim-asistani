@@ -37,7 +37,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _camPassCtrl = TextEditingController();
   final _camIpCtrl = TextEditingController();
   final _cloudCtrl = TextEditingController();
-  final _extraCtrl = TextEditingController();
   bool _testingMic = false;
 
   /// Açık olan ayar başlığı (aynı anda yalnız biri açıktır; hepsi kapalı gelir).
@@ -53,7 +52,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _camPassCtrl.text = s.settings.camera.password ?? '';
     _camIpCtrl.text = s.settings.camera.cameraIp ?? '';
     _cloudCtrl.text = s.settings.cloudUrl;
-    _extraCtrl.text = s.settings.examExtraInstruction;
     if (s.models == null) _open = 'Model paketi'; // ana ekrandaki uyarıdan gelen kullanıcı kurulumu hemen görsün
     _loadDevices();
   }
@@ -65,7 +63,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _camPassCtrl.dispose();
     _camIpCtrl.dispose();
     _cloudCtrl.dispose();
-    _extraCtrl.dispose();
     super.dispose();
   }
 
@@ -868,24 +865,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// Sayı seçtiren satır (seçenekler arasında yoksa geçerli değer de listeye eklenir).
-  Widget _intTile(String label, int value, List<int> options, Future<void> Function(int) save) {
-    final values = {...options, value}.toList()..sort();
-    return Row(
-      children: [
-        Expanded(child: Text(label)),
-        DropdownButton<int>(
-          value: value,
-          items: [for (final v in values) DropdownMenuItem<int>(value: v, child: Text('$v'))],
-          onChanged: (v) async {
-            if (v == null) return;
-            await save(v);
-            if (mounted) setState(() {});
-          },
-        ),
-      ],
-    );
-  }
-
   bool _kindAvailable(CameraKind k) {
     if (k == CameraKind.usb) return Platform.isAndroid && UvcCameraSource.supported;
     return true;
