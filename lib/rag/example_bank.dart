@@ -6,6 +6,7 @@ library;
 
 import 'dart:convert';
 
+import 'exam_domain.dart';
 import 'exam_methods.dart';
 import 'question_parser.dart';
 
@@ -28,10 +29,55 @@ double jaccard(Set<String> a, Set<String> b) {
   return u == 0 ? 0 : a.intersection(b).length / u;
 }
 
+/// Kullanıcının yüklediği sorulardan (Eğitim > soru setleri; ayarlardaki `userQuestions`, her satır bir soru) çözümlü örnekler.
+/// Sorunun doğru şıkkı çözüm olarak yazılır; tür, sorunun kendisinden belirlenir (çözücünün kullandığı kurallarla).
+/// Sayısal ve mantık soruları alınmaz: o türlerde model çözüm yolunu (denklem, tablo) görmelidir, yalnız doğru şık yanıltır.
+List<BankItem> userBankItems(String userQuestions) {
+  final out = <BankItem>[];
+  for (final line in const LineSplitter().convert(userQuestions)) {
+    if (line.trim().isEmpty) continue;
+    try {
+      final m = jsonDecode(line) as Map<String, dynamic>;
+      final answer = '${m['answer'] ?? ''}'.trim().toUpperCase();
+      final text = '${m['text'] ?? ''}'.trim().replaceFirst(RegExp(r'^\d{1,3}\s*[.)]\s*'), '');
+      if (answer.isEmpty || text.isEmpty) continue;
+      final choice = RegExp('^${RegExp.escape(answer)}\\)\\s*(.+)\$', multiLine: true).firstMatch(text)?.group(1)?.trim();
+      if (choice == null || choice.isEmpty) continue;
+      final parsed = parseQuestion(text);
+      final domain = detectDomain(parsed);
+      if (domain == ExamDomain.matematik || domain == ExamDomain.mantik) continue;
+      out.add(BankItem(
+        examType(parsed, domain),
+        text,
+        domain == ExamDomain.ingilizce ? 'Answer: $answer) $choice' : 'Cevap: $answer) $choice',
+      ));
+    } catch (_) {}
+  }
+  return out;
+}
+
 class ExampleBank {
   ExampleBank(this.items);
 
   final List<BankItem> items;
+
+  /// Kullanıcının yüklediği sorular (ayarlardaki metin); değiştikçe örnekler yeniden kurulur.
+  String Function()? userSource;
+  String? _userText;
+  List<BankItem> _userItems = const [];
+
+  /// Kullanıcının yüklediği sorulardan gelen örnekler.
+  List<BankItem> get userItems {
+    final text = userSource?.call() ?? '';
+    if (text != _userText) {
+      _userText = text;
+      _userItems = userBankItems(text);
+    }
+    return _userItems;
+  }
+
+  /// Bilgi (kitap) sorularında örnek ancak soruyla bu kadar örtüşüyorsa gösterilir: benzer ama başka bir bilgiyi soran örnek yanıltır.
+  static const double bookFloor = 0.3;
 
   /// Ölçümde (deneme setleri) ölçülen soruya bundan fazla benzeyen örnekler
   /// atlanır; uygulamada sınır yoktur (en benzer örnek en yararlısıdır).
@@ -56,7 +102,7 @@ class ExampleBank {
     final qs = similarityStems(q.kind == QuestionKind.oncullu ? '${q.context} ${q.statements.join(' ')}' : q.stem);
     BankItem? best;
     var bestScore = 0.0;
-    for (final it in items) {
+    for (final it in [...items, ...userItems]) {
       if (it.type != type) continue;
       final j = jaccard(qs, it.stems);
       if (j >= maxSimilarity) continue;
@@ -65,7 +111,7 @@ class ExampleBank {
         best = it;
       }
     }
-    return bestScore >= 0.06 ? best : null;
+    return bestScore >= (type == ExamType.book ? bookFloor : 0.06) ? best : null;
   }
 
   /// Modele gösterilecek metin.

@@ -801,7 +801,16 @@ Kurallar:
         ..writeln(topic.text.trim())
         ..writeln();
     }
-    if (domain == ExamDomain.kitap) return; // kitap sorularında düzeltmeler zaten kanıt olarak aranıyor
+    if (domain == ExamDomain.kitap) {
+      // Kitap (bilgi) sorularında düzeltmeler zaten kanıt olarak aranıyor; örnek bankasından yalnız soruyla çok örtüşen çözümlü soru eklenir
+      final known = compact ? null : examples?.best(q, type);
+      if (known != null) {
+        b
+          ..writeln(ExampleBank.lesson(known, english: false))
+          ..writeln();
+      }
+      return;
+    }
     final example = compact ? null : examples?.best(q, type);
     if (example != null) {
       b

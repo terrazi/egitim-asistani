@@ -221,7 +221,12 @@ class AppServices {
     services.answerer.dictionary = () => services.dictionary;
     services.solver.dictionary = () => services.dictionary;
     try {
-      services.solver.examples = ExampleBank.parse(await rootBundle.loadString('assets/ornekler/ornekler.jsonl'));
+      var bank = await rootBundle.loadString('assets/ornekler/ornekler.jsonl');
+      try {
+        // Ek çözümlü örnekler (özgün sorular: İngilizce, sözel, Türk dili ve edebiyatı)
+        bank = '$bank\n${await rootBundle.loadString('assets/ornekler/ek_ornekler.jsonl')}';
+      } catch (_) {}
+      services.solver.examples = ExampleBank.parse(bank)..userSource = () => settings.userQuestions;
     } catch (e) {
       debugPrint('Örnek bankası yüklenemedi: $e');
     }
