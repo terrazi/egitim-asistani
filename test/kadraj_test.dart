@@ -569,9 +569,10 @@ void main() {
     FramingTiming.guideRepeat = 6.0;
   });
 
-  /// Sahte bulut: [replies] sırasındaki cevabı verir; 'HATA' gönderimi başarısız kılar (400: yeniden denenmeden bildirilir).
+  /// Sahte bulut: [replies] sırasındaki cevabı verir; [fail] true iken her istek reddedilir (400: yeniden denenmeden bildirilir;
+  /// tek firma sırasında firmanın öteki modelleri de denenir).
   Future<AppServices> services(WidgetTester tester, List<String> replies, List<Map<String, dynamic>> bodies,
-      {Map<String, Object> prefs = const {}}) async {
+      {Map<String, Object> prefs = const {}, List<bool>? fail}) async {
     SharedPreferences.setMockInitialValues({
       'cloudEnabled': true, 'examScanSeconds': 60, 'examCaptureSeconds': 3, 'examAnswerGap': 0, 'examSpokenProgress': false,
       'examGapNarration': false, ...prefs, //
@@ -586,8 +587,8 @@ void main() {
     await tester.runAsync(() => s.settings.setEngines(cfg));
     s.engines = CloudEngines(post: (uri, headers, body, timeout) async {
       bodies.add(jsonDecode(body) as Map<String, dynamic>);
+      if (fail != null && fail.first) return (status: 400, body: '{"error":{"message":"istek kabul edilmedi"}}');
       final reply = replies.removeAt(0);
-      if (reply == 'HATA') return (status: 400, body: '{"error":{"message":"istek kabul edilmedi"}}');
       return (
         status: 200,
         body: jsonEncode({
@@ -630,9 +631,10 @@ void main() {
   String textOf(Map<String, dynamic> body) => ((((body['contents'] as List).first as Map)['parts'] as List).last as Map)['text'] as String;
 
   testWidgets('cevapsız tarama saklanır; sonraki başarılı gönderimden sonra ve komutla yeniden gönderilir', (tester) async {
-    final replies = <String>['HATA'];
+    final replies = <String>[];
     final bodies = <Map<String, dynamic>>[];
-    final s = await services(tester, replies, bodies);
+    final fail = [true];
+    final s = await services(tester, replies, bodies, fail: fail);
     final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_bekleyen'));
     final flow = ExamFlow(s, measure: measure, root: () async => dir);
     final said = <String>[];
@@ -649,7 +651,8 @@ void main() {
     expect(said.last, endsWith(scanSaved(1)));
     expect(flow.phase, ExamPhase.idle);
     expect(flow.session.answers, isEmpty);
-    final sentImages = images(bodies.single);
+    final sentImages = images(bodies.first);
+    expect(first.paths.length, sentImages, reason: 'gönderilen her kare saklanır');
 
     // Program kapanıp açılınca bekleyenler durur
     final again = ExamSession.decode(flow.session.encode());
@@ -658,6 +661,7 @@ void main() {
     expect(again.pending.single.text, first.text);
 
     // Başarılı gönderimden sonra bekleyen kendiliğinden gider
+    fail.first = false;
     replies.addAll(['Soru 3, Çorum, x', 'Soru 1, Adana, x']);
     bodies.clear();
     said.clear();
@@ -674,18 +678,17 @@ void main() {
     // "Bekleyenleri gönder" komutu
     await tester.runAsync(() => flow.resend());
     expect(said.last, sayNothingPending);
-    replies.add('HATA');
+    fail.first = true;
     await tester.runAsync(() => flow.startCapture(grab));
     expect(flow.session.pending.length, 1);
-    replies.add('HATA');
     await tester.runAsync(() => flow.resend());
     expect(flow.session.pending.single.failures, 2);
     expect(said, contains(pendingSending(1)));
     expect(said.last, pendingLeft(1));
-    replies.add('HATA');
     await tester.runAsync(() => flow.resend());
     expect(flow.session.pending.single.failures, 3);
     expect(said, contains(sayCameraPendingParked));
+    fail.first = false;
     replies.add('Soru 4, Ağrı, x');
     said.clear();
     await tester.runAsync(() => flow.resend());
@@ -695,7 +698,7 @@ void main() {
     expect(flow.phase, ExamPhase.idle);
 
     // Kamera raporunda bekleyen çekim; yeni test bekleyenleri bırakır
-    replies.add('HATA');
+    fail.first = true;
     await tester.runAsync(() => flow.startCapture(grab));
     await tester.runAsync(() => flow.report('camera'));
     expect(said.last, contains('1 çekim gönderilmeyi bekliyor.'));

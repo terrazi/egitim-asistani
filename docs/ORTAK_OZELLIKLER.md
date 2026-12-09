@@ -257,6 +257,9 @@ Taşınanlar yukarıda (1b–1l, Koruma).
 - Deneme çekimi ("deneme çekimi" komutu): yerine "kadraj kontrolü" ve tek soru çekimi vardır.
 - Görüntü yönü, kadraj yönü (dikey / yatay) ve fotoğraf iyileştirme ayarları.
 - Anında tespit (mikrofon ve internet nabzı), kamera denetim aralığı.
+- Gemini sesi (cevapları Gemini'nin seslendirmesiyle okuma): Windows'ta Windows'un Türkçe sesi, telefonlarda telefondaki ses kullanılır.
+- Kameranın görüntüye işlediği tarih / saati bulanıklaştırma ya da kesme; büyük PDF'i Gemini'ye ayrı dosya olarak yükleme
+  (yeni sürümlerde kareler isteğin içinde gider).
 - Bağlantı onarma kestirmeleri (kamera Wi-Fi'si, hücresel veri, Bluetooth, sistemi sıfırla, kulaklık düzeltme): iPhone'un Kestirmeler
   uygulamasına özgüdür; Windows ve Samsung'da karşılığı yoktur.
 
@@ -265,6 +268,8 @@ Taşınanlar yukarıda (1b–1l, Koruma).
 - "En iyi model denetçi olsun": çoklu (yarış) modunda üst sıradaki model sonradan cevap verirse cevap yenilenir ve yeniden okunur.
 - Kesintiden sonra devam: cevaplar, bölüm, ortak paragraf ve bekleyen taramalar saklanır; program açılınca kaldığı yerden sürer.
 - "Yapay zeka 3 dakikada cevap vermezse beklemeyi bırak": model başına bekleme süresi ayarı vardır.
+- "Kamera: soru mu, ortak paragraf mı çekeceksiniz?" sorusu: yerine ayrı "Soruyu çek" ve "Paragrafı çek" düğmeleri / komutları vardır.
+- Çözüm kuralları (genel, sayısal, sözel, İngilizce, açıköğretim): yeni sürümlerde her istekte kendiliğinden gider (ayar değildir).
 
 **Bilerek taşınmadı:**
 
