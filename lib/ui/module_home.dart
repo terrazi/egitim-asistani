@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
+import '../core/exam_timer.dart';
 import 'main_shell.dart';
 import 'settings_screen.dart';
 
@@ -23,12 +26,19 @@ class ModuleHome extends StatefulWidget {
   State<ModuleHome> createState() => _ModuleHomeState();
 }
 
-class _ModuleHomeState extends State<ModuleHome> {
+class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
+  Timer? _timer;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.services.settings.addListener(_onSettings);
+    _arm();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // Uygulama zamanlayıcının saatinde açıldıysa doğrudan Sınav.
+      if (_fireIfDue()) return;
       // Güvenlik: otomatik açılış yalnız Sınav içindir; Eğitim hiçbir zaman kendiliğinden açılmaz.
       if (widget.startIn == ShellMode.sinav) {
         _open(ShellMode.sinav);
@@ -36,6 +46,61 @@ class _ModuleHomeState extends State<ModuleHome> {
         _openSettings();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    widget.services.settings.removeListener(_onSettings);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _onSettings() {
+    _arm();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Arka planda zamanlayıcılar durur: öne gelince yeniden kur ve saati kaçırdıysak aç.
+    if (state == AppLifecycleState.resumed) {
+      _arm();
+      _fireIfDue();
+    }
+  }
+
+  /// Zamanlayıcıyı bir sonraki saate kurar (ayar kapalıysa kaldırır).
+  void _arm() {
+    _timer?.cancel();
+    _timer = null;
+    final st = widget.services.settings;
+    if (!st.examTimerEnabled) return;
+    final now = DateTime.now();
+    final wait = ExamTimer.nextFire(now, st.examTimerMinutes).difference(now);
+    _timer = Timer(wait + const Duration(milliseconds: 300), () {
+      _fireIfDue();
+      _arm();
+    });
+  }
+
+  /// Saat geldiyse (ve bugün açılmadıysa) Sınav modülünü doğrudan açar.
+  /// Eğitim modülü buradan asla açılmaz.
+  bool _fireIfDue() {
+    if (!mounted) return false;
+    final st = widget.services.settings;
+    final now = DateTime.now();
+    if (!ExamTimer.due(now, enabled: st.examTimerEnabled, minutes: st.examTimerMinutes, lastFiredDay: st.examTimerFired)) {
+      return false;
+    }
+    unawaited(st.setExamTimerFired(ExamTimer.dayKey(now)));
+    if (MainShell.openExams > 0) return true; // Sınav zaten açık
+    final nav = Navigator.of(context);
+    nav.popUntil((r) => r.isFirst);
+    nav.push(MaterialPageRoute<void>(builder: (_) => MainShell(services: widget.services, mode: ShellMode.sinav)));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(const SnackBar(content: Text('Zamanlayıcı: Sınav bölümü açıldı.')));
+    return true;
   }
 
   void _open(ShellMode mode) {
@@ -73,6 +138,22 @@ class _ModuleHomeState extends State<ModuleHome> {
                   Text('Eğitim Asistanım', textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
                   const SizedBox(height: 6),
                   Text('Hangi bölüme girmek istersin?', textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+                  if (widget.services.settings.examTimerEnabled) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.alarm, size: 18, color: theme.colorScheme.primary),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Zamanlayıcı: Sınav her gün ${ExamTimer.label(widget.services.settings.examTimerMinutes)} saatinde açılır',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 28),
                   _ModuleCard(
                     icon: Icons.fact_check_outlined,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
@@ -17,6 +18,7 @@ import 'core/model_pack.dart';
 import 'core/system_channel.dart';
 import 'rag/answerer.dart';
 import 'rag/cloud_answerer.dart';
+import 'rag/cloud_engines.dart';
 import 'rag/doc_ingest.dart';
 import 'rag/embedder.dart';
 import 'rag/example_bank.dart';
@@ -239,6 +241,23 @@ class AppServices {
     c.baseUrl = settings.cloudUrl;
     return c;
   }
+
+  // ------------------------------------------------------------- firmalar (çoklu)
+
+  /// Gemini / Claude / ChatGPT / Modal istemcisi.
+  final CloudEngines engines = CloudEngines();
+
+  /// [scope] bölümü için Ayarlar'da işaretli (ve anahtarı girilmiş) modeller,
+  /// üstünlük sırasıyla. Boşsa o bölüm eskisi gibi (Modal RAG / telefon) çalışır.
+  List<AiModel> activeModels(AiScope scope) =>
+      settings.cloudEnabled ? settings.engines.active(scope) : const <AiModel>[];
+
+  /// Tek bir modele sorar (anahtar ayarlardan alınır).
+  Future<String> askModel(AiModel m, {required String system, required String text, Uint8List? jpeg}) =>
+      engines.ask(m, settings.engines.keys[m.firm] ?? '', system: system, text: text, jpeg: jpeg);
+
+  /// Kameradan en son okunan kare (Sınav: görebilen modellere görüntü olarak gider).
+  Uint8List? lastCapture;
 
   /// Bulut beyni kullanılabilir mi? (Ayar açık ve adres dolu.) İnternetin
   /// gerçekten olup olmadığı istek anında anlaşılır; yoksa yerele düşülür.

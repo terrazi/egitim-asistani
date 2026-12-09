@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../camera/camera_source.dart';
 import '../rag/answerer.dart' show AnswerLength;
+import '../rag/cloud_engines.dart';
 
 /// Kullanıcının cihaz ve kullanım seçimleri (telefonda kalıcı).
 class SettingsStore extends ChangeNotifier {
@@ -175,6 +176,50 @@ class SettingsStore extends ChangeNotifier {
   Future<void> setAutoExplain(bool v) async {
     await _p.setBool('autoExplain', v);
     notifyListeners();
+  }
+
+  // ----------------------------------------------------------- yapay zeka firmaları (çoklu)
+
+  EngineConfig? _engines;
+
+  /// Firmalar (Gemini, Claude, ChatGPT, Modal), anahtarları, model yuvaları ve
+  /// Sınav bölümündeki yarış davranışı.
+  EngineConfig get engines => _engines ??= EngineConfig.decode(_p.getString('engines'));
+  Future<void> setEngines(EngineConfig v) async {
+    _engines = v;
+    await _p.setString('engines', v.encode());
+    notifyListeners();
+  }
+
+  // ----------------------------------------------------------- sınav zamanlayıcısı
+
+  /// Her gün belirlenen saatte Sınav modülü doğrudan açılsın.
+  bool get examTimerEnabled => _p.getBool('examTimerEnabled') ?? false;
+  Future<void> setExamTimerEnabled(bool v) async {
+    await _p.setBool('examTimerEnabled', v);
+    notifyListeners();
+  }
+
+  /// Zamanlayıcının saati: gece yarısından itibaren dakika (varsayılan 09:00).
+  int get examTimerMinutes => _p.getInt('examTimerMinutes') ?? 9 * 60;
+  Future<void> setExamTimerMinutes(int v) async {
+    await _p.setInt('examTimerMinutes', v < 0 ? 0 : (v > 1439 ? 1439 : v));
+    await _p.remove('examTimerFired'); // saat değişti: bugün yeniden tetiklenebilir
+    notifyListeners();
+  }
+
+  /// Zamanlayıcının en son tetiklendiği gün (yyyy-aa-gg); aynı gün iki kez açmaz.
+  String? get examTimerFired => _p.getString('examTimerFired');
+  Future<void> setExamTimerFired(String day) async {
+    await _p.setString('examTimerFired', day);
+  }
+
+  // ----------------------------------------------------------- öğrenme ilerlemesi
+
+  /// Öğrenme modunun ilerleme kaydı (LearnProgress.encode biçiminde).
+  String? get learnProgress => _p.getString('learnProgress');
+  Future<void> setLearnProgress(String v) async {
+    await _p.setString('learnProgress', v);
   }
 
   // ----------------------------------------------------------- kamera

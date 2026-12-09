@@ -1,0 +1,341 @@
+import 'package:flutter/material.dart';
+
+import '../app_services.dart';
+import '../rag/cloud_engines.dart';
+import 'widgets.dart';
+
+/// Ayarlar > Yapay zeka firmaları ve modelleri.
+///
+/// Dört firma (Gemini, Claude, ChatGPT, Modal); her firmanın anahtarı ve 6 model
+/// yuvası. Her model için "Sınav" ve "Eğitim" işaretleri ile üstünlük sırası
+/// girilir. Her firmadan bölüm başına en çok 3 model işaretlenebilir.
+class EnginesScreen extends StatefulWidget {
+  const EnginesScreen({super.key, required this.services});
+  final AppServices services;
+
+  @override
+  State<EnginesScreen> createState() => _EnginesScreenState();
+}
+
+class _EnginesScreenState extends State<EnginesScreen> {
+  AppServices get s => widget.services;
+  late EngineConfig _cfg = s.settings.engines;
+
+  /// "firma:yuva" -> deneme sonucu
+  final Map<String, String> _tests = {};
+  final Set<String> _testing = {};
+
+  Future<void> _save(EngineConfig next) async {
+    setState(() => _cfg = next);
+    await s.settings.setEngines(next);
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _setModel(AiFirm firm, int slot, AiModel next) async {
+    final updated = _cfg.withModel(firm, slot, next);
+    if (updated == null) {
+      _snack('${firm.label}: bir bölüm için en çok ${EngineConfig.maxActive} model işaretlenebilir. '
+          'Önce başka bir modelin işaretini kaldır.');
+      setState(() {}); // işaret geri alınır
+      return;
+    }
+    await _save(updated);
+  }
+
+  Future<void> _test(AiFirm firm, int slot) async {
+    final m = _cfg.models[firm]![slot];
+    final id = '${firm.name}:$slot';
+    if (!m.filled) {
+      setState(() => _tests[id] = 'Önce model kimliğini yaz.');
+      return;
+    }
+    setState(() {
+      _testing.add(id);
+      _tests.remove(id);
+    });
+    String result;
+    try {
+      final reply = await s.engines.ask(
+        m,
+        _cfg.keys[firm] ?? '',
+        system: 'Kısa cevap ver.',
+        text: 'Yalnızca şunu yaz: tamam',
+      );
+      result = '✓ Çalışıyor (${reply.length > 40 ? reply.substring(0, 40) : reply})';
+    } catch (e) {
+      result = '✗ ${friendlyError(e)}';
+    }
+    if (!mounted) return;
+    setState(() {
+      _testing.remove(id);
+      _tests[id] = result;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final sinav = _cfg.active(AiScope.sinav);
+    final egitim = _cfg.active(AiScope.egitim);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Yapay zeka firmaları')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          Text(
+            'Her firmanın anahtarını ve en çok 6 modelini gir. Her model için hangi bölümde kullanılacağını işaretle: '
+            'Sınav (soru çözme) ve/veya Eğitim (açıklama, öğretmen). Her firmadan bölüm başına en çok 3 model işaretlenir. '
+            '"Üst" sayısı üstünlük sırasıdır: 1 en üst.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                'Sınav: ${sinav.isEmpty ? 'işaretli model yok (Modal / telefondaki model kullanılır)' : sinav.map((m) => '${m.label} [${m.rank}]').join(', ')}\n'
+                'Eğitim: ${egitim.isEmpty ? 'işaretli model yok (Modal / telefondaki model kullanılır)' : egitim.map((m) => '${m.label} [${m.rank}]').join(', ')}'
+                '${s.settings.cloudEnabled ? '' : '\n\nUyarı: Ayarlar > "İnternetteki güçlü modeli kullan" kapalı; bu modellere soru gitmez.'}',
+              ),
+            ),
+          ),
+          for (final firm in AiFirm.values) _firm(firm),
+          const SizedBox(height: 8),
+          Text('Sınav: birden çok model aynı anda', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'Sınav için işaretli modellerin hepsine soru aynı anda gider. İlk gelen cevap gösterilir ve okunur.',
+            style: theme.textTheme.bodySmall,
+          ),
+          _NumberTile(
+            title: 'Değerlendirilecek cevap sayısı',
+            subtitle: '1: yalnız ilk gelen cevap. 2 ve üzeri: sonraki gelen cevaplar da üstünlüğe göre değerlendirilir.',
+            value: _cfg.raceCount,
+            min: 1,
+            max: 12,
+            onChanged: (v) => _save(_cfg.withRace(count: v)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Üst sıradaki model gelince cevabı değiştir'),
+            subtitle: const Text('Üstünlük sırası daha yüksek model sonradan cevap verirse gösterilen cevap onunla değişir.'),
+            value: _cfg.raceOverride,
+            onChanged: (v) => _save(_cfg.withRace(override: v)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Cevap değişince yeniden sesli oku'),
+            value: _cfg.raceReread,
+            onChanged: _cfg.raceOverride ? (v) => _save(_cfg.withRace(reread: v)) : null,
+          ),
+          _NumberTile(
+            title: 'Üst modeller için en çok bekleme (sn)',
+            subtitle: 'İlk cevaptan sonra daha üst sıradaki modeller en çok bu kadar beklenir. 0: beklenmez.',
+            value: _cfg.raceWaitSeconds,
+            min: 0,
+            max: 600,
+            step: 5,
+            onChanged: (v) => _save(_cfg.withRace(waitSeconds: v)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _firm(AiFirm firm) {
+    final models = _cfg.models[firm]!;
+    final hasKey = _cfg.keys[firm]!.isNotEmpty;
+    final marked = models.where((m) => m.filled && (m.sinav || m.egitim)).length;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: ExpansionTile(
+        title: Text(firm.label),
+        subtitle: Text(hasKey ? '$marked model işaretli' : '${firm.keyLabel} girilmedi'),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        children: [
+          _TextRow(
+            key: ValueKey('key-${firm.name}'),
+            label: firm.keyLabel,
+            hint: firm.keyHint,
+            value: _cfg.keys[firm]!,
+            onChanged: (v) => _save(_cfg.withKey(firm, v)),
+          ),
+          if (firm == AiFirm.modal)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Adres "/v1" ile bitiyorsa kendi görme sunucun (Qwen3-VL) kullanılır ve kamera karesi görüntü olarak gider. '
+                'Diğer adresler kendi materyalinden cevaplayan "sor" adresi sayılır (yalnız metin).',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          for (var i = 0; i < models.length; i++) _slot(firm, i, models[i]),
+        ],
+      ),
+    );
+  }
+
+  Widget _slot(AiFirm firm, int i, AiModel m) {
+    final id = '${firm.name}:$i';
+    final result = _tests[id];
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Divider(height: 1),
+          const SizedBox(height: 6),
+          Text('${i + 1}. model', style: Theme.of(context).textTheme.labelLarge),
+          _TextRow(
+            key: ValueKey('id-$id'),
+            label: 'Model kimliği',
+            hint: 'ör. ${_example(firm)}',
+            value: m.id,
+            onChanged: (v) => _setModel(firm, i, m.copyWith(id: v.trim())),
+          ),
+          _TextRow(
+            key: ValueKey('name-$id'),
+            label: 'Ad (isteğe bağlı)',
+            hint: '',
+            value: m.name,
+            onChanged: (v) => _setModel(firm, i, m.copyWith(name: v.trim())),
+          ),
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilterChip(
+                label: const Text('Sınav'),
+                selected: m.sinav,
+                onSelected: m.filled ? (v) => _setModel(firm, i, m.copyWith(sinav: v)) : null,
+              ),
+              FilterChip(
+                label: const Text('Eğitim'),
+                selected: m.egitim,
+                onSelected: m.filled ? (v) => _setModel(firm, i, m.copyWith(egitim: v)) : null,
+              ),
+              const Text('Üst:'),
+              DropdownButton<int>(
+                value: m.rank.clamp(1, 9).toInt(),
+                items: [for (var r = 1; r <= 9; r++) DropdownMenuItem<int>(value: r, child: Text('$r'))],
+                onChanged: (v) => v == null ? null : _setModel(firm, i, m.copyWith(rank: v)),
+              ),
+              OutlinedButton(
+                onPressed: _testing.contains(id) ? null : () => _test(firm, i),
+                child: Text(_testing.contains(id) ? 'Deneniyor…' : 'Dene'),
+              ),
+            ],
+          ),
+          if (result != null) Text(result, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+
+  static String _example(AiFirm firm) => switch (firm) {
+        AiFirm.gemini => 'gemini-3.8-flash',
+        AiFirm.claude => 'claude-sonnet-5-5',
+        AiFirm.openai => 'gpt-5.1',
+        AiFirm.modal => 'qwen-vision',
+      };
+}
+
+/// Yazı alanı: odak kaybedilince ya da "bitti" denince kaydeder.
+class _TextRow extends StatefulWidget {
+  const _TextRow({super.key, required this.label, required this.hint, required this.value, required this.onChanged});
+  final String label;
+  final String hint;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_TextRow> createState() => _TextRowState();
+}
+
+class _TextRowState extends State<_TextRow> {
+  late final TextEditingController _c = TextEditingController(text: widget.value);
+  late final FocusNode _focus = FocusNode()..addListener(_onFocus);
+
+  void _onFocus() {
+    if (!_focus.hasFocus) _commit();
+  }
+
+  void _commit() {
+    if (_c.text.trim() != widget.value.trim()) widget.onChanged(_c.text);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TextRow old) {
+    super.didUpdateWidget(old);
+    // Kayıt reddedildiyse ya da değer dışarıdan değiştiyse alan güncellenir.
+    if (!_focus.hasFocus && _c.text.trim() != widget.value.trim()) _c.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: TextField(
+          controller: _c,
+          focusNode: _focus,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _commit(),
+          decoration: InputDecoration(labelText: widget.label, hintText: widget.hint, isDense: true),
+        ),
+      );
+}
+
+/// Sayı ayarı: eksi / artı düğmeleriyle.
+class _NumberTile extends StatelessWidget {
+  const _NumberTile({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+    this.step = 1,
+  });
+  final String title;
+  final String subtitle;
+  final int value;
+  final int min;
+  final int max;
+  final int step;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.remove_circle_outline),
+              onPressed: value <= min ? null : () => onChanged((value - step).clamp(min, max).toInt()),
+            ),
+            Text('$value', style: Theme.of(context).textTheme.titleMedium),
+            IconButton(
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: value >= max ? null : () => onChanged((value + step).clamp(min, max).toInt()),
+            ),
+          ],
+        ),
+      );
+}

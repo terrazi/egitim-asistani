@@ -113,6 +113,23 @@ class CloudAnswerer {
   void dispose() => _client.close(force: true);
 }
 
+/// Firma modelinden (Gemini, Claude, ChatGPT, Modal) gelen düz metni cevap
+/// kartına çevirir. Her satır ayrı tutulur (çok sorulu sayfada "Soru 1: …",
+/// "Soru 2: …" alt alta görünsün); [note] kartın başında kalın yazılır.
+Answer cloudTextAnswer(String text, {String? note}) {
+  final lines = [
+    for (final l in text.split('\n'))
+      if (l.trim().isNotEmpty) l.trim(),
+  ];
+  return Answer(
+    mode: AnswerMode.uretken,
+    note: note,
+    sentences: [
+      for (var i = 0; i < lines.length; i++) AnswerSentence(i + 1 < lines.length ? '${lines[i]}\n' : lines[i]),
+    ],
+  );
+}
+
 class _CloudError implements Exception {
   const _CloudError(this.message);
   final String message;

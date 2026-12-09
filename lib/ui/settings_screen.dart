@@ -9,8 +9,12 @@ import '../audio/stt_service.dart';
 import '../camera/camera_source.dart';
 import '../camera/phone_camera_source.dart';
 import '../camera/uvc_camera_source.dart';
+import '../core/exam_timer.dart';
 import '../rag/answerer.dart';
+import '../rag/cloud_engines.dart';
+import '../settings/settings_store.dart';
 import 'camera_screen.dart';
+import 'engines_screen.dart';
 import 'library_section.dart';
 import 'setup_screen.dart';
 import 'widgets.dart';
@@ -194,6 +198,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.hub_outlined),
+            title: const Text('Yapay zeka firmaları ve modelleri'),
+            subtitle: Text(_enginesSummary(st)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => EnginesScreen(services: s)));
+              if (mounted) setState(() {});
+            },
+          ),
+
+          // ------------------------------------------------ Sınav zamanlayıcısı
+          const _Header('Sınav zamanlayıcısı', icon: Icons.alarm,
+              subtitle: 'Belirlediğin saatte Sınav bölümü doğrudan açılır; Eğitim bölümü yalnız elle açılır'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Her gün belirlenen saatte Sınav bölümünü aç'),
+            subtitle: const Text('Uygulama açıkken saat gelince Sınav bölümüne geçilir. Uygulama kapalıysa telefonun '
+                'otomasyonu (iPhone: Kestirmeler > Otomasyon > Günün Saati > Uygulamayı Aç; Samsung: Modlar ve Rutinler > '
+                'Uygulama aç) bu uygulamayı aynı saatte açsın: açılış doğrudan Sınav bölümüne gider.'),
+            value: st.examTimerEnabled,
+            onChanged: (v) async {
+              await st.setExamTimerEnabled(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          if (st.examTimerEnabled)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule),
+              title: const Text('Açılış saati'),
+              trailing: Text(ExamTimer.label(st.examTimerMinutes), style: Theme.of(context).textTheme.titleMedium),
+              onTap: () async {
+                final picked = await showTimePicker(
+                  context: context,
+                  initialTime: TimeOfDay(hour: st.examTimerMinutes ~/ 60, minute: st.examTimerMinutes % 60),
+                );
+                if (picked == null) return;
+                await st.setExamTimerMinutes(picked.hour * 60 + picked.minute);
+                if (mounted) setState(() {});
+              },
+            ),
 
           // ------------------------------------------------ Mikrofon
           const _Header('Mikrofon', icon: Icons.mic_none, subtitle: 'Sesli soru ve söz kesme için kullanılır'),
@@ -510,7 +559,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           // ------------------------------------------------ Cihaz
-          const _Header('Hakkında', icon: Icons.info_outline, subtitle: 'Eğitim Asistanı 1.0 · telefon bilgisi ve gizlilik'),
+          const _Header('Hakkında', icon: Icons.info_outline, subtitle: 'Eğitim Asistanım 2.0 · telefon bilgisi ve gizlilik'),
           Text(s.profile.summary),
           const SizedBox(height: 4),
           Text(st.cloudEnabled
@@ -570,6 +619,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 /// Ayar bölümü başlığı (kartlara bölmek için işaret olarak da kullanılır).
+/// "Sınav: 2 model · Eğitim: 1 model" özeti.
+String _enginesSummary(SettingsStore st) {
+  final e = st.engines;
+  final sinav = e.active(AiScope.sinav).length;
+  final egitim = e.active(AiScope.egitim).length;
+  if (sinav == 0 && egitim == 0) {
+    return 'Gemini, Claude, ChatGPT, Modal: anahtarını gir, modelleri Sınav ve Eğitim için işaretle';
+  }
+  return 'Sınav: $sinav model · Eğitim: $egitim model işaretli';
+}
+
 class _Header extends StatelessWidget {
   const _Header(this.title, {required this.icon, this.subtitle});
   final String title;

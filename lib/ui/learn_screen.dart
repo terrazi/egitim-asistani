@@ -1,16 +1,20 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../app_services.dart';
-import '../rag/answerer.dart';
+import '../rag/cloud_engines.dart';
+import '../rag/learn_deck.dart';
+import '../rag/llm_engine.dart';
 
-/// Öğrenme modu: yapay zeka KULLANICIYA soru sorar.
-/// Havuzdan (gömülü çıkmış sorular) bir soru seçer, kullanıcı şık işaretler,
-/// doğru/yanlış anında gösterilir; "Açıkla" ile buluttan kaynaklı açıklama gelir.
-/// Soru modunun (kullanıcı → yapay zeka) tersi; mevcut ekranları hiç değiştirmez.
+/// Öğrenme modu (Eğitim modülü): yapay zeka KULLANICIYA soru sorar.
+/// Havuzdan (gömülü çıkmış sorular) karışık sırayla soru gelir, kullanıcı şık
+/// işaretler, doğru/yanlış anında gösterilir. "Açıkla" ile Ayarlar'da Eğitim
+/// için işaretlenen yapay zeka (yoksa Modal, o da yoksa telefondaki model)
+/// nedenini anlatır; kullanıcı aynı soru hakkında ek soru sorabilir.
+/// İlerleme (ders başına başarı, yanlışlar) kalıcıdır; "Yanlışlarım" kipinde
+/// yalnız yanlış cevaplanan sorular tekrar sorulur.
 class LearnScreen extends StatefulWidget {
   const LearnScreen({super.key, required this.services});
   final AppServices services;
@@ -20,33 +24,59 @@ class LearnScreen extends StatefulWidget {
 }
 
 class _Q {
-  _Q({required this.course, required this.sinav, required this.answer, required this.stem, required this.options});
+  _Q({required this.course, required this.sinav, required this.answer, required this.stem, required this.options})
+      : key = learnKey(course, sinav, stem);
   final String course;
   final String sinav;
   final String answer; // 'A'..'E'
   final String stem;
   final Map<String, String> options;
+  final String key;
+}
+
+/// Açıklama bölümündeki bir konuşma satırı.
+class _Turn {
+  const _Turn(this.text, {this.mine = false, this.by});
+  final String text;
+  final bool mine;
+
+  /// Cevabı veren model (kullanıcı satırında null).
+  final String? by;
 }
 
 class _LearnScreenState extends State<LearnScreen> {
   AppServices get s => widget.services;
-  final _rng = Random();
 
   List<_Q> _all = const [];
   List<String> _courses = const [];
   String? _course; // null = tüm dersler
+  bool _onlyWrong = false; // yalnız yanlışlarım
   bool _loaded = false;
+
+  List<_Q> _pool = const [];
+  LearnDeck _deck = LearnDeck(0);
+  late LearnProgress _progress = LearnProgress.decode(s.settings.learnProgress);
+  int _sessionCorrect = 0;
+  int _sessionTotal = 0;
 
   _Q? _current;
   String? _selected; // seçilen şık
   bool _result = false; // sonuç gösterildi mi
   bool _explaining = false;
-  String? _explanation;
+  final List<_Turn> _talk = [];
+  final _followUp = TextEditingController();
+  int _run = 0; // süren açıklama isteğini geçersiz kılmak için
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _followUp.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -64,7 +94,7 @@ class _LearnScreenState extends State<LearnScreen> {
     _courses = ({for (final q in _all) q.course}.toList())..sort();
     if (!mounted) return;
     setState(() => _loaded = true);
-    _next();
+    _rebuildPool();
   }
 
   static final _optRe = RegExp(r'^\s*([A-E])\)\s*(.*)$');
@@ -85,7 +115,7 @@ class _LearnScreenState extends State<LearnScreen> {
         stemLines.add(ln.trim());
       }
     }
-    var stem = stemLines.join(' ').trim().replaceFirst(RegExp(r'^\d+\.\s*'), '');
+    final stem = stemLines.join(' ').trim().replaceFirst(RegExp(r'^\d+\.\s*'), '');
     return _Q(
       course: (r['course'] ?? '').toString(),
       sinav: (r['sinav'] ?? '').toString(),
@@ -95,20 +125,36 @@ class _LearnScreenState extends State<LearnScreen> {
     );
   }
 
+  /// Ders ve kip (tümü / yalnız yanlışlarım) değişince soru destesi yeniden kurulur.
+  void _rebuildPool() {
+    _pool = [
+      for (final q in _all)
+        if ((_course == null || q.course == _course) && (!_onlyWrong || _progress.wrong.contains(q.key))) q,
+    ];
+    _deck = LearnDeck(_pool.length);
+    _next();
+  }
+
   void _next() {
-    final pool = _course == null ? _all : _all.where((q) => q.course == _course).toList();
-    if (pool.isEmpty) {
-      setState(() => _current = null);
-      return;
-    }
+    _run++;
+    final i = _deck.next();
     setState(() {
-      _current = pool[_rng.nextInt(pool.length)];
+      _current = i == null ? null : _pool[i];
       _selected = null;
       _result = false;
       _explaining = false;
-      _explanation = null;
+      _talk.clear();
+      _followUp.clear();
     });
     _speakQuestion();
+  }
+
+  String _questionSpeech(_Q q) {
+    final buf = StringBuffer(q.stem);
+    for (final l in const ['A', 'B', 'C', 'D', 'E']) {
+      if (q.options.containsKey(l)) buf.write('. $l şıkkı: ${q.options[l]}');
+    }
+    return buf.toString();
   }
 
   void _speakQuestion() {
@@ -118,22 +164,28 @@ class _LearnScreenState extends State<LearnScreen> {
     final mode = s.settings.interactionMode;
     final speak = mode == 'sesli' || (mode == 'hibrit' && s.settings.autoSpeak);
     if (!speak) return;
-    final buf = StringBuffer(q.stem);
-    for (final l in const ['A', 'B', 'C', 'D', 'E']) {
-      if (q.options.containsKey(l)) buf.write('. $l şıkkı: ${q.options[l]}');
-    }
-    s.tts?.speak(buf.toString());
+    s.tts?.speak(_questionSpeech(q));
+  }
+
+  void _speakForce() {
+    final q = _current;
+    if (q != null) s.tts?.speak(_questionSpeech(q));
   }
 
   void _choose(String letter) {
-    if (_result) return;
+    final q = _current;
+    if (_result || q == null) return;
+    final right = letter == q.answer;
     setState(() {
       _selected = letter;
       _result = true;
+      _sessionTotal++;
+      if (right) _sessionCorrect++;
+      _progress.record(course: q.course, key: q.key, isCorrect: right);
     });
-    final q = _current;
-    if (q != null && s.tts != null && (s.settings.interactionMode != 'goruntulu')) {
-      s.tts!.speak(letter == q.answer ? 'Doğru.' : 'Yanlış. Doğru cevap ${q.answer} şıkkı.');
+    s.settings.setLearnProgress(_progress.encode());
+    if (s.tts != null && (s.settings.interactionMode != 'goruntulu')) {
+      s.tts!.speak(right ? 'Doğru.' : 'Yanlış. Doğru cevap ${q.answer} şıkkı.');
     }
     // Ayarda "otomatik açıkla" açıksa, butona basmadan açıklamayı getir.
     if (s.settings.autoExplain) {
@@ -141,56 +193,152 @@ class _LearnScreenState extends State<LearnScreen> {
     }
   }
 
-  Future<void> _explain() async {
-    final q = _current;
-    if (q == null) return;
-    if (!s.cloudReady) {
-      setState(() => _explanation = 'Açıklama için internet (bulut) gerekiyor. Ayarlar > Bağlantı bölümünden açabilirsin.');
-      return;
-    }
-    setState(() {
-      _explaining = true;
-      _explanation = null;
-    });
+  String _questionText(_Q q) {
     final opts = const ['A', 'B', 'C', 'D', 'E']
         .where((l) => q.options.containsKey(l))
         .map((l) => '$l) ${q.options[l]}')
         .join('\n');
-    final prompt = 'Soru: ${q.stem}\n$opts\n\n'
-        'Bu sorunun doğru cevabı ${q.answer} şıkkıdır. Doğru cevabın neden doğru olduğunu '
-        've gerekiyorsa diğer şıkların neden yanlış olduğunu kaynaklara dayanarak kısaca açıkla.';
-    try {
-      final a = await s.cloudAnswerer.answer(prompt);
-      if (!mounted) return;
-      setState(() {
-        _explanation = a.displayText.isEmpty ? '(açıklama gelmedi)' : a.displayText;
-        _explaining = false;
-      });
-      if (s.settings.autoSpeak || s.settings.interactionMode == 'sesli') {
-        s.tts?.speak(_explanation!);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _explanation = 'Açıklama alınamadı (internet/sunucu). Birazdan tekrar dene.';
-        _explaining = false;
-      });
+    return 'Soru: ${q.stem}\n$opts';
+  }
+
+  /// Öğretmene (seçili yapay zekaya) sorar. Sıra: Ayarlar'da Eğitim için
+  /// işaretli modeller (üstünlük sırasıyla) → Modal (kendi materyalin) →
+  /// telefondaki model. Dönüş: (cevap, cevaplayan); hiçbiri yoksa null.
+  Future<({String text, String by})?> _tutor(String prompt) async {
+    final models = s.activeModels(AiScope.egitim);
+    if (models.isNotEmpty) {
+      try {
+        final r = await firstAnswer(models, (m) => s.askModel(m, system: egitimSystem, text: prompt));
+        return (text: r.text, by: r.model.label);
+      } catch (_) {}
     }
+    if (s.cloudReady) {
+      try {
+        final a = await s.cloudAnswerer.answer(prompt);
+        if (a.displayText.trim().isNotEmpty) return (text: a.displayText.trim(), by: 'Modal (kendi materyalin)');
+      } catch (_) {}
+    }
+    final llm = s.llm;
+    if (llm != null && s.settings.aiAnswers) {
+      try {
+        final buf = StringBuffer();
+        await for (final piece in llm.chat(
+          [const ChatTurn(TurnRole.system, egitimSystem), ChatTurn(TurnRole.user, prompt)],
+          maxTokens: 320,
+        )) {
+          buf.write(piece);
+        }
+        final text = stripReasoning(buf.toString());
+        if (text.isNotEmpty) return (text: text, by: 'Telefondaki model (çevrimdışı)');
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  Future<void> _explain() async {
+    final q = _current;
+    if (q == null || _explaining) return;
+    final run = ++_run;
+    setState(() => _explaining = true);
+    final chosen = _selected;
+    final prompt = '${_questionText(q)}\n\n'
+        'Bu sorunun doğru cevabı ${q.answer} şıkkıdır. '
+        '${chosen != null && chosen != q.answer ? 'Öğrenci $chosen şıkkını seçti (yanlış). ' : 'Öğrenci doğru cevapladı. '}'
+        'Doğru cevabın neden doğru olduğunu ve gerekiyorsa seçilen şıkkın neden yanlış olduğunu kısaca açıkla.';
+    final r = await _tutor(prompt);
+    if (!mounted || run != _run) return;
+    setState(() {
+      _explaining = false;
+      _talk.add(r == null
+          ? const _Turn('Açıklama alınamadı. İnternet bağlantını ve Ayarlar > Yapay zeka firmaları bölümünde '
+              'Eğitim için işaretli modeli kontrol et; çevrimdışı açıklama için model paketi kurulu olmalı.')
+          : _Turn(r.text, by: r.by));
+    });
+    if (r != null && (s.settings.autoSpeak || s.settings.interactionMode == 'sesli')) {
+      s.tts?.speak(r.text);
+    }
+  }
+
+  /// Aynı soru hakkında ek soru ("Anlamadım, B neden olmaz?").
+  Future<void> _ask() async {
+    final q = _current;
+    final text = _followUp.text.trim();
+    if (q == null || text.isEmpty || _explaining) return;
+    final run = ++_run;
+    final earlier = [
+      for (final t in _talk) '${t.mine ? 'Öğrenci' : 'Öğretmen'}: ${t.text}',
+    ].join('\n');
+    setState(() {
+      _talk.add(_Turn(text, mine: true));
+      _followUp.clear();
+      _explaining = true;
+    });
+    final prompt = '${_questionText(q)}\nDoğru cevap: ${q.answer} şıkkı.\n\n'
+        '${earlier.isEmpty ? '' : 'Şimdiye kadarki konuşma:\n$earlier\n\n'}'
+        'Öğrencinin yeni sorusu: $text';
+    final r = await _tutor(prompt);
+    if (!mounted || run != _run) return;
+    setState(() {
+      _explaining = false;
+      _talk.add(r == null ? const _Turn('Cevap alınamadı; birazdan tekrar dene.') : _Turn(r.text, by: r.by));
+    });
+    if (r != null && (s.settings.autoSpeak || s.settings.interactionMode == 'sesli')) {
+      s.tts?.speak(r.text);
+    }
+  }
+
+  Future<void> _resetProgress() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('İlerleme sıfırlansın mı?'),
+        content: const Text('Ders başarıların ve yanlışlar listen silinir. Sorular silinmez.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sıfırla')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _progress.reset();
+      _sessionCorrect = 0;
+      _sessionTotal = 0;
+      _onlyWrong = false;
+    });
+    await s.settings.setLearnProgress(_progress.encode());
+    _rebuildPool();
+  }
+
+  /// Açıklamayı kimin yapacağı (ekranda bilgi olarak gösterilir).
+  String get _tutorName {
+    final models = s.activeModels(AiScope.egitim);
+    if (models.isNotEmpty) return models.first.label;
+    if (s.cloudReady) return 'Modal (kendi materyalin)';
+    if (s.llm != null && s.settings.aiAnswers) return 'Telefondaki model (çevrimdışı)';
+    return 'yok (Ayarlar > Yapay zeka firmaları)';
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final q = _current;
+    final stat = _course == null ? null : _progress.stats[_course];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Öğrenme modu'),
+        title: const Text('Öğrenme'),
         actions: [
           if (s.tts != null)
             IconButton(
               tooltip: 'Soruyu sesli oku',
               icon: const Icon(Icons.volume_up_outlined),
-              onPressed: _current == null ? null : _speakForce,
+              onPressed: q == null ? null : _speakForce,
             ),
+          IconButton(
+            tooltip: 'İlerlemeyi sıfırla',
+            icon: const Icon(Icons.restart_alt),
+            onPressed: _progress.total == 0 ? null : _resetProgress,
+          ),
         ],
       ),
       body: !_loaded
@@ -203,10 +351,21 @@ class _LearnScreenState extends State<LearnScreen> {
                     const Icon(Icons.psychology_alt_outlined),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text('Yapay zeka sana soru soruyor. Şıkkı seç; doğru/yanlış hemen görünür, '
-                          '"Açıkla" ile nedenini öğren.', style: theme.textTheme.bodySmall),
+                      child: Text(
+                        'Yapay zeka sana soru soruyor. Şıkkı seç; doğru/yanlış hemen görünür, '
+                        '"Açıkla" ile nedenini öğren. Öğretmen: $_tutorName',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                _ProgressCard(
+                  sessionCorrect: _sessionCorrect,
+                  sessionTotal: _sessionTotal,
+                  overallPercent: stat?.percent ?? _progress.percent,
+                  overallTotal: stat?.total ?? _progress.total,
+                  wrong: _progress.wrong.length,
                 ),
                 const SizedBox(height: 12),
                 DropdownButton<String?>(
@@ -215,52 +374,81 @@ class _LearnScreenState extends State<LearnScreen> {
                   hint: const Text('Tüm dersler'),
                   items: [
                     const DropdownMenuItem<String?>(value: null, child: Text('Tüm dersler')),
-                    for (final c in _courses) DropdownMenuItem<String?>(value: c, child: Text(c, overflow: TextOverflow.ellipsis)),
+                    for (final c in _courses)
+                      DropdownMenuItem<String?>(value: c, child: Text(c, overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (c) {
-                    setState(() => _course = c);
-                    _next();
+                    _course = c;
+                    _rebuildPool();
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text('Yalnız yanlışlarımı sor (${_progress.wrong.length})'),
+                  subtitle: const Text('Yanlış cevapladığın sorular, doğru cevaplayana kadar tekrar gelir.'),
+                  value: _onlyWrong,
+                  onChanged: (v) {
+                    _onlyWrong = v;
+                    _rebuildPool();
                   },
                 ),
                 const SizedBox(height: 8),
-                if (_current == null)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: Text('Bu derste soru bulunamadı.')),
+                if (q == null)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Center(
+                      child: Text(_onlyWrong
+                          ? 'Tekrar edilecek yanlış soru kalmadı. Tebrikler!'
+                          : 'Bu derste soru bulunamadı.'),
+                    ),
                   )
                 else ...[
-                  _QuestionCard(q: _current!, selected: _selected, result: _result, onChoose: _choose),
+                  _QuestionCard(q: q, selected: _selected, result: _result, onChoose: _choose),
                   const SizedBox(height: 12),
                   if (_result) ...[
-                    _ResultBanner(correct: _selected == _current!.answer, answer: _current!.answer),
+                    _ResultBanner(correct: _selected == q.answer, answer: q.answer),
                     const SizedBox(height: 12),
-                    if (_explanation == null)
+                    for (final t in _talk) _TalkBubble(turn: t),
+                    if (_explaining)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Row(children: [
+                          SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                          SizedBox(width: 10),
+                          Text('Öğretmen açıklıyor…'),
+                        ]),
+                      )
+                    else if (_talk.isEmpty)
                       FilledButton.tonalIcon(
-                        onPressed: _explaining ? null : _explain,
-                        icon: _explaining
-                            ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.menu_book_outlined),
-                        label: Text(_explaining ? 'Kaynaktan açıklanıyor…' : 'Açıkla (kaynaklı)'),
+                        onPressed: _explain,
+                        icon: const Icon(Icons.menu_book_outlined),
+                        label: const Text('Açıkla'),
                       )
                     else
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Açıklama', style: theme.textTheme.titleSmall),
-                              const SizedBox(height: 6),
-                              SelectableText(_explanation!),
-                            ],
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _followUp,
+                              minLines: 1,
+                              maxLines: 3,
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: (_) => _ask(),
+                              decoration: const InputDecoration(
+                                hintText: 'Anlamadığın yeri sor…',
+                                isDense: true,
+                              ),
+                            ),
                           ),
-                        ),
+                          IconButton(tooltip: 'Sor', icon: const Icon(Icons.send), onPressed: _ask),
+                        ],
                       ),
                     const SizedBox(height: 12),
                     FilledButton.icon(
                       onPressed: _next,
                       icon: const Icon(Icons.arrow_forward),
-                      label: const Text('Sonraki soru'),
+                      label: Text(_deck.remaining == 0 ? 'Sonraki soru (yeni tur)' : 'Sonraki soru'),
                     ),
                   ],
                 ],
@@ -268,15 +456,69 @@ class _LearnScreenState extends State<LearnScreen> {
             ),
     );
   }
+}
 
-  void _speakForce() {
-    final q = _current;
-    if (q == null) return;
-    final buf = StringBuffer(q.stem);
-    for (final l in const ['A', 'B', 'C', 'D', 'E']) {
-      if (q.options.containsKey(l)) buf.write('. $l şıkkı: ${q.options[l]}');
-    }
-    s.tts?.speak(buf.toString());
+/// Bu oturum ve genel başarı özeti.
+class _ProgressCard extends StatelessWidget {
+  const _ProgressCard({
+    required this.sessionCorrect,
+    required this.sessionTotal,
+    required this.overallPercent,
+    required this.overallTotal,
+    required this.wrong,
+  });
+  final int sessionCorrect;
+  final int sessionTotal;
+  final int overallPercent;
+  final int overallTotal;
+  final int wrong;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Bu oturum: $sessionCorrect / $sessionTotal doğru   ·   Genel: %$overallPercent ($overallTotal soru)   ·   '
+              'Tekrar bekleyen: $wrong',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: overallTotal == 0 ? 0 : overallPercent / 100),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Açıklama konuşmasındaki bir satır (öğretmen ya da öğrenci).
+class _TalkBubble extends StatelessWidget {
+  const _TalkBubble({required this.turn});
+  final _Turn turn;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      color: turn.mine ? theme.colorScheme.secondaryContainer : null,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(turn.mine ? 'Sen' : (turn.by == null ? 'Açıklama' : 'Açıklama · ${turn.by}'),
+                style: theme.textTheme.titleSmall),
+            const SizedBox(height: 6),
+            SelectableText(turn.text),
+          ],
+        ),
+      ),
+    );
   }
 }
 

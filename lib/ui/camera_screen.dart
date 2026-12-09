@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_services.dart';
 import '../camera/camera_source.dart';
 import '../camera/frame_gate.dart';
+import '../rag/cloud_engines.dart';
 import 'widgets.dart';
 
 /// Ayarlarda seçili kamerayı açar; "Bak ve oku" ile en net kareyi seçip
@@ -22,6 +23,10 @@ class _CameraScreenState extends State<CameraScreen> {
   String? _text;
   bool _opening = true;
   bool _reading = false;
+  bool _captured = false;
+
+  /// Sınav için işaretli (görüntüyü kendisi okuyan) model var mı?
+  bool get _vision => widget.services.activeModels(AiScope.sinav).isNotEmpty;
 
   @override
   void initState() {
@@ -48,15 +53,21 @@ class _CameraScreenState extends State<CameraScreen> {
     setState(() {
       _reading = true;
       _text = null;
+      _captured = false;
     });
+    widget.services.lastCapture = null;
     try {
       final jpeg = await _gate.pickBest(_source.captureJpeg);
       if (jpeg == null) {
         _text = '';
         _error = 'Kare alınamadı. Kamerayı sabit tut ve tekrar dene.';
       } else {
+        widget.services.lastCapture = jpeg;
+        _captured = true;
         _text = await widget.services.ocr.readImageBytes(jpeg);
-        _error = (_text ?? '').trim().isEmpty ? 'Görüntüde okunabilir yazı bulunamadı.' : null;
+        _error = (_text ?? '').trim().isEmpty
+            ? (_vision ? 'Telefon yazıyı okuyamadı; kare seçili yapay zekaya görüntü olarak gönderilebilir.' : 'Görüntüde okunabilir yazı bulunamadı.')
+            : null;
       }
     } catch (e) {
       _error = 'Okuma hatası: ${friendlyError(e)}';
@@ -109,7 +120,7 @@ class _CameraScreenState extends State<CameraScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: (text ?? '').trim().isEmpty ? null : () => Navigator.pop(context, text),
+                      onPressed: ((text ?? '').trim().isEmpty && !(_vision && _captured)) ? null : () => Navigator.pop(context, text ?? ''),
                       icon: const Icon(Icons.question_answer),
                       label: const Text('Bununla sor'),
                     ),

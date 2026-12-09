@@ -25,6 +25,9 @@ class MainShell extends StatefulWidget {
   /// Bölümler kendi kimliği görününce kendini tazeler.
   static final ValueNotifier<String> active = ValueNotifier<String>('');
 
+  /// Şu an açık olan Sınav modülü sayısı (zamanlayıcı, Sınav zaten açıksa yeniden açmaz).
+  static int openExams = 0;
+
   @override
   State<MainShell> createState() => _MainShellState();
 }
@@ -69,6 +72,13 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     MainShell.active.value = _sections[_index].id;
+    if (widget.mode == ShellMode.sinav) MainShell.openExams++;
+  }
+
+  @override
+  void dispose() {
+    if (widget.mode == ShellMode.sinav && MainShell.openExams > 0) MainShell.openExams--;
+    super.dispose();
   }
 
   /// Eğitim modülünden "asistana sor": Sınav modülü (Soru Çöz) açılır.

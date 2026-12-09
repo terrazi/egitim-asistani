@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -7,6 +8,8 @@ import '../audio/stt_service.dart';
 import '../audio/barge_in.dart';
 import '../audio/interrupt.dart';
 import '../rag/answerer.dart';
+import '../rag/cloud_answerer.dart';
+import '../rag/cloud_engines.dart';
 import '../rag/conversation.dart';
 import '../rag/exam_domain.dart';
 import '../rag/exam_methods.dart';
@@ -246,7 +249,7 @@ class _AskScreenState extends State<AskScreen> {
     s.solver.cancel();
   }
 
-  Future<void> _ask(String question, {bool fromVoice = false}) async {
+  Future<void> _ask(String question, {bool fromVoice = false, Uint8List? image}) async {
     final q = question.trim();
     if (q.isEmpty) return;
     // Bekletilen okuma varken "devam et" / "dur" komutları.
@@ -269,7 +272,9 @@ class _AskScreenState extends State<AskScreen> {
     final ai = s.aiReady && s.settings.aiAnswers;
     final canGeneral = ai && (s.settings.generalKnowledge || parsed.isSolvable);
     final chatty = clockAnswer(q, DateTime.now()) != null || isSmallTalk(q);
-    if (!s.cloudReady && s.index.isEmpty && s.libraries.isEmpty && !canGeneral && !chatty) {
+    // Ayarlar'da Sınav için işaretli firmalar/modeller (yoksa eski yol: Modal RAG / telefon).
+    final models = chatty ? const <AiModel>[] : s.activeModels(AiScope.sinav);
+    if (models.isEmpty && !s.cloudReady && s.index.isEmpty && s.libraries.isEmpty && !canGeneral && !chatty) {
       _snack('Önce Kitaplarım sekmesinden bir kitap ekle.');
       return;
     }
@@ -297,14 +302,26 @@ class _AskScreenState extends State<AskScreen> {
       // İnternet varken güçlü bulut beynine (Modal RAG) git; sohbet/saat
       // cümlelerinde ve ağ/sunucu hatasında cihaz-içi (offline) cevaba düş.
       Answer a;
-      if (s.cloudReady && !chatty) {
+      Future<Answer> fallback() async {
+        if (s.cloudReady && !chatty) {
+          try {
+            return await s.cloudAnswerer.answer(q, history: history, onSpeak: speaker?.enqueue);
+          } catch (_) {}
+        }
+        return _localAnswer(q, parsed, history, previous, onUpdate, speaker?.enqueue);
+      }
+
+      if (models.isNotEmpty) {
+        // İşaretli modellere aynı anda sor; ilk gelen okunur, üst sıradaki gelince güncellenir.
         try {
-          a = await s.cloudAnswerer.answer(q, history: history, onSpeak: speaker?.enqueue);
-        } catch (_) {
-          a = await _localAnswer(q, parsed, history, previous, onUpdate, speaker?.enqueue);
+          a = await _raceAnswer(q, image, models, ex, token, speaker?.enqueue);
+        } catch (e) {
+          if (token != _askToken) return;
+          _snack('Seçili modeller cevap veremedi (${friendlyError(e)}); yedek yola geçiliyor.');
+          a = await fallback();
         }
       } else {
-        a = await _localAnswer(q, parsed, history, previous, onUpdate, speaker?.enqueue);
+        a = await fallback();
       }
       if (!mounted) return;
       setState(() {
@@ -327,6 +344,50 @@ class _AskScreenState extends State<AskScreen> {
 
     // Sohbet modu: cevap okununca kendiliğinden yeniden dinle.
     if (fromVoice && _conversation && tts != null && token == _askToken) await _afterSpeechListen();
+  }
+
+  /// Sınav: Ayarlar'da işaretli modellere soruyu (ve varsa kamera karesini) aynı
+  /// anda yollar. İlk cevap hemen gösterilir ve okunur; üstünlük sırası daha
+  /// yüksek model sonradan cevap verirse (ayara göre) kart onunla değişir.
+  Future<Answer> _raceAnswer(
+    String q,
+    Uint8List? image,
+    List<AiModel> models,
+    _Exchange ex,
+    int token,
+    void Function(String sentence)? onSpeak,
+  ) async {
+    final cfg = s.settings.engines;
+    final text = image == null ? q : 'Soru sayfasının fotoğrafı ektedir. OCR metni (hatalı olabilir):\n$q';
+    Answer card(RaceAnswer r, {required bool first}) => cloudTextAnswer(
+          r.text,
+          note: first ? 'Cevaplayan: ${r.model.label}' : 'Üst sıradaki ${r.model.label} ile güncellendi',
+        );
+    Answer? shown;
+    final winner = await raceModels(
+      models,
+      (m) => s.askModel(m, system: sinavSystem, text: text, jpeg: image),
+      count: cfg.raceCount,
+      override: cfg.raceOverride,
+      reread: cfg.raceReread,
+      wait: Duration(seconds: cfg.raceWaitSeconds),
+      cancelled: () => token != _askToken,
+      onAnswer: (r, {required bool first, required bool speak}) {
+        if (!mounted || token != _askToken) return;
+        final a = card(r, first: first);
+        shown = a;
+        setState(() => ex.answer = a);
+        _scrollToEnd();
+        if (!speak || onSpeak == null) return;
+        if (first) {
+          onSpeak(a.speechText);
+        } else {
+          // Önceki cevabın okunması kesilir, yenisi okunur.
+          unawaited(s.stopSpeaking().then((_) => onSpeak(a.speechText)));
+        }
+      },
+    );
+    return shown ?? card(winner, first: true);
   }
 
   /// Cihaz-içi (offline) cevap: test sorusu çözücü ya da belge cevaplayıcı.
@@ -365,11 +426,20 @@ class _AskScreenState extends State<AskScreen> {
       context,
       MaterialPageRoute<String>(builder: (_) => CameraScreen(services: s)),
     );
-    if (ocrText == null || ocrText.trim().isEmpty) return;
-    // Uzun OCR metninin ilk kısmı yeterli (şıklarıyla birlikte bir soru).
-    final q = ocrText.length > 1500 ? ocrText.substring(0, 1500) : ocrText;
+    if (ocrText == null) {
+      s.lastCapture = null;
+      return;
+    }
+    // Sınav için işaretli model varsa kare görüntü olarak da gider (modelin kendisi okur).
+    final image = s.activeModels(AiScope.sinav).isEmpty ? null : s.lastCapture;
+    s.lastCapture = null;
+    if (ocrText.trim().isEmpty && image == null) return;
+    // Uzun OCR metninin ilk kısmı yeterli (şıklarıyla birlikte bir soru); görüntü varsa tamamı gider.
+    final limit = image == null ? 1500 : 6000;
+    var q = ocrText.length > limit ? ocrText.substring(0, limit) : ocrText;
+    if (q.trim().isEmpty) q = 'Kameradan okunan soru';
     _text.text = q;
-    await _ask(q);
+    await _ask(q, image: image);
   }
 
   // ------------------------------------------------------------ geri bildirim (öğrenme)
