@@ -114,14 +114,20 @@ void main() {
     expect(signatureDifference(signature(flat), signature(flat)), 0.0);
     expect(signatureDifference(signature(flat), signature(text)), greaterThan(1.0));
 
-    // aynı desenin kaydırılmış hâli: ortak alan kaymaya göre küçülür
-    int pattern(int x, int y) => (((x * 7919) ^ (y * 104729)) >> 3) % 2 == 0 ? 40 : 210;
-    final a = img((x, y) => pattern(x ~/ 5, y ~/ 5));
-    final b = img((x, y) => pattern((x + 160) ~/ 5, y ~/ 5));
+    // rastgele (tekrarsız) desenin 30 hücre kaydırılmış hâli: ortak alan (64 - 30) / 64
+    const wide = 100;
+    final bits = <int>[];
+    var seed = 12345;
+    for (var i = 0; i < wide * 36; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      bits.add((seed >> 16) & 1);
+    }
+    final a = img((x, y) => bits[(y ~/ 5) * wide + x ~/ 5] == 0 ? 40 : 210);
+    final b = img((x, y) => bits[(y ~/ 5) * wide + x ~/ 5 + 30] == 0 ? 40 : 210);
     expect(sharedArea(motionThumb(a), motionThumb(a)), closeTo(1.0, 1e-9));
     final share = sharedArea(motionThumb(a), motionThumb(b));
     expect(share, isNotNull);
-    expect(share!, closeTo(0.5, 0.06), reason: 'görüntü yarı genişlik kadar kaydı');
+    expect(share!, closeTo(34 / 64, 0.06), reason: 'görüntü 30 hücre kaydı');
     expect(sharedArea(motionThumb(flat), motionThumb(flat)), isNull, reason: 'düz sayfada ölçülemez');
   });
 }
