@@ -153,7 +153,7 @@ def main():
             options = [l[3:] for l in lines[start:start + 5]]
             answer = re.search(r"(Cevap|Answer): ([A-E])\) ", e["cozum"]).group(2)
             # Şıkların sırası karıştırılır (doğru cevap hep aynı harfte durmasın); "I, II, III…" gibi sıralı şıklara dokunulmaz
-            if not all(re.fullmatch(r"[IVX]+", o) for o in options):
+            if sum(1 for o in options if re.fullmatch(r"[IVX]+", o)) < 4:
                 correct = options["ABCDE".index(answer)]
                 mix.shuffle(options)
                 answer = "ABCDE"[options.index(correct)]
