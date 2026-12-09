@@ -333,7 +333,10 @@ class _ExamScreenState extends State<ExamScreen> {
       _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
       return;
     }
-    await _flow.startScan(source.captureJpeg);
+    await _flow.startScan(
+      source.captureJpeg,
+      sighter: s.settings.examSeriesGuidance ? await _sighter(source) : null,
+    );
   }
 
   /// Otomatik tarama: karedeki soruyu görmek için telefondaki yazı tanıma kullanılır (yoksa tarama süreyle / "Başla" ile başlar).
@@ -344,21 +347,24 @@ class _ExamScreenState extends State<ExamScreen> {
       _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
       return;
     }
+    await _flow.startAuto(source.captureJpeg, sighter: await _sighter(source));
+  }
+
+  /// Karedeki soruları bulan fonksiyon (telefondaki yazı tanıma); bu cihazda çalışmıyorsa null.
+  Future<Future<QuestionSight?> Function(Uint8List jpeg)?> _sighter(CameraSource source) async {
     Future<QuestionSight?> sight(Uint8List jpeg) async {
       final info = jpegInfo(jpeg);
       if (info == null) return null;
       return questionSight(await s.ocr.readLines(jpeg, info.$1, info.$2));
     }
 
-    // Yazı tanıma bu cihazda çalışıyor mu: bir kare denenir
-    var reader = true;
     try {
       final first = await source.captureJpeg();
       if (first != null) await sight(first);
+      return sight;
     } catch (_) {
-      reader = false;
+      return null;
     }
-    await _flow.startAuto(source.captureJpeg, sighter: reader ? sight : null);
   }
 
   /// Ekranda kısa uyarı. "Uyarıları sesli söyle" açıksa (ve program o an başka bir şey okumuyorsa) sesli de söylenir.

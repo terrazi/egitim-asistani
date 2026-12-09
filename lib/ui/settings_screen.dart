@@ -403,6 +403,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Taramada süre anonsu ve sayfa denetimi'),
+            subtitle: const Text('Açıkken her 10 saniyede geçen süre söylenir. Her 30 saniyenin (bir sayfalık tarama) sonunda o sayfanın '
+                'görüntülerine bakılır: iyiyse “Birinci sayfa tamam. Sonraki sayfaya geçin.” denir; kötüyse nedeni söylenir ve o sayfa '
+                'için bir kez 30 saniye daha verilir. Kapalıyken yalnız kalan süre 30 ve 10 saniyede söylenir.'),
+            value: st.examSeriesGuidance,
+            onChanged: (v) async {
+              await st.setExamSeriesGuidance(v);
+              if (mounted) setState(() {});
+            },
+          ),
           const _Sub('Otomatik tarama'),
           _IntChoice(
             label: 'Sınavın soru sayısı (0: belirtilmedi)',

@@ -355,3 +355,67 @@ String autoResumeReport(int answered, int total, [int? last]) {
 }
 
 String autoEmptyStop(int scans) => 'Art arda $scans taramada soru bulunamadı. Sınav kapatılıyor.';
+
+// ================= Taramada süre anonsu ve sayfa denetimi (Windows: sk/say.py; eski iPhone Sesli Kontrol: SeriesRhythm) =================
+
+/// Süreler ve eşikler (sınamada kısaltılabilsin diye değiştirilebilir).
+class SeriesTiming {
+  static int slotSeconds = 10; // her bu kadar saniyede geçen süre söylenir
+  static int reviewSeconds = 30; // bir sayfalık tarama: sonunda o sürede alınan karelere bakılır
+  static int minGoodFrames = 10; // sayfada en az bu kadar geçerli kare olmalı
+  static const double minGoodShare = 0.5; // geçerli kareler karelerin yarısından azsa sayfa bir kez yeniden taratılır
+  static const int confirmFrames = 2; // bir soru numarası en az bu kadar bakışta okunduysa "görüldü" sayılır
+  static const int minSpokenRun = 3; // "görülen sorular" yalnız en az bu kadar ardışık numaraysa söylenir
+}
+
+String slotText(int seconds) => '$seconds saniye.';
+
+/// Bir sayfalık taramanın kareleri kötü mü? Hiç kare yoksa da kötüdür.
+bool pageIsBad(int valid, int damaged, int blurry) {
+  final total = valid + damaged + blurry;
+  if (valid < SeriesTiming.minGoodFrames) return true;
+  return valid < total * SeriesTiming.minGoodShare;
+}
+
+/// Sayfada görülen soru numaraları: en az iki bakışta okunanlar, küçükten büyüğe.
+List<int> confirmedNumbers(Map<int, int> counts) => [
+      for (final e in counts.entries)
+        if (e.key > 0 && e.value >= SeriesTiming.confirmFrames) e.key,
+    ]..sort();
+
+/// Söylenecek "görülen sorular": en az üç numaralık bütün ardışık diziler (tek tük okunan sayılar söylenmez).
+List<int> solidRuns(Iterable<int> numbers) {
+  final result = <int>[];
+  var current = <int>[];
+  for (final number in numbers.toSet().toList()..sort()) {
+    if (current.isNotEmpty && number == current.last + 1) {
+      current.add(number);
+    } else {
+      if (current.length >= SeriesTiming.minSpokenRun) result.addAll(current);
+      current = [number];
+    }
+  }
+  if (current.length >= SeriesTiming.minSpokenRun) result.addAll(current);
+  return result;
+}
+
+String nextPageText(int page, {required bool good, List<int> seen = const []}) {
+  final name = ordinalCapital(page);
+  if (!good) return '$name sayfa yine zayıf; eldeki görüntüler gönderilecek. Sonraki sayfaya geçin.';
+  return '$name sayfa tamam.${seen.isEmpty ? '' : ' Görülen sorular: ${compactList(seen)}.'} Sonraki sayfaya geçin.';
+}
+
+/// Sayfa kötüyse söylenen cümle: neden ADIYLA söylenir ve sayfa bir kez yeniden taratılır.
+String reviewText(int page, int damaged, int blurry) {
+  final String why;
+  if (damaged > 0 && blurry > 0) {
+    why = damaged >= blurry ? 'blok bozulmaları ve bulanıklık var' : 'bulanıklık ve blok bozulmaları var';
+  } else if (damaged > 0) {
+    why = 'blok bozulmaları var';
+  } else if (blurry > 0) {
+    why = 'bulanıklık var';
+  } else {
+    why = 'yeterli görüntü gelmedi';
+  }
+  return '${ordinalCapital(page)} sayfa okunamadı: $why. Bu sayfayı yeniden, yavaşça tarayın.';
+}

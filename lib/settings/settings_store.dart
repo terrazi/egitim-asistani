@@ -294,6 +294,10 @@ class SettingsStore extends ChangeNotifier {
   }
 
   /// Cevapları sesli oku.
+  /// Taramada süre anonsu (10 sn'de bir) ve 30 sn'lik sayfa denetimi; kapalıyken kalan süre 30 ve 10 sn'de söylenir.
+  bool get examSeriesGuidance => _p.getBool('examSeriesGuidance') ?? false;
+  Future<void> setExamSeriesGuidance(bool v) => _setBool('examSeriesGuidance', v);
+
   // ---- otomatik tarama (eski iPhone Sesli Kontrol: otomatik zamanlı başlatma)
 
   /// Kamera açılış saati kullan / saat (gün içi dakika).

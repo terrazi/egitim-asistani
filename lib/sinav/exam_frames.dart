@@ -246,10 +246,24 @@ class Shot {
   double get score => (valid ? 1e12 : 0.0) + cleanScore(sharp, block);
 }
 
+/// [start, end) saniyeleri arasında seçilen karelerin durumu: (geçerli, bozuk, bulanık). Bozuk: bloklaşmış / kayıplı kare; bulanık: okunacak
+/// yazı göstermeyen ya da sayfanın ortanca netliğinin çok altında kalan kare (Windows: frames.page_quality ile aynı).
+(int, int, int) pageQuality(List<Shot> shots, double start, double end) {
+  final page = [for (final s in shots) if (s.time >= start && s.time < end) s];
+  final sharp = [for (final s in page) if (s.valid) s.sharp]..sort();
+  final median = sharp.isEmpty ? 0.0 : sharp[sharp.length ~/ 2];
+  final floor = emptySharpness > median * blurShare ? emptySharpness : median * blurShare;
+  final damaged = page.where((s) => !s.valid).length;
+  final blurry = page.where((s) => s.valid && s.sharp < floor).length;
+  return (page.length - damaged - blurry, damaged, blurry);
+}
+
 /// Bir taramanın karelerini toplar: her 1/rate saniyelik dilimde en yüksek puanlı kare tutulur.
 class ScanCollector {
   ScanCollector(this.seconds, {int rate = 2}) : rate = rate < 1 ? 1 : rate;
-  final double seconds;
+
+  /// Taramanın süresi (sayfa denetiminde kötü sayfa için uzatılabilir).
+  double seconds;
   final int rate;
   double? start;
   final List<Shot> shots = [];

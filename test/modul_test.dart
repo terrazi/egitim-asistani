@@ -695,6 +695,73 @@ void main() {
     flow.dispose();
   });
 
+  testWidgets('Sınav: taramada süre anonsu ve sayfa denetimi (iyi sayfa: tamam + görülen sorular; kötü sayfa: neden + ek süre)', (tester) async {
+    final s = await services(tester, const {
+      'cloudEnabled': true, 'examScanSeconds': 10, 'examAnswerGap': 0, 'examSpokenProgress': false, 'examGapNarration': false,
+      'examSeriesGuidance': true,
+    });
+    final cfg = EngineConfig.defaults()
+        .withKey(AiFirm.gemini, 'ANAHTAR')
+        .withModel(AiFirm.gemini, 0, const AiModel(firm: AiFirm.gemini, id: 'gemini-x', name: 'Gemini X', sinav: true, rank: 1))!;
+    await tester.runAsync(() => s.settings.setEngines(cfg));
+    s.engines = CloudEngines(post: (uri, headers, body, timeout) async => (
+          status: 200,
+          body: jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': '=== CEVAPLAR ===\nSoru 1, A, bir'},
+                  ],
+                },
+              },
+            ],
+          }),
+        ));
+    final saved = (SeriesTiming.slotSeconds, SeriesTiming.reviewSeconds, SeriesTiming.minGoodFrames);
+    SeriesTiming.slotSeconds = 2;
+    SeriesTiming.reviewSeconds = 4;
+    SeriesTiming.minGoodFrames = 4;
+    addTearDown(() {
+      SeriesTiming.slotSeconds = saved.$1;
+      SeriesTiming.reviewSeconds = saved.$2;
+      SeriesTiming.minGoodFrames = saved.$3;
+    });
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_sayfa'));
+    var k = 0;
+    final watch = Stopwatch()..start();
+    final flow = ExamFlow(
+      s,
+      // ilk 4,5 saniye bulanık (netlik 5), sonra net
+      measure: (jpeg) async => FrameMeasure(
+        watch.elapsedMilliseconds < 4500 ? 5 : 400,
+        1.0,
+        Float32List(signatureRows * signatureCols)..fillRange(0, signatureRows * signatureCols, (k++ * 5).toDouble()),
+        null,
+      ),
+      root: () async => dir,
+    );
+    final said = <String>[];
+    flow.onSay = said.add;
+    var n = 0;
+    Future<Uint8List?> grab() async {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      return Uint8List.fromList([0xFF, 0xD8, n++ & 0xFF]);
+    }
+
+    Future<QuestionSight?> sighter(Uint8List jpeg) async => QuestionSight()..numbers.addAll({1, 2, 3});
+    watch.reset();
+    await tester.runAsync(() => flow.startScan(grab, sighter: sighter));
+    expect(said, contains('2 saniye.'));
+    expect(said, contains('6 saniye.'));
+    expect(said, isNot(contains('30 saniye.')));
+    expect(said, contains('Birinci sayfa okunamadı: bulanıklık var. Bu sayfayı yeniden, yavaşça tarayın.'));
+    expect(said, contains('Birinci sayfa tamam. Görülen sorular: 1, 2 ve 3. Sonraki sayfaya geçin.'));
+    expect(watch.elapsedMilliseconds, greaterThan(13000), reason: 'kötü sayfa için bir kez süre uzar');
+    expect(flow.session.answers.keys.toList(), [1]);
+    flow.dispose();
+  });
+
   test('Sınav sesli komutları: Windows ile aynı söylenişler', () {
     expect(examCommandOf('Taramayı başlat.'), ExamCommand.scan);
     expect(examCommandOf('başlat'), ExamCommand.scan);

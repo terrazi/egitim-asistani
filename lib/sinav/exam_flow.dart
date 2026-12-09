@@ -732,7 +732,7 @@ class ExamFlow extends ChangeNotifier {
       final before = session.answers.keys.toSet();
       final missingBefore = missingBetween(first, missingLimit(count, before), before);
       error = '';
-      await _scan(grab);
+      await _scan(grab, sighter: sighter);
       if (_cancel) return;
       if (error.isNotEmpty) await _say(sayAutoRetry);
       final fresh = session.answers.keys.toSet().difference(before);
@@ -888,17 +888,24 @@ class ExamFlow extends ChangeNotifier {
   }
 
   /// Kamera taraması: [grab] her çağrıda bir kare (JPEG) verir. Süre dolunca kareler seçilir ve gönderilir.
-  Future<void> startScan(Future<Uint8List?> Function() grab) async {
+  /// [sighter]: "Taramada süre anonsu ve sayfa denetimi" açıkken sayfada görülen soru numaralarını söylemek için (yazı tanıma; isteğe bağlı).
+  Future<void> startScan(
+    Future<Uint8List?> Function() grab, {
+    Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
+  }) async {
     if (busy) return;
     if (!_modelsReady()) return;
     _cancel = false;
     error = '';
     notes.clear();
-    await _scan(grab);
+    await _scan(grab, sighter: sighter);
   }
 
   /// Tek tarama (otomatik taramada art arda çağrılır).
-  Future<void> _scan(Future<Uint8List?> Function() grab) async {
+  Future<void> _scan(
+    Future<Uint8List?> Function() grab, {
+    Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
+  }) async {
     await _beginExam();
     final seconds = s.settings.examScanSeconds, rate = s.settings.examScanRate;
     final collector = ScanCollector(seconds.toDouble(), rate: rate);
@@ -909,18 +916,53 @@ class ExamFlow extends ChangeNotifier {
     final watch = Stopwatch()..start();
     double now() => watch.elapsedMicroseconds / 1e6;
     var lastFrame = now();
+    // Süre anonsu ve sayfa denetimi (ayar): her 10 saniyede geçen süre söylenir; her 30 saniyenin (bir sayfalık tarama) sonunda o sayfanın
+    // karelerine bakılır: iyiyse "… sayfa tamam", kötüyse nedeni söylenir ve o sayfa için bir kez 30 saniye daha verilir.
+    final guided = s.settings.examSeriesGuidance;
+    var nextSlot = SeriesTiming.slotSeconds;
+    var page = 1;
+    var pageStart = 0.0;
+    var retried = false;
+    var looked = -1.0;
+    var counts = <int, int>{};
     while (!_cancel) {
       final t = now();
-      final left = (seconds - collector.elapsed(t)).round().clamp(0, seconds).toInt();
+      final total = collector.seconds;
+      final elapsed = collector.elapsed(t);
+      final left = (total - elapsed).round().clamp(0, total.round()).toInt();
       if (left != scanLeft) {
         scanLeft = left;
         if (!_disposed) notifyListeners();
       }
-      if (cues.isNotEmpty && left <= cues.first) {
+      if (guided) {
+        if (elapsed >= pageStart + SeriesTiming.reviewSeconds) {
+          final (valid, damaged, blurry) = pageQuality(collector.shots, pageStart, pageStart + SeriesTiming.reviewSeconds);
+          final bad = pageIsBad(valid, damaged, blurry);
+          pageStart += SeriesTiming.reviewSeconds;
+          if (bad && !retried) {
+            retried = true;
+            collector.seconds += SeriesTiming.reviewSeconds; // bu sayfa için bir kez daha süre
+            unawaited(_say(reviewText(page, damaged, blurry)));
+          } else {
+            if (total - elapsed > 3) {
+              // son sayfadan sonra "sonraki sayfaya geçin" denmez
+              unawaited(_say(nextPageText(page, good: !bad, seen: solidRuns(confirmedNumbers(counts)))));
+            }
+            page++;
+            retried = false;
+            counts = <int, int>{};
+          }
+          final after = (elapsed ~/ SeriesTiming.slotSeconds + 1) * SeriesTiming.slotSeconds;
+          if (after > nextSlot) nextSlot = after;
+        } else if (elapsed >= nextSlot && total - elapsed > 2) {
+          unawaited(_say(slotText(nextSlot)));
+          nextSlot += SeriesTiming.slotSeconds;
+        }
+      } else if (cues.isNotEmpty && left <= cues.first) {
         cues.removeAt(0);
         unawaited(_say('$left saniye.'));
       }
-      if (t - lastFrame > stallSeconds || t > seconds + scanGrace + stallSeconds) break;
+      if (t - lastFrame > stallSeconds || t > collector.seconds + scanGrace + stallSeconds) break;
       Uint8List? jpeg;
       try {
         jpeg = await grab();
@@ -935,6 +977,16 @@ class ExamFlow extends ChangeNotifier {
       final m = await _measure(jpeg);
       if (m == null) continue;
       lastFrame = taken;
+      if (guided && sighter != null && taken - looked >= 1.0) {
+        // saniyede bir bakış: sayfada görülen soru numaraları
+        looked = taken;
+        try {
+          final sight = await sighter(jpeg);
+          for (final n in sight?.numbers ?? const <int>{}) {
+            counts[n] = (counts[n] ?? 0) + 1;
+          }
+        } catch (_) {}
+      }
       if (!collector.add(jpeg, m, taken)) break; // süre doldu
     }
     scanLeft = 0;

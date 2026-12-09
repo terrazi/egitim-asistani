@@ -135,6 +135,21 @@ for l in LISTS:
 eq("autoGap(15, 3)", S.auto_gap(15, 3))
 eq("autoWindowOver(section: true)", S.auto_window_over(True))
 eq("autoWindowOver(section: false)", S.auto_window_over(False))
+for v, dmg, bl in itertools.product((0, 5, 9, 10, 12, 30), (0, 3, 20), (0, 2, 15)):
+    eq("pageIsBad(%d, %d, %d)" % (v, dmg, bl), S.page_is_bad(v, dmg, bl))
+for dmg, bl in ((0, 0), (5, 0), (0, 4), (5, 9), (9, 5), (3, 3)):
+    for pg in (1, 2, 3):
+        eq("reviewText(%d, %d, %d)" % (pg, dmg, bl), S.review_text(pg, dmg, bl))
+for nums in ([], [1, 2, 3], [1, 2, 3, 7, 9, 10, 11, 20], [4, 5, 9], [10, 11, 12, 13, 14], [3, 1, 2, 2]):
+    eq("solidRuns(%s)" % d(nums), S.solid_runs(nums))
+    for pg in (1, 4):
+        eq("nextPageText(%d, good: true, seen: %s)" % (pg, d(S.solid_runs(nums))), S.next_page_text(pg, True, S.solid_runs(nums)))
+        eq("nextPageText(%d, good: false)" % pg, S.next_page_text(pg, False))
+eq("confirmedNumbers({1: 2, 2: 5, 3: 1, 0: 9, 7: 2})", S.confirmed_numbers({1: 2, 2: 5, 3: 1, 0: 9, 7: 2}))
+eq("[slotText(10), slotText(120)]", [S.slot_text(10), S.slot_text(120)])
+eq("[SeriesTiming.slotSeconds, SeriesTiming.reviewSeconds, SeriesTiming.minGoodFrames, SeriesTiming.confirmFrames, SeriesTiming.minSpokenRun]",
+   [S.SLOT_SECONDS, S.REVIEW_SECONDS, S.MIN_GOOD_FRAMES, S.CONFIRM_FRAMES, S.MIN_SPOKEN_RUN])
+eq("SeriesTiming.minGoodShare", S.MIN_GOOD_SHARE)
 phrases = out
 
 print("// BU DOSYA ÜRETİLMİŞTİR (tools/otomatik_sinama_uret.py); elle değiştirmeyin.")
