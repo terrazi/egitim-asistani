@@ -109,8 +109,10 @@ void main() {
     final a = (await importQuestions('$_doc\nCEVAP ANAHTARI\n1-D 2-B 3-C\n')).questions;
     var store = mergeUserQuestions('', 'Deneme', a);
     expect(userQuestionSets(store), {'Deneme': 3});
-    store = mergeUserQuestions(store, 'Başka', a.take(1).toList());
+    // Aynı soru iki sette birden tutulmaz (mükerrer ayıklama): "Başka" setine Deneme'de kalmayan üçüncü soru konur
     store = mergeUserQuestions(store, 'Deneme', a.take(2).toList());
+    store = mergeUserQuestions(store, 'Başka', a.skip(2).toList());
+    expect(userQuestionSets(mergeUserQuestions(store, 'Üçüncü', a.take(1).toList())), {'Başka': 1, 'Deneme': 2});
     expect(userQuestionSets(store), {'Başka': 1, 'Deneme': 2});
     expect(store, contains('"answer":"D"'));
     expect(userQuestionSets(removeUserQuestionSet(store, 'Deneme')), {'Başka': 1});
