@@ -109,10 +109,11 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
     );
   }
 
-  void _openSettings() {
-    Navigator.of(context).push(
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => SettingsScreen(services: widget.services)),
     );
+    if (mounted) setState(() {}); // model paketi kurulduysa uyarı kalkar
   }
 
   @override
@@ -152,6 +153,36 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
                           ),
                         ),
                       ],
+                    ),
+                  ],
+                  if (widget.services.models == null) ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      color: theme.colorScheme.errorContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Model paketi kurulu değil',
+                              style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onErrorContainer),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Sesli soru, sesli okuma ve telefondaki (internetsiz) yapay zeka bu paketle gelir; '
+                              'paket kurulana kadar bunlar çalışmaz. Paket dosyasını telefona indir, sonra kur.',
+                              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onErrorContainer),
+                            ),
+                            const SizedBox(height: 8),
+                            FilledButton.icon(
+                              onPressed: _openSettings,
+                              icon: const Icon(Icons.inventory_2_outlined),
+                              label: const Text('Model paketini kur (Ayarlar)'),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 28),
