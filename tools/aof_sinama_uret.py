@@ -44,9 +44,13 @@ def flip(page):
 CASES = {
     "iki grup, numara ve harf sonda": exam("A", [1, 2, 3], "1 2 3\nB A C") + exam("B", [3, 1, 2], "1 2 3\nC B A"),
     "numara ve harf önde": [flip(p) for p in exam("A", [1, 2, 3], "1 2 3\nB A C", keep_last=True)],
-    "anahtar bölünmüş, iptal edilen soru, araya giren satırlar": exam("C", [1, 2, 3, 4], "1 2 3 4\nB İ\nAnadolu Üniversitesi Açıköğretim Sistemi\nC\n3\nE"),
+    "anahtar bölünmüş, iptal edilen soru, araya giren satırlar": exam("C", [1, 2, 3, 4], "1 2 3 4\nB İ\nAnadolu Üniversitesi Açıköğretim Sistemi\nC E"),
+    "anahtarın bir harfi kopuk (sınavın anahtarı kullanılmaz)": exam("E", [1, 2, 3, 4], "1 2 3 4\nB A C\nAnadolu Üniversitesi Açıköğretim Sistemi\n4\nE"),
     "köke karışan sayfa başı satırları": exam("D", [2, 3, 1, 4], "1 2 3 4\nA C B C", keep_last=True,
-                                                junk="2026-2027 GÜZ ARA - D\nBu soru iptal edilmiştir.\nA\nDönem Sonu Sınavı2025 - 2026 Güz Dönemi\nA\n"),
+                                                junk="2026-2027 GÜZ ARA - D\nBu soru iptal edilmiştir.\nA\nDönem Sonu Sınavı2025 - 2026 Güz Dönemi\nA\n"
+                                                "Bu testin sonunda açık uçlu sorular yer\nalmaktadır. Bu soruları yanıtlamak için\nsize ayrıca verilen cevap kağıdını\nkullanınız. D\n"),
+    "sayfa başında kitapçık harfi (köke karışmaz; iki kitapçıkta aynı soru)": exam("A", [1, 2, 3], "1 2 3\nB A C", junk="A\n")
+    + exam("B", [3, 1, 2], "1 2 3\nC B A", junk="B\n"),
     "olağan düzen (bu düzen değil)": ["1. Soru kökü nedir?\nA) bir\nB) iki\nC) üç\nD) dört\nE) beş\nCevap: B"],
 }
 out = []
@@ -61,6 +65,18 @@ KEYS = [("7. SU KASİDESİ  kimin eseridir\nA) Nedim\nB) Fuzûlî.", "B"), ("3. 
         ("Numarasız kök?\nA) x\nB) y", "E"), ("", "")]
 for text, answer in KEYS:
     out.append("    expect(questionKey(%s, %s), %s);" % (d(text), d(answer), d(Q.question_key(text, answer))))
+PAIRS = [("sukasidesikimineseridir", "sukasidesikimineseridir"), ("sukasidesikimineseridir", "sukasidesikimineseri"), ("a", "ab"), ("", ""),
+         ("tevfikfikret1912demeclisimebusaninkapatilmasiuzerinesiiriniyazdi", "tevfikfikret1912demeclisimebusaninkapatilmasiuzerinesiiriniyazmistir"),
+         ("gazelinilkbeytineneadverilir", "kasideninilkbeytineneadverilir"), ("abcabc", "bcabca")]
+for a, b in PAIRS:
+    out.append("    expect(questionSimilarity(%s, %s), %s);" % (d(a), d(b), repr(Q.similarity(a, b))))
+SEQ = ["sukasidesikimineseridir|fuzuli", "sukasidesikimineseridir|fuzuli", "sukasidesikimineseridir|baki", "sukasidesikimineserdir|fuzuli",
+       "tevfikfikret1912demeclisimebusaninkapatilmasiuzerinehangisiiriyazmistir|doksanbesedogru",
+       "tevfikfikretin1912demeclisimebusaninkapatilmasiuzerinehangisiiriyazmistir|doksanbesedogru",
+       "tevfikfikret1912demeclisimebusaninkapatilmasiuzerinehangisiiriyazmistir|sis", "kisa|x", "kisa|x", "|", "|"]
+seen = Q.Seen()
+out.append("    final seen = QuestionSeen();")
+out.append("    expect([for (final k in %s) seen.add(k)], %s);" % (d(SEQ), d([seen.add(k) for k in SEQ])))
 print("// BU DOSYA ÜRETİLMİŞTİR (tools/aof_sinama_uret.py); elle değiştirmeyin.")
 print("import 'package:egitim_asistani/rag/question_import.dart';")
 print("import 'package:flutter_test/flutter_test.dart';")

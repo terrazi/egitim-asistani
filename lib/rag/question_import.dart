@@ -331,7 +331,7 @@ Future<ImportReport> importQuestions(
     }
   }
   // Aynı soru iki kez gelmesin.
-  final seen = <String>{};
+  final seen = QuestionSeen();
   final unique = <ImportedQuestion>[];
   for (final q in questions) {
     // mükerrer anahtarıyla aynı kural: kök + doğru şıkkın metni
@@ -403,7 +403,8 @@ final RegExp _tNumber = RegExp(r'^(\d{1,3})\.$');
 final RegExp _tOption = RegExp(r'^([A-E])\)$');
 final RegExp _tKeyHead = RegExp(r'cevap\s+anahtar', caseSensitive: false);
 final RegExp _tBoiler = RegExp(
-  r'Anadolu Üniversitesi|AOSDESTEK|Öğretim Yılı|\d{4}\s*-\s*\d{4}\s+(Güz|Bahar)\s+Dönemi|^\d{4}\s*-\s*\d{4}\s+(Güz|Bahar|Yaz)\b|^\d{4}(-\d{4})?\s+(GÜZ|BAHAR|YAZ)\b|'
+  r'Anadolu Üniversitesi|AOSDESTEK|Öğretim Yılı|Bu testin sonunda açık uçlu|Bu soruları yanıtlamak için|size ayrıca verilen cevap kağıdını|^kullanınız\.(\s+[A-D])?$|'
+  r'\d{4}\s*-\s*\d{4}\s+(Güz|Bahar)\s+Dönemi|^\d{4}\s*-\s*\d{4}\s+(Güz|Bahar|Yaz)\b|^\d{4}(-\d{4})?\s+(GÜZ|BAHAR|YAZ)\b|'
   r'^Bu soru iptal edilmiştir\.?$|^(\S+\s+){0,3}Sınavı(\s+[A-D])?$',
   caseSensitive: false,
 );
@@ -431,11 +432,15 @@ bool _tTitleLine(String line) =>
     _tWords(line).length >= 2 && RegExp(r'\p{L}', unicode: true).hasMatch(line) && !RegExp(r'\p{Ll}', unicode: true).hasMatch(line);
 
 /// Köke karışan sayfa başı / sonu satırlarını atar; böyle bir satırın hemen ardındaki tek harf (grup) ya da sayfa numarası da atılır.
-List<String> _tStemLines(List<String> buf) {
+/// Kökün en başındaki tek harf satırı kitapçık grubunun harfidir ("B"), köke ait değildir: atılmazsa aynı soru her kitapçıkta ayrı
+/// soru sanılır.
+List<String> _tStemLines(List<String> buf, {bool stem = true}) {
   final out = <String>[];
   var dropped = false;
   for (final line in buf) {
-    if (_tBoiler.hasMatch(line) || (dropped && (_tDigits.hasMatch(line) || (line.length == 1 && 'ABCD'.contains(line))))) {
+    if (_tBoiler.hasMatch(line) ||
+        ((dropped || (stem && out.isEmpty)) && line.length == 1 && 'ABCD'.contains(line)) ||
+        (dropped && _tDigits.hasMatch(line))) {
       dropped = true;
       continue;
     }
@@ -510,7 +515,7 @@ List<ImportedQuestion> parseTrailing(List<String> texts) {
   }
 
   void flush() {
-    final text = _join(_tStemLines(buf));
+    final text = _join(_tStemLines(buf, stem: slot == 'stem'));
     final c = cur;
     if (c != null && text.isNotEmpty) {
       if (slot == 'stem') {
@@ -538,16 +543,29 @@ List<ImportedQuestion> parseTrailing(List<String> texts) {
       } else if (c != null && buf.isNotEmpty && c.options.length == 4 && !c.options.containsKey('E')) {
         c.options['E'] = _join(buf); // son şıkkın harfi sayfa sonunda yazılmamış olabilir
       }
+      // Harfler satırından kopuk duran tek bir harfin anahtarın neresine ait olduğu bilinemez: o zaman harf sayısı numara sayısını
+      // tutmaz ve bu sınavın anahtarı kullanılmaz (yanlış cevap öğretmektense cevapsız bırakılır).
       final numbers = <int>[];
       final letters = <String>[];
+      var adjacent = true;
       while (i < lines.length && lines[i] != _tPageEnd) {
         final parts = _tWords(lines[i]);
         if (parts.length > 1 && parts.every(_tDigits.hasMatch) && letters.isEmpty) {
           numbers.addAll(parts.map(int.parse));
-        } else if (parts.isNotEmpty && numbers.isNotEmpty && parts.every((p) => p.length == 1 && 'ABCDEİI'.contains(p))) {
+        } else if (parts.isNotEmpty &&
+            numbers.isNotEmpty &&
+            parts.every((p) => p.length == 1 && 'ABCDEİI'.contains(p)) &&
+            (parts.length > 1 || adjacent || letters.isEmpty)) {
           letters.addAll(parts);
+          adjacent = true;
+        } else if (letters.isNotEmpty) {
+          adjacent = false;
         }
         i++;
+      }
+      if (letters.length != numbers.length) {
+        numbers.clear();
+        letters.clear();
       }
       final key = <int, String>{};
       final cancelled = <int>{};
@@ -617,6 +635,59 @@ String questionKey(String text, String answer) {
   return '${foldWord(stem.join(' '))}|${foldWord(options[answer.trim().toUpperCase()] ?? '')}';
 }
 
+/// Kök ve doğru şık bu oranda benziyorsa aynı soru sayılır (yazım / okuma farkı, kitapçıklar arası küçük değişiklik).
+const double nearDuplicate = 0.9;
+const int _nearEdge = 12; // yakın eş adayları: kökün ilk ya da son 12 harfi aynı olanlar
+
+/// İki sadeleştirilmiş metnin benzerliği (ikili harf öbekleri üzerinden Dice katsayısı, 0..1). Windows: qimport.similarity.
+double questionSimilarity(String a, String b) {
+  if (a == b) return 1.0;
+  if (a.length < 2 || b.length < 2) return 0.0;
+  Map<String, int> bag(String t) {
+    final m = <String, int>{};
+    for (var i = 0; i < t.length - 1; i++) {
+      final k = t.substring(i, i + 2);
+      m[k] = (m[k] ?? 0) + 1;
+    }
+    return m;
+  }
+
+  final x = bag(a), y = bag(b);
+  var common = 0;
+  x.forEach((k, n) {
+    final o = y[k] ?? 0;
+    common += n < o ? n : o;
+  });
+  return 2.0 * common / ((a.length - 1) + (b.length - 1));
+}
+
+/// Görülen sorular: [add] yeni soruysa true döner. Aynı anahtar ya da çok benzer kök + doğru şık mükerrerdir. Windows: qimport.Seen.
+class QuestionSeen {
+  final Set<String> _keys = {};
+  final Map<String, List<String>> _head = {};
+  final Map<String, List<String>> _tail = {};
+
+  static (String, String) _split(String key) {
+    final at = key.indexOf('|');
+    return at < 0 ? (key, '') : (key.substring(0, at), key.substring(at + 1));
+  }
+
+  bool add(String key) {
+    if (_keys.contains(key)) return false;
+    final (stem, answer) = _split(key);
+    final head = stem.length > _nearEdge ? stem.substring(0, _nearEdge) : stem;
+    final tail = stem.length > _nearEdge ? stem.substring(stem.length - _nearEdge) : stem;
+    for (final other in [...?_head[head], ...?_tail[tail]]) {
+      final (stem2, answer2) = _split(other);
+      if (questionSimilarity(stem, stem2) >= nearDuplicate && questionSimilarity(answer, answer2) >= nearDuplicate) return false;
+    }
+    _keys.add(key);
+    (_head[head] ??= []).add(key);
+    (_tail[tail] ??= []).add(key);
+    return true;
+  }
+}
+
 String _lineKey(String line) {
   try {
     final r = jsonDecode(line);
@@ -628,7 +699,7 @@ String _lineKey(String line) {
 /// Kayıtlı sorulara [course] adlı seti ekler; aynı adlı eski set değişir. Daha önce (başka sette ya da aynı dosyada) bulunan sorular
 /// yeniden eklenmez; eski kayıtlardaki mükerrerler de ayıklanır. `duplicates`: mükerrer olduğu için eklenmeyen soru sayısı.
 ({String text, int added, int duplicates}) mergeUserQuestionsReport(String existing, String course, List<ImportedQuestion> questions) {
-  final seen = <String>{};
+  final seen = QuestionSeen();
   final kept = [
     for (final line in existing.split('\n'))
       if (line.trim().isNotEmpty && _courseOf(line) != course && seen.add(_lineKey(line))) line,

@@ -8,7 +8,7 @@ import 'dart:convert';
 
 import 'exam_domain.dart';
 import 'exam_methods.dart';
-import 'question_import.dart' show questionKey;
+import 'question_import.dart' show QuestionSeen, questionKey;
 import 'question_parser.dart';
 
 class BankItem {
@@ -35,7 +35,7 @@ double jaccard(Set<String> a, Set<String> b) {
 /// Sayısal ve mantık soruları alınmaz: o türlerde model çözüm yolunu (denklem, tablo) görmelidir, yalnız doğru şık yanıltır.
 List<BankItem> userBankItems(String userQuestions) {
   final out = <BankItem>[];
-  final seen = <String>{};
+  final seen = QuestionSeen();
   for (final line in const LineSplitter().convert(userQuestions)) {
     if (line.trim().isEmpty) continue;
     try {
