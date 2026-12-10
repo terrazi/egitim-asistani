@@ -2302,6 +2302,7 @@ class ExamFlow extends ChangeNotifier {
     }
 
     final rows = <ExamRow>[];
+    final localSays = <String>[]; // "son sırada": yerel modelin farklı dediği sorular
     Object? lastError;
     for (var i = 0; i < count; i++) {
       startMore(i);
@@ -2326,6 +2327,7 @@ class ExamFlow extends ChangeNotifier {
       for (final note in reply.notes) {
         if (!notes.contains(note)) notes.add(note);
       }
+      if (reply.localSay.isNotEmpty) localSays.add(reply.localSay);
       final items = parseAnswerLines(answersPart(reply.text));
       if (items.isNotEmpty) {
         rows.addAll(session.record(items, origin: 'pdf', model: reply.model.label, time: _clock()));
@@ -2348,7 +2350,15 @@ class ExamFlow extends ChangeNotifier {
       await _say('Soru bulunamadı.');
       return;
     }
-    await _read(rows, announceNext: true);
+    if (localSays.isEmpty) {
+      await _read(rows, announceNext: true);
+      return;
+    }
+    await _read(rows, announceNext: false);
+    for (final text in localSays) {
+      if (!_cancel) await _say(text);
+    }
+    if (!_cancel) await _say('Sıradaki soru ${session.expected}.');
   }
 
   /// Kareleri Sınav için işaretli modellere AYNI ANDA sorar: ilk gelen cevap kaydedilir ve okunur;

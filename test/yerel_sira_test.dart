@@ -311,6 +311,27 @@ void main() {
     flow.dispose();
   });
 
+  testWidgets('Sınav: son sırada PDF gönderiminde yerel modelin farklı dediği "sıradaki soru"dan önce söylenir', (tester) async {
+    final s = await services(tester, const {'examPdfPages': 10, 'localMode': 'last', 'examReadAnswers': true});
+    cloud(s, option: 'A');
+    local(s, 'Soru 1, B');
+    final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('ea_yerel_pdf2'));
+    final flow = ExamFlow(
+      s,
+      root: () async => dir,
+      pdfReader: (path, {onPage, cancelled}) async => [PdfPageShot(Uint8List.fromList([0xFF, 0xD8, 1]), '1. Birinci soru\nA) x\nB) y')],
+    );
+    final said = <String>[];
+    flow.onSay = said.add;
+    await tester.runAsync(() => flow.sendPdf('/yok/sorular.pdf', name: 'sorular.pdf'));
+    expect(flow.error, '');
+    expect(flow.session.rows.single.option, startsWith('A'));
+    expect(said, contains('Yerel model 1. soruda B dedi.'));
+    expect(said.last, startsWith('Sıradaki soru'));
+    expect(said.indexOf('Yerel model 1. soruda B dedi.'), lessThan(said.length - 1));
+    flow.dispose();
+  });
+
   testWidgets('ayar ekranı: yapay zeka listesinde Yerel model ve dört seçenekli sırası var', (tester) async {
     tester.view.physicalSize = const Size(1000, 3200);
     tester.view.devicePixelRatio = 1.0;
