@@ -601,6 +601,19 @@ void main() {
       ("deneme çekimini başlat", "trial"),
       ("deneme çekimi başlat", "trial"),
       ("deneme çekelim", "trial"),
+      ("kamera bağlantısını onar", "shortcut:wifi"),
+      ("kamera bağlantısını düzelt", "shortcut:wifi"),
+      ("kamerayı yeniden bağla", "shortcut:wifi"),
+      ("hücresel veriyi aç", "shortcut:cellular"),
+      ("interneti onar", "shortcut:cellular"),
+      ("interneti düzelt", "shortcut:cellular"),
+      ("bluetooth'u yenile", "shortcut:bluetooth"),
+      ("bluetoothu yenile", "shortcut:bluetooth"),
+      ("bluetooth'u düzelt", "shortcut:bluetooth"),
+      ("bağlantıları sıfırla", "shortcut:reset"),
+      ("sistemi sıfırla", "shortcut:reset"),
+      ("kulaklığı düzelt", "shortcut:output"),
+      ("sesi kulaklığa al", "shortcut:output"),
     ];
     for (final (phrase, name) in cases) {
       expect(examNamedCommand(phrase), name, reason: phrase);

@@ -10,12 +10,14 @@ import '../camera/camera_source.dart';
 import '../camera/phone_camera_source.dart';
 import '../camera/uvc_camera_source.dart';
 import '../core/exam_timer.dart';
+import '../core/system_channel.dart';
 import '../rag/answerer.dart';
 import '../rag/cloud_engines.dart';
 import '../rag/sure_vote.dart';
 import '../settings/settings_store.dart';
 import '../sinav/exam_flow.dart';
 import '../sinav/exam_say.dart';
+import '../sinav/shortcuts.dart';
 import 'camera_screen.dart';
 import 'engines_screen.dart';
 import 'library_section.dart';
@@ -951,6 +953,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
               await Navigator.push(context, MaterialPageRoute<String>(builder: (_) => CameraScreen(services: s)));
             },
           ),
+          const _Sub('Kestirmeler (iPhone)'),
+          if (!Platform.isIOS)
+            Text(
+              'Samsung\'da kestirme gerekmez: kamera Wi-Fi\'ye bağlıyken internet hücreselden gelir (program ağı kendisi ayarlar). '
+              'iPhone\'da program Kestirmeler uygulamasındaki kestirmeleri adıyla çalıştırarak kopan bağlantıları onarır.',
+              style: Theme.of(context).textTheme.bodySmall,
+            )
+          else ...[
+            Text(
+              'Program, Kestirmeler uygulamasındaki kestirmeleri adıyla çalıştırarak kopan bağlantıyı onarır: kameraya ulaşılamazsa Wi-Fi '
+              'onarımı (iki onarımdan sonra bağlantı sıfırlama), internet koparsa hücresel veri. Boş bırakılan adım kapalıdır. '
+              'Kestirmelerin kurulumu KURULUM.md\'de. Sesle: “kamera bağlantısını onar”, “interneti onar”, “bluetooth\'u yenile”, '
+              '“bağlantıları sıfırla”, “kulaklığı düzelt”.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            _SwitchRow(
+                'Bağlantılar hep açık',
+                'Telefon kameranın Wi-Fi\'sinde kalır, internet hücreselden gelir; kestirmeler yalnız kopan bağlantıyı onarır. Kapalıysa eski '
+                    'düzen: her çekimden önce “Kameraya Geç”, sonra “Hücresel Veri”.',
+                st.examStayOnWifi,
+                (v) async => st.setExamStayOnWifi(v),
+                () => setState(() {})),
+            for (final step in shortcutOrder)
+              if (st.examStayOnWifi ? step != 'camera' && step != 'internet' : true)
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey('kestirme-$step'),
+                        initialValue: st.shortcutName(step),
+                        autocorrect: false,
+                        decoration: InputDecoration(labelText: shortcutTitles[step]),
+                        onChanged: (v) => st.setShortcutName(step, v),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        final (kind, message) = await ShortcutRunner(SystemChannel.runShortcut).run(st.shortcutName(step));
+                        _snack(shortcutOutcomeText(kind, message));
+                      },
+                      child: const Text('Dene'),
+                    ),
+                  ],
+                ),
+          ],
           const _Sub('Zamanlayıcı'),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

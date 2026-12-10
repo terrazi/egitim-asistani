@@ -3,6 +3,7 @@
 library;
 
 import 'exam_say.dart';
+import 'shortcuts.dart';
 
 enum ExamCommand {
   scan, stop, pdf, repeat, clear, status,
@@ -129,7 +130,7 @@ int? examAnswerNumber(String heard) {
 
 final List<(String, List<String>)> _namedTable = () {
   final out = <(String, List<String>)>[];
-  for (final table in [passageCaptureCommands, passageCancelCommands, resendCommands, settingCommands, framingCommands, volumeCommandPhrases(), reportCommands, videoSecondsPhrases(), trialCommands]) {
+  for (final table in [passageCaptureCommands, passageCancelCommands, resendCommands, settingCommands, framingCommands, volumeCommandPhrases(), reportCommands, videoSecondsPhrases(), trialCommands, shortcutCommands]) {
     for (final e in table.entries) {
       for (final phrase in e.value.split(',')) {
         out.add((e.key, commandWords(phrase)));

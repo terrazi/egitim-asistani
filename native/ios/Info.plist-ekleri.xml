@@ -5,6 +5,18 @@
 <string>Kitaptaki soruyu okuyabilmek için kamera kullanılır. Görüntü saklanmaz.</string>
 <key>NSLocalNetworkUsageDescription</key>
 <string>Wi-Fi kameraya yerel ağ üzerinden bağlanmak için gerekir.</string>
+<!-- Kestirmeler'in dönüş adresi: egitimasistanim://kestirme/ok | iptal | hata -->
+<key>CFBundleURLTypes</key>
+<array>
+  <dict>
+    <key>CFBundleURLName</key>
+    <string>tr.egitimasistanim.kestirme</string>
+    <key>CFBundleURLSchemes</key>
+    <array>
+      <string>egitimasistanim</string>
+    </array>
+  </dict>
+</array>
 <key>NSAppTransportSecurity</key>
 <dict>
   <!-- Wi-Fi kameraların çoğu yerel ağda şifresiz HTTP kullanır -->

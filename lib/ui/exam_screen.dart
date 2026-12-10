@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ import '../sinav/exam_system.dart';
 import '../sinav/exam_watch.dart';
 import '../sinav/jpeg_pdf.dart';
 import '../sinav/question_spotter.dart';
+import '../sinav/shortcuts.dart';
 import 'app_guard.dart';
 import 'main_shell.dart';
 import 'widgets.dart';
@@ -65,6 +67,14 @@ class _ExamScreenState extends State<ExamScreen> {
     super.initState();
     // İngilizce dikte (eski englishDictation): okunan sorunun sesi telefondaki tanıyıcıdan İngilizce olarak da geçer
     _flow.englishOf ??= (wav) async => (await s.stt?.transcribeAs(wav, 'en')) ?? '';
+    // Kestirmeler (iPhone; eski Sesli Kontrol): elle çalıştırma ve çekimden sonra internete dönüş
+    if (Platform.isIOS) {
+      _flow.runShortcutStep ??= (step) async {
+        final (kind, _) = await _shortcuts.run(s.settings.shortcutName(step));
+        return shortcutRan(step, kind);
+      };
+      _flow.afterCamera ??= _internetAfterCamera;
+    }
     _watchTimer = Timer.periodic(const Duration(seconds: 1), (_) => _watchTick());
     MainShell.active.addListener(_onTab);
     ExamScreen.autoScan.addListener(_onAutoScan);
@@ -111,6 +121,77 @@ class _ExamScreenState extends State<ExamScreen> {
 
   Timer? _autoTimer;
 
+  // ---- kestirmeler (iPhone; eski ShortcutRunner, repairLoop, returnToInternet, RecoveryReason.network)
+  final ShortcutRunner _shortcuts = ShortcutRunner(SystemChannel.runShortcut);
+  bool _netRepairing = false;
+
+  /// Sınav sürüyor ya da iş var: onarım sesle söylenir (sınav başlamamışken sessiz; eski oturum başı da sessizdi).
+  bool get _speakRepairs => _flow.busy || (_flow.session.started && !_flow.session.finished);
+
+  Future<bool> _online() async {
+    try {
+      final (network, reachable, _) = await (_flow.system ??= PhoneSystem(s, live: () => _source != null)).internet();
+      return network && reachable;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _waitOnline(int seconds) async {
+    for (var waited = 0; waited <= seconds && !_disposed; waited += 2) {
+      if (await _online()) return true;
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+    return false;
+  }
+
+  /// Çekimden sonra internete dönüş (eski returnToInternet): "Bağlantılar hep açık"ta internet varsa hiçbir şey yapılmaz, yoksa
+  /// hücresel kestirmesi; eski düzende kamera kapatılır ve internete dönüş kestirmesi çalışır.
+  Future<void> _internetAfterCamera() async {
+    if (s.settings.camera.kind != CameraKind.lookcam) return;
+    final stay = s.settings.examStayOnWifi;
+    final online = stay ? await _waitOnline(stayInternetCheck) : false;
+    final name = internetAfterCapture(stay, online, s.settings.shortcutName('internet'), s.settings.shortcutName('cellular'));
+    if (name.isEmpty) return;
+    if (!stay) await _closeCamera();
+    _flow.notice(sayGapInternetSwitch);
+    for (var attempt = 0; attempt < internetTries && !_disposed; attempt++) {
+      final (kind, _) = await _shortcuts.run(name);
+      if ((kind == 'ok' || kind == 'zaman') && await _waitOnline(internetWait)) return;
+      if (kind == 'yok' || kind == 'desteklenmiyor') return;
+    }
+  }
+
+  bool _wifiRepairing = false;
+  Future<void> _repairCameraWifi() async {
+    final name = s.settings.shortcutName('wifi');
+    if (name.isEmpty || _wifiRepairing || _flow.busy) return;
+    _wifiRepairing = true;
+    try {
+      _flow.notice(sayCameraRepairing);
+      await _shortcuts.run(name);
+    } finally {
+      _wifiRepairing = false;
+    }
+  }
+
+  /// İnternet koptu (nöbetçi söyledi): hücresel kestirmesi, internet gelmezse bağlantı sıfırlama (eski RecoveryReason.network).
+  Future<void> _repairNetwork() async {
+    if (_netRepairing || !Platform.isIOS) return;
+    _netRepairing = true;
+    try {
+      for (final step in recoverySteps('network')) {
+        final name = s.settings.shortcutName(step);
+        if (name.isEmpty || _disposed) continue;
+        if (step == 'reset') _flow.notice(sayNetworkResetting);
+        await _shortcuts.run(name);
+        if (await _waitOnline(step == 'reset' ? internetWait : networkResetWait)) return;
+      }
+    } finally {
+      _netRepairing = false;
+    }
+  }
+
   // ---- nöbetçi (eski "Anında tespit" ve "Kamera kapalıysa kontrol aralığı")
   Timer? _watchTimer;
   NetWatch _netWatch = NetWatch();
@@ -135,6 +216,7 @@ class _ExamScreenState extends State<ExamScreen> {
           final (network, reachable, _) = await (_flow.system ??= PhoneSystem(s, live: () => _source != null)).internet();
           final text = _netWatch.update(network && reachable, _watchClock.elapsedMilliseconds / 1000.0);
           if (text != null && !_disposed) _flow.notice(text);
+          if (text == sayNetworkLost && !_disposed) unawaited(_repairNetwork());
         } catch (_) {
         } finally {
           _netProbing = false;
@@ -145,6 +227,8 @@ class _ExamScreenState extends State<ExamScreen> {
     if (s.settings.camera.kind == CameraKind.lookcam && source is LookcamCameraSource) {
       final text = _cameraWatch.update(source.live, now, s.settings.examCameraCheckMinutes);
       if (text != null) _flow.notice(text);
+      // Kamera düştü (ve aralıkla hâlâ düşük): iPhone'da Wi-Fi onarım kestirmesi (eski CameraWatch → "Kamera Bağlantısını Onar")
+      if (text != null && !source.live && Platform.isIOS) unawaited(_repairCameraWifi());
     }
   }
 
@@ -483,9 +567,44 @@ class _ExamScreenState extends State<ExamScreen> {
     } catch (_) {}
   }
 
+  /// Kamerayı açar. iPhone'da Wi-Fi kamerasına bağlanılamazsa kestirmelerle onarılır (eski repairLoop): Wi-Fi onarım kestirmesi,
+  /// iki onarımdan sonra bir kez bağlantı sıfırlama; ilk deneme dahil en çok beş deneme. "Bağlantılar hep açık" kapalıysa ilk
+  /// denemeden önce "Kameraya Geç" çalışır.
   Future<void> _openCamera() async {
     if (_source != null || _opening) return;
     _opening = true;
+    final st = s.settings;
+    final repairs = Platform.isIOS && st.camera.kind == CameraKind.lookcam;
+    final stay = st.examStayOnWifi;
+    var repairMissing = false, resetDone = false;
+    for (var attempt = 0; attempt <= (repairs ? cameraRepairs : 0) && !_disposed; attempt++) {
+      if (repairs) {
+        final camera = st.shortcutName('camera');
+        final (name, doReset) =
+            cameraAttempt(attempt, stay, camera, st.shortcutName('wifi'), st.shortcutName('reset'), repairMissing: repairMissing, resetDone: resetDone);
+        if (attempt > 0 && name.isEmpty && !doReset) break; // onarım kestirmesi yazılmamış: yeniden denemenin anlamı yok
+        if (doReset) {
+          resetDone = true;
+          if (_speakRepairs) _flow.notice(sayCameraResetting);
+          await _shortcuts.run(st.shortcutName('reset'));
+          if (_speakRepairs) _flow.notice(sayCameraResetDone);
+        } else if (attempt > 0 && _speakRepairs) {
+          _flow.notice(sayCameraRepairing);
+        }
+        if (name.isNotEmpty) {
+          final (kind, message) = await _shortcuts.run(name);
+          if (kind == 'hata' && shortcutMissing(message) && attempt > 0 && name != camera) repairMissing = true;
+          if (kind == 'desteklenmiyor') break;
+        }
+      }
+      if (await _tryOpen()) break;
+    }
+    _opening = false;
+    if (mounted) setState(() {});
+  }
+
+  /// Kamerayı bir kez açmayı dener.
+  Future<bool> _tryOpen() async {
     final source = createCameraSource(s.settings.camera, detailed: true);
     try {
       await source.open();
@@ -497,14 +616,14 @@ class _ExamScreenState extends State<ExamScreen> {
       } else {
         _flow.cameraBattery = null;
       }
+      return true;
     } catch (e) {
       _cameraError = friendlyError(e);
       try {
         await source.close();
       } catch (_) {}
+      return false;
     }
-    _opening = false;
-    if (mounted) setState(() {});
   }
 
   Future<void> _closeCamera() async {

@@ -7,6 +7,7 @@ import '../camera/camera_source.dart';
 import '../rag/answerer.dart' show AnswerLength;
 import '../core/exam_timer.dart';
 import '../rag/cloud_engines.dart';
+import '../sinav/shortcuts.dart' show shortcutPresets;
 
 /// Kullanıcının cihaz ve kullanım seçimleri (telefonda kalıcı).
 class SettingsStore extends ChangeNotifier {
@@ -427,6 +428,18 @@ class SettingsStore extends ChangeNotifier {
   Future<void> setExamVideoToGemini(bool v) => _setBool('examVideoToGemini', v);
 
   /// Gemini'de 3 MB'tan büyük görüntüler PDF olarak dosya yüklenir (eski largeUpload; varsayılan açık).
+  /// Kestirme adları (iPhone; eski PresetShortcut). Yazılmamışsa hazır ad; boş bırakılan adım kapalıdır.
+  String shortcutName(String step) => (_p.getString('shortcut_$step') ?? shortcutPresets[step] ?? '').trim();
+  Future<void> setShortcutName(String step, String name) async {
+    await _p.setString('shortcut_$step', name);
+    notifyListeners();
+  }
+
+  /// Bağlantılar hep açık (eski stayOnWifi, varsayılan açık): telefon kameranın Wi-Fi'sinde kalır, internet hücreselden gelir;
+  /// kestirmeler yalnız kopan bağlantıyı onarır. Kapalıyken eski düzen: her çekimde "Kameraya Geç", sonra "Hücresel Veri".
+  bool get examStayOnWifi => _p.getBool('examStayOnWifi') ?? true;
+  Future<void> setExamStayOnWifi(bool v) => _setBool('examStayOnWifi', v);
+
   /// Açıkken Sınav ekranında "Son fotoğraf" gösterilmez (eski: lastShotOff).
   bool get examLastShotOff => _p.getBool('examLastShotOff') ?? false;
   Future<void> setExamLastShotOff(bool v) => _setBool('examLastShotOff', v);

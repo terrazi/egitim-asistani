@@ -9,7 +9,8 @@ import tempfile
 
 os.environ.setdefault("SK_HOME", tempfile.mkdtemp(prefix="ea_rapor_uret_"))
 sys.path.insert(0, sys.argv[1])
-import sk.say as S                     # noqa: E402
+import sk.say as S
+import sk.shortcuts as SC                     # noqa: E402
 import sk.app as APP                   # noqa: E402
 from sk.voice import occurrences       # noqa: E402
 
@@ -101,7 +102,7 @@ def command_of(text):
 
 
 named = []
-for table in (S.SETTING_COMMANDS, S.volume_command_phrases(), S.REPORT_COMMANDS, S.video_seconds_phrases(), S.TRIAL_COMMANDS):
+for table in (S.SETTING_COMMANDS, S.volume_command_phrases(), S.REPORT_COMMANDS, S.video_seconds_phrases(), S.TRIAL_COMMANDS, SC.COMMANDS):
     for name, phrases in table.items():
         for phrase in phrases.split(","):
             phrase = phrase.strip()

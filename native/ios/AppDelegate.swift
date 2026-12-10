@@ -25,7 +25,16 @@ import UniformTypeIdentifiers
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    ShortcutBridge.hookSceneOpenURL()  // Kestirmeler'in dönüş adresi (egitimasistanim://kestirme/…) sahneye gelmeden önce kurulur
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Sahnesiz düzende gelen adresler: kestirme dönüşüyse burada işlenir.
+  override func application(
+    _ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    if ShortcutBridge.shared.handle(url) { return true }
+    return super.application(app, open: url, options: options)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -183,6 +192,13 @@ import UniformTypeIdentifiers
 
       case "bindToWifi":
         result(true)
+
+      case "runShortcut":
+        guard let url = args["url"] as? String else {
+          result("hata:adres eksik")
+          return
+        }
+        ShortcutBridge.shared.run(url, result: result)
 
       case "encodeMp4":
         let frames = (args["frames"] as? [FlutterStandardTypedData])?.map { $0.data }
@@ -432,5 +448,115 @@ enum Mp4Writer {
     }
     let size = (try? FileManager.default.attributesOfItem(atPath: out))?[.size] as? NSNumber
     return size?.intValue ?? 0
+  }
+}
+
+
+/// Kestirmeler (eski Sesli Kontrol: ShortcutRunner.swift): kestirme x-callback-url ile açılır, dönüş adresi
+/// (egitimasistanim://kestirme/ok | iptal | hata?errorMessage=…) gelene ya da süre dolana kadar beklenir.
+/// Sonuç: "ok", "iptal", "hata:<ileti>", "zaman". Uygulamaya dönüldüğü hâlde adres gelmezse 3 sn sonra "zaman".
+final class ShortcutBridge {
+  static let shared = ShortcutBridge()
+  private var pending: FlutterResult?
+  private var token = 0
+  private var opening = false
+  private var early: String?
+  private var activeObserver: NSObjectProtocol?
+  private static var hooked = false
+  private static var originalOpenURL: IMP?
+
+  func run(_ text: String, result: @escaping FlutterResult) {
+    guard let url = URL(string: text) else {
+      result("hata:Kestirme adresi geçersiz")
+      return
+    }
+    ShortcutBridge.hookSceneOpenURL()
+    if let previous = pending {
+      pending = nil
+      previous("iptal")
+    }
+    clearObserver()
+    token += 1
+    let my = token
+    early = nil
+    opening = true
+    pending = result
+    UIApplication.shared.open(url, options: [:]) { [weak self] opened in
+      guard let self = self else { return }
+      self.opening = false
+      guard opened else {
+        self.finish("hata:Kestirmeler uygulaması açılamadı", token: my)
+        return
+      }
+      if let e = self.early {
+        self.early = nil
+        self.finish(e, token: my)
+        return
+      }
+      self.activeObserver = NotificationCenter.default.addObserver(
+        forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+      ) { [weak self] _ in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.finish("zaman", token: my) }
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.finish("zaman", token: my) }
+    }
+  }
+
+  /// Bizim kestirme dönüş adresimizse işlenir ve true döner.
+  @discardableResult
+  func handle(_ url: URL) -> Bool {
+    guard url.scheme == "egitimasistanim", url.host == "kestirme" else { return false }
+    let kind: String
+    switch url.lastPathComponent {
+    case "ok": kind = "ok"
+    case "iptal": kind = "iptal"
+    case "hata":
+      let message = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+        .queryItems?.first(where: { $0.name == "errorMessage" })?.value ?? ""
+      kind = "hata:" + message
+    default: return true
+    }
+    if opening {
+      early = kind
+      return true
+    }
+    finish(kind, token: token)
+    return true
+  }
+
+  private func clearObserver() {
+    if let o = activeObserver {
+      NotificationCenter.default.removeObserver(o)
+      activeObserver = nil
+    }
+  }
+
+  private func finish(_ kind: String, token my: Int) {
+    guard my == token, let p = pending else { return }
+    pending = nil
+    clearObserver()
+    p(kind)
+  }
+
+  /// UIScene düzeninde adresler FlutterSceneDelegate'in scene(_:openURLContexts:) yöntemine gelir. O yöntem çalışma anında
+  /// sarılır: kestirme dönüşleri burada işlenir, ötekiler Flutter'ın kendi yöntemine (varsa) geçer.
+  static func hookSceneOpenURL() {
+    guard !hooked, let cls = NSClassFromString("FlutterSceneDelegate") else { return }
+    hooked = true
+    let sel = NSSelectorFromString("scene:openURLContexts:")
+    typealias Fn = @convention(c) (AnyObject, Selector, UIScene, Set<UIOpenURLContext>) -> Void
+    let block: @convention(block) (AnyObject, UIScene, Set<UIOpenURLContext>) -> Void = { obj, scene, contexts in
+      var rest = Set<UIOpenURLContext>()
+      for c in contexts where !ShortcutBridge.shared.handle(c.url) { rest.insert(c) }
+      if !rest.isEmpty, let orig = ShortcutBridge.originalOpenURL {
+        unsafeBitCast(orig, to: Fn.self)(obj, sel, scene, rest)
+      }
+    }
+    let imp = imp_implementationWithBlock(block as Any)
+    if let m = class_getInstanceMethod(cls, sel) {
+      originalOpenURL = method_setImplementation(m, imp)
+    } else {
+      class_addMethod(cls, sel, imp, "v@:@@")
+    }
   }
 }

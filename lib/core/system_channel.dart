@@ -192,4 +192,15 @@ class SystemChannel {
   /// RTSP/HTTP istekleri mobil veriye kaçmaz. iOS'ta etkisizdir.
   static Future<bool> bindToWifi(bool bind) async =>
       (await _ch.invokeMethod<bool>('bindToWifi', {'bind': bind})) ?? false;
+
+  /// iPhone: Kestirmeler'deki kestirmeyi x-callback-url ile çalıştırır ve dönüşü bekler. Sonuç: "ok", "iptal", "hata:<ileti>",
+  /// "zaman"; iPhone dışında "desteklenmiyor" (Samsung'da kamera Wi-Fi'ye bağlıyken internet hücreselden gelir).
+  static Future<String> runShortcut(String url) async {
+    if (!Platform.isIOS) return 'desteklenmiyor';
+    try {
+      return (await _ch.invokeMethod<String>('runShortcut', {'url': url})) ?? 'zaman';
+    } catch (e) {
+      return 'hata:$e';
+    }
+  }
 }

@@ -68,7 +68,7 @@ if "UIApplicationSceneManifest" not in plist:
 for key in re.findall(r"<key>([^<]+)</key>", extra):
     if key in ("UISceneConfigurations", "UIWindowSceneSessionRoleApplication", "UISceneClassName",
                "UISceneDelegateClassName", "UISceneConfigurationName", "UISceneStoryboardFile",
-               "UIApplicationSupportsMultipleScenes", "NSAllowsLocalNetworking"):
+               "UIApplicationSupportsMultipleScenes", "NSAllowsLocalNetworking", "CFBundleURLName", "CFBundleURLSchemes"):
         continue  # iç içe anahtarlar
     plist = re.sub(
         rf"\s*<key>{re.escape(key)}</key>\s*(<true/>|<false/>|<string>[^<]*</string>)",

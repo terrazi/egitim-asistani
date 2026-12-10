@@ -25,6 +25,7 @@ import 'imaging.dart' as imaging;
 import 'jpeg_pdf.dart';
 import 'pdf_pages.dart';
 import 'question_spotter.dart';
+import 'shortcuts.dart';
 import 'video.dart' as vid;
 
 enum ExamPhase { idle, scanning, preparing, sending, reading, asking, waiting, listening }
@@ -133,6 +134,14 @@ class ExamFlow extends ChangeNotifier {
   String status = 'Hazır.';
   String error = '';
   String scanReport = '';
+
+  /// Çekim bitince, gönderimden önce çağrılır (iPhone: "Bağlantılar hep açık" kapalıysa internete dönüş kestirmesi; açıksa
+  /// internet yoksa hücresel kestirmesi). Ekran verir.
+  Future<void> Function()? afterCamera;
+
+  /// Elle kestirme ("kamera bağlantısını onar", "bluetooth'u yenile"…): adımın adı verilir, söylenecek sonuç döner. Ekran verir;
+  /// yoksa (Samsung) kestirme yoktur.
+  Future<String> Function(String step)? runShortcutStep;
 
   /// Son çekimin küçük resmi (ana ekranda "Son fotoğraf"; eski: lastShot) ve bilgisi; her yeni çekimde [lastShotId] artar.
   Uint8List? lastShot;
@@ -581,10 +590,19 @@ class ExamFlow extends ChangeNotifier {
   /// Adlandırılmış komut: "report:battery", "volume:50", "volume:up", "set:preview:0" (bkz. examNamedCommand).
   Future<bool> named(String name) {
     final parts = name.split(':');
+    if (parts.length == 2 && parts[0] == 'shortcut') return _shortcut(parts[1]);
     if (parts.length == 2 && parts[0] == 'report') return report(parts[1]);
     if (parts.length == 2 && parts[0] == 'volume') return changeVolume(int.tryParse(parts[1]) ?? parts[1]);
     if (parts.length == 3 && parts[0] == 'set') return changeSetting(parts[1], parts[2]);
     return Future.value(false);
+  }
+
+  Future<bool> _shortcut(String step) async {
+    final run = runShortcutStep;
+    if (run == null) return _speakOnce(sayShortcutUnsupported);
+    final text = await run(step);
+    if (text.isNotEmpty) notice(text);
+    return true;
   }
 
   // ---------------------------------------------------------------- sesle soru okuma ve ortak paragraf
@@ -2078,6 +2096,17 @@ class ExamFlow extends ChangeNotifier {
     if (trial) {
       await _finishTrial(shots, collector, rate, looks, trialLooks, trialDir, trialPaths);
       return;
+    }
+    // Çekimden sonra internete dönüş (iPhone kestirmeleri; eski returnToInternet): ekran verir, yoksa bir şey yapılmaz
+    final back = afterCamera;
+    if (back != null && shots.isNotEmpty) {
+      try {
+        await back();
+      } catch (_) {}
+      if (_cancel) {
+        _set(ExamPhase.idle, 'Tarama durduruldu.');
+        return;
+      }
     }
     _scanIncomplete = framesPieces.isEmpty ? [] : fr.makeCoverage(framesPieces).incomplete;
     if (shots.isEmpty) {
