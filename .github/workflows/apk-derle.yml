@@ -37,7 +37,7 @@ on:
         options: [evet, hayir]
         default: evet
       yalniz_ses_modeli:
-        description: "Yalnız Windows programının Türkçe ses tanıma modelini indirip veri deposuna koy (uygulama derlenmez)"
+        description: "Yalnız Windows programının verilerini (Türkçe ve İngilizce ses tanıma modelleri, yerel yapay zeka sunucusu) indirip veri deposuna koy (uygulama derlenmez)"
         type: choice
         options: [hayir, evet]
         default: hayir
@@ -69,6 +69,30 @@ jobs:
           unzip -tq vosk-model-small-tr-0.3.zip
           ls -l vosk-model-small-tr-0.3.zip
           gh release upload veri-kaynaklari vosk-model-small-tr-0.3.zip --clobber
+      - name: İngilizce ses tanıma modeli (Windows paketinin içine; ilk kullanımda indirilmesin)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          curl -fL --retry 3 -o vosk-model-small-en-us-0.15.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+          unzip -tq vosk-model-small-en-us-0.15.zip
+          ls -l vosk-model-small-en-us-0.15.zip
+          gh release upload veri-kaynaklari vosk-model-small-en-us-0.15.zip --clobber
+      - name: Windows yerel yapay zeka sunucusu (llama.cpp'nin resmî Windows CPU sürümü)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG=$(gh release view -R ggml-org/llama.cpp --json tagName --jq .tagName)
+          echo "llama.cpp sürümü: $TAG"
+          gh release download "$TAG" -R ggml-org/llama.cpp --pattern "llama-*-bin-win-cpu-x64.zip" --clobber
+          f=$(ls llama-*-bin-win-cpu-x64.zip | head -1)
+          unzip -l "$f" | grep -E "llama-server.exe|ggml" | head -20
+          unzip -l "$f" | grep -q "llama-server.exe"
+          cp "$f" llama-win-cpu-x64.zip
+          echo "$TAG" > llama-win-cpu-x64.surum.txt
+          sha256sum llama-win-cpu-x64.zip | tee -a llama-win-cpu-x64.surum.txt
+          gh release upload veri-kaynaklari llama-win-cpu-x64.zip llama-win-cpu-x64.surum.txt --clobber
 
   derle:
     if: github.event_name != 'workflow_dispatch' || inputs.yalniz_ses_modeli != 'evet'
