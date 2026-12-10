@@ -117,4 +117,63 @@ void main() {
     expect(store, contains('"answer":"D"'));
     expect(userQuestionSets(removeUserQuestionSet(store, 'Deneme')), {'Başka': 1});
   });
+
+  test('bölüm yönergesi, çizgi satırları ve ortak parçalı (boşluk doldurma) sorular (Windows ile aynı)', () {
+    const text = '''DENEME KİTABI - BÖLÜM 1: KELİME - TEST 1
+==========================================
+
+1.-2. sorularda, cümlede boş bırakılan yerlere uygun düşen sözcüğü bulunuz.
+
+------------------------------------------
+SORULAR
+------------------------------------------
+
+1. Rivers carry sediment ---- to the sea.
+A) gradually
+B) loudly
+C) bravely
+D) politely
+E) sadly
+
+2. The museum ---- its doors to visitors in 1990.
+A) opened
+B) ate
+C) slept
+D) laughed
+E) cried
+
+3.-4. sorularda, aşağıdaki parçada numaralanmış yerlere uygun düşen sözcüğü bulunuz.
+
+Bees (3)---- nectar from flowers and (4)---- it into honey.
+
+3. A) collect
+B) collects
+C) collecting
+D) collected
+E) to collect
+
+4. A) turn
+B) turns
+C) turning
+D) turned
+E) to turn
+
+------------------------------------------
+CEVAP ANAHTARI
+------------------------------------------
+1. A
+2. A
+3. A
+4. A
+''';
+    final qs = parseQuestionText(text);
+    expect(qs.map((q) => q.no).toList(), [1, 2, 3, 4]);
+    expect(qs.map((q) => q.answer).toList(), ['A', 'A', 'A', 'A']);
+    expect(qs[0].stem, 'Rivers carry sediment ---- to the sea.');
+    expect(qs[1].stem.startsWith('The museum'), isTrue);
+    expect(qs[2].stem, 'Bees (3)---- nectar from flowers and (4)---- it into honey. (3) numaralı boşluk');
+    expect(qs[3].stem.endsWith('(4) numaralı boşluk'), isTrue);
+    expect(qs[2].options['E'], 'to collect');
+    expect(qs[3].options['A'], 'turn');
+  });
 }

@@ -77,6 +77,11 @@ final _pageNo = RegExp(r'^\s*(?:sayfa\s*)?\d{1,3}(?:\s*/\s*\d{1,3})?\s*$|^\s*-\s
 final _keyPair = RegExp(r'(?<!\d)(\d{1,3})\s*[\.\)\-:]?\s*([A-Ea-e])(?![A-Za-zÇĞİÖŞÜçğıöşü])');
 final _keyNoise = RegExp(r'[\s,;|/\.\-–]');
 final _spaces = RegExp(r'\s+');
+// "1.-24. sorularda …", "6. - 10. soruları …" gibi bölüm yönergesi: soru başı sayılmaz; ardından gelen ortak parça (varsa) o aralıktaki
+// soruların köküne eklenir. Yalnız çizgiden oluşan satırlar ve kısa büyük harfli başlıklar ("SORULAR") atılır (Windows: sk/qimport.py).
+final _range = RegExp(r'^\s*(\d{1,3})\s*\.?\s*[-–]\s*(\d{1,3})\s*\.?\s*sorular', caseSensitive: false);
+final _rule = RegExp(r'^[\s\-=_~*#·•.]{4,}$');
+final _heading = RegExp(r'^[A-ZÇĞİÖŞÜ0-9 :\-–]{3,40}$');
 
 String _clean(String text) => text
     .replaceAll('\r\n', '\n')
@@ -127,6 +132,7 @@ List<ImportedQuestion> parseQuestionText(String text) {
   _Draft? cur;
   String? lastOpt;
   var inKey = false;
+  (int, int, List<String>)? ctx;
 
   void close(_Draft? c) {
     if (c == null || c.stem.isEmpty || c.options.length < 2) return;
@@ -139,15 +145,23 @@ List<ImportedQuestion> parseQuestionText(String text) {
   }
 
   for (final raw in _clean(text).split('\n')) {
-    final line = raw.trim();
-    if (line.isEmpty || _pageNo.hasMatch(line.toLowerCase())) continue;
+    var line = raw.trim();
+    if (line.isEmpty || _pageNo.hasMatch(line.toLowerCase()) || _rule.hasMatch(line)) continue;
     final low = line.toLowerCase();
     if (_keyHead.hasMatch(low)) {
       inKey = true;
       continue;
     }
     if (inKey || _isKeyLine(line)) continue;
-    final c = cur;
+    final rm = _range.firstMatch(line);
+    if (rm != null && (cur == null || cur!.options.length >= 2)) {
+      close(cur);
+      cur = null;
+      lastOpt = null;
+      ctx = (int.parse(rm.group(1)!), int.parse(rm.group(2)!), <String>[]);
+      continue;
+    }
+    var c = cur;
     final am = _answerLine.firstMatch(low);
     if (am != null && c != null && c.options.isNotEmpty) {
       c.answer = am.group(1)!.toUpperCase();
@@ -164,12 +178,30 @@ List<ImportedQuestion> parseQuestionText(String text) {
               (no == c.no + 1 || no == 1 || (c.options.length >= 4 && no > c.no && no - c.no <= 5)));
       if (fresh) {
         close(c);
-        cur = _Draft(no, qm.group(2) ?? '');
+        final x = ctx;
+        final d = _Draft(no, '');
+        final lead = (x != null && x.$1 <= no && no <= x.$2) ? x.$3 : const <String>[];
+        d.stem.addAll(lead);
+        final first = (qm.group(2) ?? '').trim();
+        final om = first.isEmpty ? null : _option.firstMatch(first);
+        cur = d;
         lastOpt = null;
-        continue;
+        if (lead.isNotEmpty && om != null && om.group(1)!.toUpperCase() == 'A') {
+          // Ortak parçalı soru ("3. A) collect  B) collects …"): kök ortak parçadır, satır şıklarla başlar
+          if (lead.join(' ').contains('($no)')) d.stem.add('($no) numaralı boşluk');
+          line = first;
+          c = d;
+        } else {
+          if (first.isNotEmpty) d.stem.add(first);
+          continue;
+        }
       }
     }
-    if (c == null) continue;
+    if (c == null) {
+      final x = ctx;
+      if (x != null && !_heading.hasMatch(line)) x.$3.add(line); // bölüm yönergesinden sonraki ortak parça
+      continue;
+    }
     final om = _option.firstMatch(line);
     final expected = c.options.length < 5 ? _letters[c.options.length] : null;
     if (om != null && expected != null && om.group(1)!.toUpperCase() == expected) {
