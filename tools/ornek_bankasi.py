@@ -65,6 +65,58 @@ def fmt(v) -> str:
 
 
 R = random.randint
+
+# ------------------------------------------------------------ sayıdan sonra gelen Türkçe ekler (69'dur, 1/6'sını, %30'luk)
+_ONES = {0: "sıfır", 1: "bir", 2: "iki", 3: "üç", 4: "dört", 5: "beş", 6: "altı", 7: "yedi", 8: "sekiz", 9: "dokuz"}
+_TENS = {1: "on", 2: "yirmi", 3: "otuz", 4: "kırk", 5: "elli", 6: "altmış", 7: "yetmiş", 8: "seksen", 9: "doksan"}
+
+
+def _last_word(n) -> str:
+    """Sayının okunuşundaki son sözcük (ekin uyumu ona göre)."""
+    n = abs(int(n))
+    if n == 0:
+        return "sıfır"
+    if n % 10:
+        return _ONES[n % 10]
+    if n % 100:
+        return _TENS[(n // 10) % 10]
+    if n % 1000:
+        return "yüz"
+    if n % 1000000:
+        return "bin"
+    return "milyon"
+
+
+def _vowel(word: str) -> str:
+    for ch in reversed(word):
+        if ch in "aı":
+            return "ı"
+        if ch in "ei":
+            return "i"
+        if ch in "ou":
+            return "u"
+        if ch in "öü":
+            return "ü"
+    return "i"
+
+
+def ek_dir(n) -> str:
+    """'dir / 'dır / 'dur / 'dür / 'tir…: 69'dur, 70'tir, 4'tür."""
+    w = _last_word(n)
+    return "'" + ("t" if w[-1] in "çfhkpsşt" else "d") + _vowel(w) + "r"
+
+
+def ek_ini(n) -> str:
+    """İyelik + belirtme: 1/3'ünü, 1/6'sını, 1/5'ini."""
+    w, v = _last_word(n), _vowel(_last_word(n))
+    return "'" + ("s" + v + "n" + v if w[-1] in "aeıioöuü" else v + "n" + v)
+
+
+def ek_lik(n) -> str:
+    """-lik eki: %30'luk, %25'lik, %40'lık."""
+    w = _last_word(n)
+    return "'l" + _vowel(w) + "k"
+
 NAMES = ["Ali", "Ayşe", "Can", "Elif", "Murat", "Zeynep", "Kerem", "Selin", "Emre", "Derya"]
 
 
@@ -73,7 +125,7 @@ def gen_math(n: int = 8) -> None:
     for _ in range(n):  # iki sayı: toplam ve fark
         small, d = R(5, 60), R(2, 30)
         s = 2 * small + d
-        math_item("math", f"İki sayının toplamı {s}, farkı {d}'dir. Büyük sayı kaçtır?", "küçük sayı",
+        math_item("math", f"İki sayının toplamı {s}, farkı {d}{ek_dir(d)}. Büyük sayı kaçtır?", "küçük sayı",
                   f"x + (x + {d}) = {s}", f"x + {d}", small, small + d)
     for _ in range(n):  # yaş: k katı, t yıl sonra m katı
         k, m = random.choice([(3, 2), (4, 2), (5, 3), (4, 3), (5, 2)])
@@ -82,8 +134,8 @@ def gen_math(n: int = 8) -> None:
         if t.denominator != 1 or t > 30:
             continue
         a, b = random.sample(NAMES, 2)
-        math_item("math", f"{a}'nin yaşı {b}'nin yaşının {k} katıdır. {int(t)} yıl sonra {a}'nin yaşı {b}'nin yaşının {m} katı "
-                  f"olacaktır. Buna göre {a}'nin bugünkü yaşı kaçtır?", f"{b}'nin bugünkü yaşı",
+        math_item("math", f"{gen(a)} yaşı {gen(b)} yaşının {k} katıdır. {int(t)} yıl sonra {gen(a)} yaşı {gen(b)} yaşının {m} katı "
+                  f"olacaktır. Buna göre {gen(a)} bugünkü yaşı kaçtır?", f"{gen(b)} bugünkü yaşı",
                   f"{k}*x + {int(t)} = {m}*(x + {int(t)})", f"{k}*x", x, k * x)
     for _ in range(n):  # iki ürün, toplam adet ve tutar
         p1, p2 = random.sample([3, 4, 5, 6, 8, 9, 12, 15], 2)
@@ -97,7 +149,7 @@ def gen_math(n: int = 8) -> None:
         a, b = random.choice([(3, 4), (4, 5), (2, 3), (5, 6), (3, 5)])
         x = a * b * R(10, 60)
         left = F(x) * (1 - F(1, a)) * (1 - F(1, b))
-        math_item("math", f"Bir kişi parasının 1/{a}'ünü, sonra kalan parasının 1/{b}'ini harcayınca geriye {left} TL kalıyor. "
+        math_item("math", f"Bir kişi parasının 1/{a}{ek_ini(a)}, sonra kalan parasının 1/{b}{ek_ini(b)} harcayınca geriye {left} TL kalıyor. "
                   f"Başlangıçta kaç TL'si vardı?", "başlangıçtaki para",
                   f"x*(1 - 1/{a})*(1 - 1/{b}) = {left}", "x", x, x)
     for _ in range(n):  # ortalama
@@ -106,7 +158,7 @@ def gen_math(n: int = 8) -> None:
         if (k * avg + x) % (k + 1):
             continue
         new = (k * avg + x) // (k + 1)
-        math_item("math", f"{k} sayının aritmetik ortalaması {avg}'dir. Bu sayılara bir sayı daha eklenince ortalama {new} "
+        math_item("math", f"{k} sayının aritmetik ortalaması {avg}{ek_dir(avg)}. Bu sayılara bir sayı daha eklenince ortalama {new} "
                   f"oluyor. Eklenen sayı kaçtır?", "eklenen sayı", f"({k}*{avg} + x)/{k + 1} = {new}", "x", x, x)
     for _ in range(n):  # kümeler
         both = R(3, 12)
@@ -267,7 +319,7 @@ def gen_number(n: int = 7) -> None:
         b, r, k = R(5, 9), 0, R(2, 7)
         r = R(1, b - 1)
         v = (k * r) % b
-        math_item("mathNumber", f"Bir sayının {b} ile bölümünden kalan {r}'dir. Bu sayının {k} katının {b} ile bölümünden kalan "
+        math_item("mathNumber", f"Bir sayının {b} ile bölümünden kalan {r}{ek_dir(r)}. Bu sayının {k} katının {b} ile bölümünden kalan "
                   f"kaçtır?", "kalan", f"x = mod({k}*{r}, {b})", "x", v, v)
     for _ in range(n):  # bölen sayısı
         e = [R(1, 4), R(0, 2), R(0, 2)]
@@ -284,7 +336,7 @@ def gen_number(n: int = 7) -> None:
         if a <= b:
             continue
         s = 11 * (a + b)
-        math_item("mathNumber", f"İki basamaklı AB sayısı ile BA sayısının toplamı {s}'dir. A − B = {a - b} olduğuna göre AB "
+        math_item("mathNumber", f"İki basamaklı AB sayısı ile BA sayısının toplamı {s}{ek_dir(s)}. A − B = {a - b} olduğuna göre AB "
                   f"sayısı kaçtır?", "B rakamı (A = x + %d)" % (a - b), f"11*((x + {a - b}) + x) = {s}",
                   f"10*(x + {a - b}) + x", b, 10 * a + b)
 
@@ -295,7 +347,7 @@ def gen_operation(n: int = 7) -> None:
         u, v, w = R(1, 6), R(1, 6), R(1, 5)
         first = p * u - q * v
         res = p * first - q * w
-        math_item("mathOperation", f"a ∆ b = {p}a − {q}b işlemi tanımlanıyor. Buna göre ({u} ∆ {v}) ∆ {w} işleminin sonucu kaçtır?",
+        math_item("mathOperation", f"a ∆ b = {p if p != 1 else ''}a − {q if q != 1 else ''}b işlemi tanımlanıyor. Buna göre ({u} ∆ {v}) ∆ {w} işleminin sonucu kaçtır?",
                   "işlemin sonucu", f"x = {p}*({p}*{u} - {q}*{v}) - {q}*{w}", "x", res, res)
     for _ in range(n):
         a, b, c = R(2, 4), R(-5, 6), R(1, 4)
@@ -434,8 +486,8 @@ def gen_formulas() -> None:
                   "indirimden önceki fiyat", f"x*(1 - {p}/100) = {final}", "x", float(old), old)
     for (lo, hi, t, tot) in [(20, 50, 30, 90), (10, 40, 25, 120), (15, 35, 20, 80)]:  # karışım oranı (H−T)/(T−L)
         low = F(tot * (hi - t), hi - lo)
-        math_item("mathPercent", f"Tuz oranı %{lo} ve %{hi} olan iki tuzlu sudan karıştırılarak %{t}'lik {tot} gram tuzlu su "
-                  f"elde ediliyor. %{lo}'lik tuzlu sudan kaç gram kullanılmıştır?", f"%{lo}'lik sudan alınan miktar",
+        math_item("mathPercent", f"Tuz oranı %{lo} ve %{hi} olan iki tuzlu sudan karıştırılarak %{t}{ek_lik(t)} {tot} gram tuzlu su "
+                  f"elde ediliyor. %{lo}{ek_lik(lo)} tuzlu sudan kaç gram kullanılmıştır?", f"%{lo}{ek_lik(lo)} sudan alınan miktar",
                   f"x*{lo} + ({tot} - x)*{hi} = {tot}*{t}", "x", float(low), low)
     for (m, s) in [(300, 400), (240, 300), (450, 600)]:  # kâr marjı (satışa göre)
         math_item("mathPercent", f"Maliyeti {m} TL olan bir ürün {s} TL'ye satılıyor. Kâr, satış fiyatının yüzde kaçıdır?",

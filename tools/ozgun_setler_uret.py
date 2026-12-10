@@ -100,7 +100,7 @@ def options_for(answer, rng, as_fraction):
     return texts, "ABCDE"[chosen.index(value)]
 
 
-def ales_sayisal(per_template=10, seed=7):
+def ales_sayisal(per_template=80, seed=7):
     ob = load(ROOT / "tools" / "ornek_bankasi.py", "ornek_bankasi")
     ob.items.clear()
     for name in ("gen_math", "gen_percent", "gen_rates", "gen_counting", "gen_number", "gen_operation", "gen_geometry"):
