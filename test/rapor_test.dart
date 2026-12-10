@@ -57,7 +57,7 @@ void main() {
     expect(sayHelpText, "Komutlar: Taramayı başlat. Otomatik başlat. Durdur. PDF gönder. Tekrar oku. Cevapları tekrarla. Son cevabı tekrarla. Beşinci sorunun cevabını tekrarla. Cevapsız soruları söyle. Bölümü tamamla. Testi bitir. Yeni test. Durum. Genel rapor. Sesi aç. Sesi kıs. Söylediğimi duymadıysanız bir daha söyle deyin.");
     expect(reportKinds, ["internet", "microphone", "headphones", "sound", "camera", "camera_battery", "battery", "thermal", "memory", "general"]);
     expect(reportCommands, {"report:internet": "internet raporu, internet durumu, internet var mı, bağlantı durumu, bağlantı raporu", "report:microphone": "mikrofon durumu, mikrofon raporu, mikrofon çalışıyor mu, beni duyuyor musun", "report:headphones": "kulaklık durumu, kulaklık raporu, kulaklık bağlı mı", "report:camera": "kamera durumu, kamera raporu, kamera ayarları", "report:camera_battery": "kamera pili, kamera şarjı, kameranın pili, kameranın şarjı", "report:battery": "şarj durumu, şarj raporu, şarj kaç, pil durumu, pil raporu, pil kaç", "report:thermal": "ısı durumu, ısı raporu, sıcaklık durumu, ısındı mı", "report:memory": "ram durumu, ram raporu, bellek durumu, bellek raporu, hafıza durumu, depolama durumu", "report:general": "genel rapor, sistem raporu, rapor ver, tüm raporlar, tüm raporları söyle", "report:sound": "ses seviyesi kaç, ses seviyesi, ses durumu, ses raporu"});
-    expect(settingCommands, {"set:quality:1": "görüntü kalitesini yüksek yap, kaliteyi yüksek yap, görüntü kalitesi yüksek olsun, kaliteyi yükselt", "set:quality:0": "görüntü kalitesini düşük yap, kaliteyi düşük yap, görüntü kalitesi düşük olsun, kaliteyi düşür", "set:series_guidance:1": "toplu çekimde konumlandırmayı aç, konumlandırma desteğini aç", "set:series_guidance:0": "toplu çekimde konumlandırmayı kapat, konumlandırma desteğini kapat", "set:preview:1": "canlı önizlemeyi aç, önizlemeyi aç", "set:preview:0": "canlı önizlemeyi kapat, önizlemeyi kapat"});
+    expect(settingCommands, {"set:quality:1": "görüntü kalitesini yüksek yap, kaliteyi yüksek yap, görüntü kalitesi yüksek olsun, kaliteyi yükselt", "set:quality:0": "görüntü kalitesini düşük yap, kaliteyi düşük yap, görüntü kalitesi düşük olsun, kaliteyi düşür", "set:series_guidance:1": "toplu çekimde konumlandırmayı aç, konumlandırma desteğini aç", "set:series_guidance:0": "toplu çekimde konumlandırmayı kapat, konumlandırma desteğini kapat", "set:preview:1": "canlı önizlemeyi aç, önizlemeyi aç", "set:preview:0": "canlı önizlemeyi kapat, önizlemeyi kapat", "set:guidance_frame:1": "kadrajı dikey yap, kadraj dikey olsun, kadrajı dikeye al", "set:guidance_frame:0": "kadrajı yatay yap, kadraj yatay olsun, kadrajı yataya al", "set:image_orientation:rotate180": "görüntüyü ters çevir, görüntüyü yüz seksen derece çevir, görüntü yönünü ters yap, görüntüyü ters yap, görüntüyü tersine çevir", "set:image_orientation:right90": "görüntüyü sağa çevir, görüntüyü sağa döndür, görüntü yönünü sağa çevir, görüntü yönünü sağa yap", "set:image_orientation:left90": "görüntüyü sola çevir, görüntüyü sola döndür, görüntü yönünü sola çevir, görüntü yönünü sola yap", "set:image_orientation:normal": "görüntüyü normal yap, görüntü yönünü normal yap, görüntüyü düz yap, görüntüyü düzelt", "set:enhancement:2": "iyileştirmeyi güçlü yap, iyileştirme güçlü olsun, güçlü iyileştirme", "set:enhancement:1": "iyileştirmeyi hafif yap, iyileştirme hafif olsun, iyileştirmeyi aç, hafif iyileştirme", "set:enhancement:0": "iyileştirmeyi kapat, iyileştirme kapalı olsun, iyileştirme olmasın"});
     expect(volumeCommandPhrases(), {"volume:100": "sesi yüzde yüz yap, ses seviyesini yüzde yüz yap, ses yüzde yüz olsun, sesi sonuna kadar aç, sesi tamamen aç", "volume:90": "sesi yüzde doksan yap, ses seviyesini yüzde doksan yap, ses yüzde doksan olsun", "volume:80": "sesi yüzde seksen yap, ses seviyesini yüzde seksen yap, ses yüzde seksen olsun", "volume:70": "sesi yüzde yetmiş yap, ses seviyesini yüzde yetmiş yap, ses yüzde yetmiş olsun", "volume:60": "sesi yüzde altmış yap, ses seviyesini yüzde altmış yap, ses yüzde altmış olsun", "volume:50": "sesi yüzde elli yap, ses seviyesini yüzde elli yap, ses yüzde elli olsun", "volume:40": "sesi yüzde kırk yap, ses seviyesini yüzde kırk yap, ses yüzde kırk olsun", "volume:30": "sesi yüzde otuz yap, ses seviyesini yüzde otuz yap, ses yüzde otuz olsun", "volume:20": "sesi yüzde yirmi yap, ses seviyesini yüzde yirmi yap, ses yüzde yirmi olsun", "volume:10": "sesi yüzde on yap, ses seviyesini yüzde on yap, ses yüzde on olsun", "volume:up": "sesi aç, sesi artır, sesi yükselt", "volume:down": "sesi kıs, sesi azalt, sesi düşür"});
   });
 
@@ -426,6 +426,39 @@ void main() {
       ("önizlemeyi aç", "set:preview:1"),
       ("canlı önizlemeyi kapat", "set:preview:0"),
       ("önizlemeyi kapat", "set:preview:0"),
+      ("kadrajı dikey yap", "set:guidance_frame:1"),
+      ("kadraj dikey olsun", "set:guidance_frame:1"),
+      ("kadrajı dikeye al", "set:guidance_frame:1"),
+      ("kadrajı yatay yap", "set:guidance_frame:0"),
+      ("kadraj yatay olsun", "set:guidance_frame:0"),
+      ("kadrajı yataya al", "set:guidance_frame:0"),
+      ("görüntüyü ters çevir", "set:image_orientation:rotate180"),
+      ("görüntüyü yüz seksen derece çevir", "set:image_orientation:rotate180"),
+      ("görüntü yönünü ters yap", "set:image_orientation:rotate180"),
+      ("görüntüyü ters yap", "set:image_orientation:rotate180"),
+      ("görüntüyü tersine çevir", "set:image_orientation:rotate180"),
+      ("görüntüyü sağa çevir", "set:image_orientation:right90"),
+      ("görüntüyü sağa döndür", "set:image_orientation:right90"),
+      ("görüntü yönünü sağa çevir", "set:image_orientation:right90"),
+      ("görüntü yönünü sağa yap", "set:image_orientation:right90"),
+      ("görüntüyü sola çevir", "set:image_orientation:left90"),
+      ("görüntüyü sola döndür", "set:image_orientation:left90"),
+      ("görüntü yönünü sola çevir", "set:image_orientation:left90"),
+      ("görüntü yönünü sola yap", "set:image_orientation:left90"),
+      ("görüntüyü normal yap", "set:image_orientation:normal"),
+      ("görüntü yönünü normal yap", "set:image_orientation:normal"),
+      ("görüntüyü düz yap", "set:image_orientation:normal"),
+      ("görüntüyü düzelt", "set:image_orientation:normal"),
+      ("iyileştirmeyi güçlü yap", "set:enhancement:2"),
+      ("iyileştirme güçlü olsun", "set:enhancement:2"),
+      ("güçlü iyileştirme", "set:enhancement:2"),
+      ("iyileştirmeyi hafif yap", "set:enhancement:1"),
+      ("iyileştirme hafif olsun", "set:enhancement:1"),
+      ("iyileştirmeyi aç", "set:enhancement:1"),
+      ("hafif iyileştirme", "set:enhancement:1"),
+      ("iyileştirmeyi kapat", "set:enhancement:0"),
+      ("iyileştirme kapalı olsun", "set:enhancement:0"),
+      ("iyileştirme olmasın", "set:enhancement:0"),
       ("sesi yüzde yüz yap", "volume:100"),
       ("ses seviyesini yüzde yüz yap", "volume:100"),
       ("ses yüzde yüz olsun", "volume:100"),

@@ -18,6 +18,9 @@ import 'exam_prompts.dart';
 import 'exam_say.dart';
 import 'exam_session.dart';
 import 'exam_system.dart';
+import 'framing.dart' as fr;
+import 'guidance.dart' as gd;
+import 'imaging.dart' as imaging;
 import 'jpeg_pdf.dart';
 import 'pdf_pages.dart';
 import 'question_spotter.dart';
@@ -60,6 +63,8 @@ class ExamMenu {
   final String text;
 }
 
+const double guideInterval = 0.25; // sesle konumlandırmada ölçüm aralığı (sn)
+const double edgeStill = 0.3; // kâğıt kenarı ölçümü için en az bu kadar durgunluk
 const double scanGrace = 6.0; // süre dolduktan sonra son kare için beklenen süre
 const double stallSeconds = 8.0; // bu kadar süre kare gelmezse kamera kopmuş sayılır
 const List<int> scanCues = [30, 10]; // kalan süre bu saniyelere inince söylenir
@@ -78,13 +83,32 @@ class ExamFlow extends ChangeNotifier {
     Future<Directory?> Function()? root,
     Future<List<PdfPageShot>> Function(String path, {void Function(int done, int total)? onPage, bool Function()? cancelled})?
         pdfReader,
+    Future<FrameView?> Function(Uint8List jpeg, String orientation, bool edges)? view,
+    Future<Uint8List> Function(Uint8List jpeg, imaging.EnhanceOptions options)? render,
+    Future<Uint8List> Function(Uint8List jpeg, String orientation)? rotate,
   })  : _measure = measure ?? ((jpeg) => Isolate.run(() => FrameMeasure.ofJpeg(jpeg))),
+        _view = view ?? ((jpeg, o, e) => Isolate.run(() => FrameView.ofJpeg(jpeg, orientation: o, edges: e))),
+        _render = render ?? ((jpeg, o) => Isolate.run(() => imaging.renderJpeg(jpeg, o))),
+        _rotate = rotate ?? ((jpeg, o) => Isolate.run(() => imaging.rotateJpeg(jpeg, o))),
         _root = root ?? _defaultRoot,
         _pdfReader = pdfReader ?? readPdfPages,
         session = ExamSession.decode(s.settings.examSession);
 
   final AppServices s;
   final Future<FrameMeasure?> Function(Uint8List jpeg) _measure;
+
+  /// Karenin piksel ölçüsü (sesle konumlandırma, kadraj kontrolü, karenin sorunu), fotoğraf iyileştirme ve yazı tanıma için çevirme.
+  final Future<FrameView?> Function(Uint8List jpeg, String orientation, bool edges) _view;
+  final Future<Uint8List> Function(Uint8List jpeg, imaging.EnhanceOptions options) _render;
+  final Future<Uint8List> Function(Uint8List jpeg, String orientation) _rotate;
+
+  /// Oturum boyunca yazı yönü ("Yazının yönünü kendiliğinden bul" açıkken).
+  final imaging.OrientationFinder finder = imaging.OrientationFinder();
+  Float32List? _lookSig;
+  double _lookAt = -100;
+
+  /// Son taramada tam görülmeyen sorular (sayfa notu için).
+  List<int> _scanIncomplete = [];
   final Future<Directory?> Function() _root;
   final Future<List<PdfPageShot>> Function(String path, {void Function(int done, int total)? onPage, bool Function()? cancelled})
       _pdfReader;
@@ -468,8 +492,11 @@ class ExamFlow extends ChangeNotifier {
   }
 
   /// Sesle kamera ayarı: "quality" (yüksek / düşük), "series_guidance", "preview". Çekim sürerken değiştirilmez.
-  Future<bool> changeSetting(String name, bool on) async {
+  /// Sesle kamera ayarı. [value]: true / false ya da komut adındaki değer ("1", "rotate180"…).
+  Future<bool> changeSetting(String name, Object value) async {
     if (phase == ExamPhase.scanning || phase == ExamPhase.listening) return _inform(() async => sayCameraSettingBusy);
+    final v = value is bool ? (value ? '1' : '0') : '$value';
+    final on = v == '1';
     final String text;
     switch (name) {
       case 'quality':
@@ -487,10 +514,35 @@ class ExamFlow extends ChangeNotifier {
       case 'preview':
         text = cameraPreview(on, already: s.settings.examPreviewOff == !on);
         await s.settings.setExamPreviewOff(!on);
+      case 'guidance_frame':
+        final frame = on ? 1 : 0;
+        final orientation = frameOrientationOf(s.settings.examImageOrientation, frame);
+        text = cameraFrame(on, orientation, already: s.settings.examGuidanceFrame == frame);
+        await s.settings.setExamGuidanceFrame(frame);
+        finder.reset(s.settings.examImageOrientation);
+      case 'image_orientation':
+        if (!gd.orientations.contains(v)) return false;
+        if (frameOrientationOf(v, s.settings.examGuidanceFrame) != v) {
+          return _inform(() async => cameraOrientationRefused(s.settings.examGuidanceFrame == 1));
+        }
+        text = cameraOrientation(v, already: s.settings.examImageOrientation == v);
+        await s.settings.setExamImageOrientation(v);
+        finder.reset(v);
+      case 'enhancement':
+        final level = (int.tryParse(v) ?? 1).clamp(0, 2).toInt();
+        text = cameraEnhancement(level, already: s.settings.examEnhancement == level);
+        await s.settings.setExamEnhancement(level);
       default:
         return false;
     }
     return _inform(() async => text);
+  }
+
+  /// Kadraj ile görüntü yönü uyumu (Windows: settings.frame_orientation).
+  static String frameOrientationOf(String orientation, int frame) {
+    final quarter = orientation == 'right90' || orientation == 'left90';
+    if (frame == 1) return quarter ? orientation : 'right90';
+    return quarter ? 'normal' : orientation;
   }
 
   /// Adlandırılmış komut: "report:battery", "volume:50", "volume:up", "set:preview:0" (bkz. examNamedCommand).
@@ -498,7 +550,7 @@ class ExamFlow extends ChangeNotifier {
     final parts = name.split(':');
     if (parts.length == 2 && parts[0] == 'report') return report(parts[1]);
     if (parts.length == 2 && parts[0] == 'volume') return changeVolume(int.tryParse(parts[1]) ?? parts[1]);
-    if (parts.length == 3 && parts[0] == 'set') return changeSetting(parts[1], parts[2] == '1');
+    if (parts.length == 3 && parts[0] == 'set') return changeSetting(parts[1], parts[2]);
     return Future.value(false);
   }
 
@@ -1009,6 +1061,65 @@ class ExamFlow extends ChangeNotifier {
     }
   }
 
+  /// Ölçümlerin ve fotoğrafın yönü: yazının yönü kendiliğinden bulunuyorsa son bulunan, yoksa ayardaki.
+  String _orientation() => s.settings.examAutoOrientation ? finder.current : s.settings.examImageOrientation;
+
+  (gd.GuidanceConfig, double) _config([String? orientation]) => gd.configFor(
+      glare: s.settings.examGuidanceGlare, sharpness: s.settings.examGuidanceSharpness, orientation: orientation ?? _orientation());
+
+  imaging.EnhanceOptions _enhanceOptions() => imaging.EnhanceOptions(
+      level: s.settings.examEnhancement,
+      deskew: s.settings.examDeskew,
+      upscale: s.settings.examUpscale,
+      timestamp: s.settings.examTimestampMode,
+      quality: s.settings.examJpegQuality,
+      orientation: _orientation());
+
+  /// Kameranın cümlesi: "Konumlandırma ve çekim cümlelerini söyle" kapalıysa söylenmez; durum haberleri ayrıca "Kamera ve gönderim durumunu
+  /// da söyle" açıkken söylenir (eski CameraCaptureController.say).
+  void _cameraSay(String text, {bool status = false}) {
+    if (text.isEmpty || !s.settings.examGuidanceVoice || (status && !s.settings.examStatusNotices)) return;
+    _sayAside(text);
+  }
+
+  /// Karenin yazı tanıması, yazının yönüne çevrilerek; yön kendiliğinden bulunuyorsa ve az okunduysa yan ve ters yönler denenir.
+  Future<(QuestionSight?, String)> _sightOf(Uint8List jpeg, Future<QuestionSight?> Function(Uint8List jpeg) sighter) async {
+    var orientation = _orientation();
+    Future<QuestionSight?> read(String o) async => sighter(o == 'normal' ? jpeg : await _rotate(jpeg, o));
+    var sight = await read(orientation);
+    if (sight != null && s.settings.examAutoOrientation && sight.chars < imaging.enoughChars) {
+      final cache = <String, QuestionSight?>{orientation: sight};
+      for (final o in gd.orientations) {
+        if (o != orientation) {
+          try {
+            cache[o] = await read(o);
+          } catch (_) {
+            cache[o] = null;
+          }
+        }
+      }
+      final found = finder.locate<QuestionSight>((o) => (cache[o], cache[o]?.chars ?? 0),
+          sense: (v) => v?.full == null ? imaging.minSense : imaging.textSense(v!.full!.map((l) => l.$1).join(' ')));
+      orientation = found.$1;
+      sight = found.$2 ?? sight;
+    }
+    return (sight, orientation);
+  }
+
+  /// Bakılan karenin sorunu ADIYLA (eski ShotIssue.judge): bozuk kare, hareket, netlik, parlama, küçük yazı, kenar kesiği, eğik sayfa.
+  Future<String?> _judge(Uint8List jpeg, QuestionSight sight, String orientation, bool still) async {
+    final v = await _view(jpeg, orientation, false);
+    if (v == null) return sight.issue;
+    final damaged = v.block >= damagedBlockiness;
+    gd.GuidanceDecision? advice;
+    if (!damaged && v.metrics != null) {
+      final (c, floor) = _config(orientation);
+      advice = gd.decide(v.metrics!, c, floor);
+      if (orientation != s.settings.examImageOrientation && gd.isHorizontal(advice.advice)) advice.advice = 'ok';
+    }
+    return gd.judgeShot(damaged: damaged, unreadable: sight.chars < minChars, still: still, advice: advice, tilt: sight.tilt);
+  }
+
   Future<QuestionSight?> _look(
     Future<Uint8List?> Function() grab,
     Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
@@ -1016,7 +1127,21 @@ class ExamFlow extends ChangeNotifier {
     if (sighter == null) return null;
     try {
       final jpeg = await grab();
-      return jpeg == null ? null : await sighter(jpeg);
+      if (jpeg == null) return null;
+      final (sight, orientation) = await _sightOf(jpeg, sighter);
+      if (sight == null) return null;
+      // Kamera bakışlar arasında durgun muydu (okunamayan yazının nedeni hareket mi, netlik mi)
+      final m = await _measure(jpeg);
+      final now = _nowSeconds;
+      var still = true;
+      if (m != null) {
+        final prev = _lookSig;
+        still = prev == null || now - _lookAt > 3 || prev.length != m.sig.length || signatureDifference(prev, m.sig) <= stillDifference;
+        _lookSig = m.sig;
+        _lookAt = now;
+      }
+      sight.issue = await _judge(jpeg, sight, orientation, still);
+      return sight;
     } catch (_) {
       return null;
     }
@@ -1430,8 +1555,8 @@ class ExamFlow extends ChangeNotifier {
     await _scan(grab, single: true, passageShot: true);
   }
 
-  /// "Kadraj kontrolü": kameranın o anki görüntüsüne kısa bir bakış; yazı okunuyor mu, soru kadrajda mı, sesle söylenir (çekim başlamaz).
-  /// [grab] null: kamera yok; [sighter] null: yazı tanıma yok.
+  /// "Kadraj kontrolü": kameranın o anki görüntüsüne kısa bir bakış (eski checkView): yazı okunuyor mu, bulanık mı; toplu çekimde sesli
+  /// konumlandırma açıksa kadrajın tarifi de. [grab] null: kamera yok; [sighter] null: yazı tanıma yok.
   Future<bool> viewCheck({Future<Uint8List?> Function()? grab, Future<QuestionSight?> Function(Uint8List jpeg)? sighter}) {
     return _inform(() async {
       if (grab == null) return sayViewNoFrames;
@@ -1442,52 +1567,128 @@ class ExamFlow extends ChangeNotifier {
       if (jpeg == null) return sayViewNoFrames;
       if (sighter == null) return sayViewNoOcr;
       QuestionSight? sight;
+      var orientation = _orientation();
       try {
-        sight = await sighter(jpeg);
+        final r = await _sightOf(jpeg, sighter);
+        sight = r.$1;
+        orientation = r.$2;
       } catch (_) {}
       if (sight == null) return sayViewNoOcr;
-      return viewVerdict(true, seen: true, issue: sight.issue, cut: sight.cut, question: sight.numbers.isNotEmpty || sight.looks);
+      final m = await _measure(jpeg);
+      String? framing;
+      var correction = false;
+      if (s.settings.examSeriesGuidance && sight.chars >= viewMinChars) {
+        try {
+          final v = await _view(jpeg, orientation, s.settings.examGuidancePageEdges);
+          final metrics = v?.metrics;
+          if (metrics != null) {
+            if (s.settings.examGuidancePageEdges && metrics.hasText) metrics.edges = v!.edges;
+            fr.ViewLines? lines;
+            final full = sight.full;
+            if (full != null) {
+              var w = v!.width, h = v.height;
+              if (orientation == 'right90' || orientation == 'left90') (w, h) = (h, w);
+              lines = fr.makeViewLines(full, skipTop: orientation == 'normal' ? gd.skipTop : 0.0, aspect: h > 0 ? w / h : 16 / 9);
+            }
+            final (c, floor) = _config(orientation);
+            final (kind, _) = fr.note(metrics, lines, config: c, sharpFloor: floor);
+            framing = fr.describe(metrics, lines, config: c, sharpFloor: floor);
+            correction = fr.isFramingCorrection(kind);
+          }
+        } catch (_) {}
+      }
+      return viewVerdict(true,
+          seen: true,
+          chars: sight.chars,
+          question: sight.numbers.isNotEmpty || sight.looks,
+          sharpness: m?.sharp,
+          framing: framing,
+          correction: correction);
     });
   }
 
-  /// Tek soru çekiminden önce sesle konumlandırma: kadraj sorunu söylenir, kadraj uygun olunca (ya da süre dolunca) çekim başlar.
-  /// Dönüş: false = durduruldu.
-  Future<bool> _guide(Future<Uint8List?> Function() grab, Future<QuestionSight?> Function(Uint8List jpeg)? sighter) async {
-    if (!s.settings.examGuidance || sighter == null) return true;
-    _set(ExamPhase.scanning, 'Kadraj ayarlanıyor: soruyu görüntünün ortasına getirin.');
-    final end = _nowSeconds + FramingTiming.guideSeconds;
-    String? key;
-    var looks = 0;
-    String? saidKey;
-    double? saidAt;
+  /// Tek soru çekiminden önce sesle konumlandırma (eski GuidanceEngine): kadraj her 0,25 sn ölçülür; hüküm art arda tutarsa söylenir,
+  /// konum üç ölçüm uygun kalınca çekim kendiliğinden başlar. En çok 30 sn; dolunca kadrajda ne varsa çekilir. Dönüş: false = durduruldu.
+  Future<bool> _guide(Future<Uint8List?> Function() grab, {bool passage = false}) async {
+    if (!s.settings.examGuidance) return true;
+    final orientation = _orientation();
+    final (c, floor) = _config(orientation);
+    final engine = gd.GuidanceEngine(config: c, sharpFloor: floor, describe: s.settings.examGuidanceDescribe);
+    final edgesOn = s.settings.examGuidanceDescribe && s.settings.examGuidancePageEdges && !s.settings.examPreviewOff;
+    final tracker = gd.PageEdgeTracker();
+    _set(ExamPhase.scanning, passage ? sayFramingStatusPassage : sayFramingStatus);
+    _cameraSay(passage ? sayCameraReadyPassage : sayCameraReady);
+    final watch = Stopwatch()..start();
+    double now() => watch.elapsedMicroseconds / 1e6;
+    final end = now() + FramingTiming.positionSeconds;
+    Float32List? prevSig;
+    var movedAt = 0.0, lastAnalysis = -1.0, lastFrame = 0.0;
     while (!_cancel && !_disposed) {
-      final now = _nowSeconds;
-      if (now >= end) {
-        await _say(sayGuideTimeout);
-        return !_cancel;
+      if (now() >= end) {
+        _cameraSay(sayShootingForced);
+        return true;
       }
-      final sight = await _look(grab, sighter);
-      if (sight != null) {
-        final trouble = sightTrouble(sight.issue, sight.cut, quietNoText: false);
-        final fine = trouble == null && (sight.numbers.isNotEmpty || sight.looks);
-        final nowKey = fine ? 'ok' : (trouble?.$1 ?? 'text_only');
-        looks = nowKey == key ? looks + 1 : 1;
-        key = nowKey;
-        if (looks >= guideLooks) {
-          if (fine) {
-            await _say(sayGuideOk);
-            return !_cancel;
-          }
-          if (key != saidKey || saidAt == null || now - saidAt >= FramingTiming.guideRepeat) {
-            await _say(trouble?.$2 ?? sayViewTextOnly);
-            saidKey = key;
-            saidAt = _nowSeconds;
-          }
+      Uint8List? jpeg;
+      try {
+        jpeg = await grab();
+      } catch (_) {}
+      if (jpeg == null) {
+        if (now() - lastFrame > stallSeconds) {
+          _cameraSay(sayCameraLost, status: true);
+          return !_cancel;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        continue;
+      }
+      final t = now();
+      lastFrame = t;
+      final m = await _measure(jpeg);
+      if (m != null) {
+        if (prevSig == null || prevSig.length != m.sig.length || signatureDifference(prevSig, m.sig) > stillDifference) movedAt = t;
+        prevSig = m.sig;
+      }
+      if (t - lastAnalysis < guideInterval) continue;
+      lastAnalysis = t;
+      final still = t - movedAt;
+      var metrics = gd.PageMetrics();
+      var damaged = false;
+      if (still >= 0.2) {
+        final wantEdges = edgesOn && still >= edgeStill && tracker.due(t);
+        final v = await _view(jpeg, orientation, wantEdges);
+        if (v != null) {
+          metrics = v.metrics ?? gd.PageMetrics();
+          damaged = v.block >= damagedBlockiness;
+          if (wantEdges) tracker.ingest(v.edges, t);
         }
       }
-      await Future<void>.delayed(Duration(milliseconds: (FramingTiming.guideTick * 1000).round()));
+      if (edgesOn && metrics.hasText && still >= edgeStill) {
+        metrics.edges = tracker.current;
+      } else {
+        tracker.reset();
+      }
+      metrics.damaged = damaged;
+      final out = engine.step(metrics, t, still);
+      if (out.status != status) {
+        status = out.status;
+        if (!_disposed) notifyListeners();
+      }
+      if (out.speak != null) _cameraSay(out.speak!);
+      if (out.capture) {
+        _cameraSay(sayShooting);
+        return true;
+      }
     }
     return false;
+  }
+
+  /// Erken bitirme hedefi (eski seriesTargets): sınavın / bölümün soru sayısı biliniyorsa henüz cevaplanmamış soruların numaraları.
+  Set<int> _seriesTargets() {
+    final total = _autoCount;
+    if (total <= 0) return {};
+    final first = _autoFirst;
+    if (first > total) return {};
+    final done = session.answers.keys.toSet();
+    return {for (var n = first; n <= total; n++) if (!done.contains(n)) n};
   }
 
   /// Kamerayla çekilen ortak paragrafın kareleri (dosyası silinmiş olan atlanır).
@@ -1510,11 +1711,30 @@ class ExamFlow extends ChangeNotifier {
   }) async {
     await _beginExam();
     final seconds = single ? s.settings.examCaptureSeconds : s.settings.examScanSeconds, rate = s.settings.examScanRate;
-    if (single && !passageShot && !await _guide(grab, sighter)) {
+    if (single && !await _guide(grab, passage: passageShot)) {
       _set(ExamPhase.idle, 'Durduruldu.');
       return;
     }
     final collector = ScanCollector(seconds.toDouble(), rate: rate);
+    final enhance = _enhanceOptions();
+    final scanOrientation = _orientation();
+    final guidedScan = s.settings.examSeriesGuidance && !single;
+    final tracker = guidedScan && s.settings.examMotionTracking ? gd.MotionTracker((a, b) => shiftBetween(a as Uint8List, b as Uint8List)) : null;
+    collector.onClose = (shot) {
+      // Fotoğraf PDF'e girmeden iyileştirilir (saat yazısı, gürültü, keskinlik, yön; arka planda); kadraj ölçüsü ve hareket takibi
+      if (!enhance.isIdentity) shot.rendered = _render(shot.jpeg, enhance);
+      tracker?.offer(shot.thumb, shot.time);
+      if (guidedScan && shot.valid) {
+        unawaited(_view(shot.jpeg, scanOrientation, false).then((v) {
+          final metrics = v?.metrics;
+          if (metrics == null) return;
+          final (c, floor) = _config(scanOrientation);
+          final d = gd.decide(metrics, c, floor);
+          if (scanOrientation != s.settings.examImageOrientation && gd.isHorizontal(d.advice)) d.advice = 'ok';
+          shot.advice = d;
+        }).catchError((_) {}));
+      }
+    };
     scanLeft = seconds;
     if (passageShot) {
       _set(ExamPhase.scanning, 'Ortak paragraf çekiliyor: paragrafı görüntünün ortasında tutun.');
@@ -1527,6 +1747,13 @@ class ExamFlow extends ChangeNotifier {
       await _say('Tarama başladı. $seconds saniye.');
     }
     final cues = [for (final c in scanCues) if (c < seconds) c];
+    final counting = single && s.settings.examCountdown && s.settings.examGuidanceVoice;
+    var nextCount = 1;
+    final looks = <(double, double?)>[];
+    final framesPieces = <List<fr.QuestionPiece>>[];
+    var slowDownAt = -1000.0;
+    final targets = guidedScan ? _seriesTargets() : <int>{};
+    final lookEvery = s.settings.examAccurateReading ? 0.5 : 1.0;
     final watch = Stopwatch()..start();
     double now() => watch.elapsedMicroseconds / 1e6;
     var lastFrame = now();
@@ -1548,19 +1775,35 @@ class ExamFlow extends ChangeNotifier {
         scanLeft = left;
         if (!_disposed) notifyListeners();
       }
+      if (counting && collector.start != null && elapsed >= nextCount - 1 && nextCount <= seconds) {
+        _sayAside('${seconds - nextCount + 1}');
+        nextCount++;
+      }
       if (guided) {
+        gd.MotionSummary? motion(double a, double b) => tracker?.summary(a, b);
         if (elapsed >= pageStart + SeriesTiming.reviewSeconds) {
-          final (valid, damaged, blurry) = pageQuality(collector.shots, pageStart, pageStart + SeriesTiming.reviewSeconds);
-          final bad = pageIsBad(valid, damaged, blurry);
+          final q = pageReport(collector.shots, pageStart, pageStart + SeriesTiming.reviewSeconds, looks: looks);
+          final bad = pageIsBad(q.valid, q.damaged, q.blurry);
+          final seen = confirmedNumbers(counts);
+          final mo = motion(pageStart, pageStart + SeriesTiming.reviewSeconds);
+          final fast = mo?.isFast ?? false;
           pageStart += SeriesTiming.reviewSeconds;
           if (bad && !retried) {
             retried = true;
             collector.seconds += SeriesTiming.reviewSeconds; // bu sayfa için bir kez daha süre
-            unawaited(_say(reviewText(page, damaged, blurry)));
+            unawaited(_say(reviewQualityText(page, valid: q.valid, damaged: q.damaged, blurry: q.blurry, issues: q.issues, fast: fast)));
           } else {
             if (total - elapsed > 3) {
               // son sayfadan sonra "sonraki sayfaya geçin" denmez
-              unawaited(_say(nextPageText(page, good: !bad, seen: solidRuns(confirmedNumbers(counts)))));
+              final hint = bad ? null : gd.mainHint(q.issues, q.valid);
+              final main = bad ? gd.mainFaults(q.issues) : null;
+              var text = nextPageText(page,
+                  good: !bad, seen: solidRuns(seen), barelyMoved: mo?.barelyMoved ?? false, hint: hint, fault: main?.$1);
+              if (isRough(q.valid, q.damaged, q.blurry, q.dirty) && elapsed - slowDownAt >= slowDownEvery) {
+                slowDownAt = elapsed;
+                text += ' ${roughText(fast)}';
+              }
+              unawaited(_say(text));
             }
             page++;
             retried = false;
@@ -1568,15 +1811,32 @@ class ExamFlow extends ChangeNotifier {
           }
           final after = (elapsed ~/ SeriesTiming.slotSeconds + 1) * SeriesTiming.slotSeconds;
           if (after > nextSlot) nextSlot = after;
-        } else if (elapsed >= nextSlot && total - elapsed > 2) {
-          unawaited(_say(slotText(nextSlot)));
+        } else if (elapsed >= nextSlot) {
+          // Dilim bitti: beklenen soruların hepsi şıklarıyla görüldüyse süre beklenmez (eski erken bitirme)
+          if (targets.isNotEmpty && nextSlot >= earlyFinishAfter && total - elapsed > 2) {
+            final rest = fr.unseen(targets, fr.makeCoverage(framesPieces));
+            if (rest.isEmpty) break;
+          }
+          if (total - elapsed > 2) {
+            var cue = slotText(nextSlot);
+            final from = elapsed - SeriesTiming.slotSeconds < 0 ? 0.0 : elapsed - SeriesTiming.slotSeconds;
+            final recent = pageReport(collector.shots, from, elapsed, looks: looks);
+            if (isRough(recent.valid, recent.damaged, recent.blurry, recent.dirty) && elapsed - slowDownAt >= slowDownEvery) {
+              slowDownAt = elapsed;
+              cue += ' ${roughText(motion(from, elapsed)?.isFast ?? false)}';
+            }
+            unawaited(_say(cue));
+          }
           nextSlot += SeriesTiming.slotSeconds;
         }
       } else if (cues.isNotEmpty && left <= cues.first) {
         cues.removeAt(0);
         unawaited(_say('$left saniye.'));
       }
-      if (t - lastFrame > stallSeconds || t > collector.seconds + scanGrace + stallSeconds) break;
+      if (t - lastFrame > stallSeconds || t > collector.seconds + scanGrace + stallSeconds) {
+        if (t - lastFrame > stallSeconds) _cameraSay(sayCameraLost, status: true);
+        break;
+      }
       Uint8List? jpeg;
       try {
         jpeg = await grab();
@@ -1591,13 +1851,21 @@ class ExamFlow extends ChangeNotifier {
       final m = await _measure(jpeg);
       if (m == null) continue;
       lastFrame = taken;
-      if (guided && sighter != null && taken - looked >= 1.0) {
-        // saniyede bir bakış: sayfada görülen soru numaraları
+      if (guided && sighter != null && taken - looked >= lookEvery) {
+        // bakış (saniyede bir ya da iki): görülen soru numaraları, yazı eğimi, soru parçaları (erken bitirme ve kapsam)
         looked = taken;
         try {
-          final sight = await sighter(jpeg);
-          for (final n in sight?.numbers ?? const <int>{}) {
-            counts[n] = (counts[n] ?? 0) + 1;
+          final (sight, _) = await _sightOf(jpeg, sighter);
+          if (sight != null) {
+            for (final n in sight.numbers) {
+              counts[n] = (counts[n] ?? 0) + 1;
+            }
+            final rel = collector.elapsed(taken);
+            looks.add((rel, sight.tilt));
+            final full = sight.full;
+            if (full != null && m.block < damagedBlockiness && sight.chars >= fr.readableChars) {
+              framesPieces.add(fr.pieces([for (final l in full) SpotLine(l.$1, l.$3, (l.$2 + l.$4) / 2, l.$2, l.$4)]));
+            }
           }
         } catch (_) {}
       }
@@ -1609,6 +1877,8 @@ class ExamFlow extends ChangeNotifier {
       return;
     }
     final shots = collector.finish();
+    await collector.settle(); // iyileştirilen fotoğraflar yerine geçer
+    _scanIncomplete = framesPieces.isEmpty ? [] : fr.makeCoverage(framesPieces).incomplete;
     if (shots.isEmpty) {
       await _fail('Taramada hiç kare alınamadı. Kamera görüntüsünü denetleyin.');
       return;
@@ -1678,7 +1948,13 @@ class ExamFlow extends ChangeNotifier {
     }
     await _say(verdict.bad ? forcedText : 'Tarama bitti. Gönderiliyor.');
     final text = pageText(session.expected, sel.labels.length, sel.labels, extra: s.settings.examExtraInstruction);
-    if (await _sendScan(images, 'page', text, 'kamera')) await _drainPending();
+    final sentPage = await _sendScan(images, 'page', text, 'kamera');
+    // Sayfanın cevaplarından sonra: aradaki atlanan sorular ve taramada tam görülmeyen sorular (eski pageMissingNote)
+    if (sentPage && !_cancel) {
+      final note = pageNote([..._lastNumbers]..sort(), _scanIncomplete, auto: auto);
+      if (note.isNotEmpty) await _say(note);
+    }
+    if (sentPage) await _drainPending();
   }
 
   /// Soru PDF'ini gönderir. Belge az sayfalı parçalar hâlinde gider (bir istekte az soru olunca model

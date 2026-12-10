@@ -44,16 +44,17 @@ def take():
 for dart, py in (("pendingSendAttempts", "PENDING_SEND_ATTEMPTS"), ("sayCameraPendingSending", "CAMERA_PENDING_SENDING"),
                  ("sayCameraPendingDone", "CAMERA_PENDING_DONE"), ("sayCameraPendingParked", "CAMERA_PENDING_PARKED"),
                  ("sayNothingPending", "NOTHING_PENDING"), ("sayAutoResending", "AUTO_RESENDING"), ("resendCommands", "RESEND_COMMANDS"),
-                 ("issueText", "ISSUE_TEXT"), ("cutText", "CUT_TEXT"), ("troubleLooks", "TROUBLE_LOOKS"), ("troubleLimit", "TROUBLE_LIMIT"),
-                 ("FramingTiming.troubleEvery", "TROUBLE_EVERY"), ("FramingTiming.guideSeconds", "GUIDE_SECONDS"),
-                 ("FramingTiming.guideTick", "GUIDE_TICK"), ("FramingTiming.guideRepeat", "GUIDE_REPEAT"), ("guideLooks", "GUIDE_LOOKS"),
+                 ("cutText", "CUT_TEXT"), ("troubleLooks", "TROUBLE_LOOKS"), ("troubleLimit", "TROUBLE_LIMIT"),
+                 ("FramingTiming.troubleEvery", "TROUBLE_EVERY"), ("FramingTiming.positionSeconds", "POSITION_SECONDS"),
                  ("sayViewGood", "VIEW_GOOD"), ("sayViewTextOnly", "VIEW_TEXT_ONLY"), ("sayViewNoText", "VIEW_NO_TEXT"),
-                 ("sayViewNoOcr", "VIEW_NO_OCR"), ("sayViewNoFrames", "VIEW_NO_FRAMES"), ("sayGuideOk", "GUIDE_OK"),
-                 ("sayGuideTimeout", "GUIDE_TIMEOUT"), ("framingCommands", "FRAMING_COMMANDS"), ("passagePages", "PASSAGE_PAGES"),
+                 ("sayViewNoOcr", "VIEW_NO_OCR"), ("sayViewNoFrames", "VIEW_NO_FRAMES"), ("sayViewBlurry", "VIEW_BLURRY"),
+                 ("viewMinChars", "VIEW_MIN_CHARS"), ("viewBlurrySharpness", "BLURRY_SHARPNESS"),
+                 ("sayCameraReady", "CAMERA_READY"), ("sayCameraReadyPassage", "CAMERA_READY_PASSAGE"), ("sayFramingStatus", "FRAMING_STATUS"),
+                 ("sayFramingStatusPassage", "FRAMING_STATUS_PASSAGE"), ("sayShooting", "SHOOTING"), ("sayShootingForced", "SHOOTING_FORCED"),
+                 ("sayCameraLost", "CAMERA_LOST"), ("framingCommands", "FRAMING_COMMANDS"), ("passagePages", "PASSAGE_PAGES"),
                  ("sayPassageTakenCamera", "PASSAGE_TAKEN_CAMERA"), ("passageCaptureCommands", "PASSAGE_CAPTURE_COMMANDS"),
                  ("sayCameraBatteryUnknown", "CAMERA_BATTERY_UNKNOWN")):
     eq(dart, getattr(S, py))
-eq("issueFaults", list(S.ISSUE_FAULTS))
 for dart, py in (("frameEdge", "EDGE"), ("frameEdgeShare", "EDGE_SHARE"), ("frameMinEdgeLines", "MIN_EDGE_LINES"),
                  ("frameEdgeLineLetters", "EDGE_LINE_LETTERS"), ("frameSmallSpan", "SMALL_SPAN"), ("frameSmallLines", "SMALL_LINES"),
                  ("frameMinText", "MIN_TEXT")):
@@ -89,7 +90,8 @@ for pending, guidance, battery in itertools.product((0, 2), (False, True), (None
 sentences = take()
 
 # ---- neden ve kadraj kontrolü kuralları
-ISSUES = (None, "no_text", "small", "cut_left", "cut_right", "overflow", "bilinmeyen")
+ISSUES = (None, "damaged", "motion", "focus", "too_close", "glare", "no_text", "small", "cut_left", "cut_right", "overflow",
+          "tilt_rising", "tilt_falling", "bilinmeyen")
 CUTS = (None, "options_below", "head_above", "between")
 for issue, cut, quiet in itertools.product(ISSUES, CUTS, (True, False)):
     got = S.sight_trouble({"issue": issue, "cut": cut}, quiet_no_text=quiet)
@@ -99,9 +101,11 @@ for looks, said, since in itertools.product((0, 2, 3, 9), (0, 2, 3), (None, 0.0,
     eq("shouldSayTrouble(%d, %d%s)" % (looks, said, "" if since is None else ", %s" % since), S.should_say_trouble(looks, said, since))
 eq("viewVerdict(false, seen: false)", S.view_verdict(False, None))
 eq("viewVerdict(true, seen: false)", S.view_verdict(True, None))
-for issue, cut, question in itertools.product(ISSUES[:-1], CUTS, (False, True)):
-    sight = {"issue": issue, "cut": cut, "numbers": {3} if question else set(), "looks": False}
-    eq("viewVerdict(true, seen: true, issue: %s, cut: %s, question: %s)" % (d(issue), d(cut), d(question)), S.view_verdict(True, sight))
+for chars, question, sharp, framing, corr in itertools.product((0, 24, 25, 100), (False, True), (None, 30.0, 60.0, 400.0),
+                                                              (None, "Tek sayfa görünüyor, tam sığıyor."), (False, True)):
+    sight = {"chars": chars, "numbers": {3} if question else set(), "looks": False}
+    eq("viewVerdict(true, seen: true, chars: %d, question: %s, sharpness: %s, framing: %s, correction: %s)"
+       % (chars, d(question), d(sharp), d(framing), d(corr)), S.view_verdict(True, sight, sharp, framing, corr))
 rules = take()
 
 # ---- kadraj sorunu: aynı satırlar iki tarafta aynı hükmü verir
@@ -203,6 +207,7 @@ print("import 'package:egitim_asistani/sinav/exam_frames.dart';")
 print("import 'package:egitim_asistani/sinav/exam_prompts.dart';")
 print("import 'package:egitim_asistani/sinav/exam_say.dart';")
 print("import 'package:egitim_asistani/sinav/exam_session.dart';")
+print("import 'package:egitim_asistani/sinav/guidance.dart' as gd;")
 print("import 'package:egitim_asistani/sinav/question_spotter.dart';")
 print("import 'package:flutter/services.dart';")
 print("import 'package:flutter_test/flutter_test.dart';")

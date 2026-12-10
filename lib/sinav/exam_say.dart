@@ -2,6 +2,8 @@
 /// Sesli Kontrol'ün cümleleridir); özdeşlik test/sinav_say_test.dart ile denetlenir (beklenen değerleri Windows programı üretir).
 library;
 
+import 'guidance.dart' as gd;
+
 const int reminderLimit = 2; // cevapsız kalan soru en çok bu kadar kez yeniden sorulur (toplam üç soruş)
 const Duration menuWait = Duration(seconds: 10); // bir soruştan sonra cevap için beklenen süre
 const Duration stillWaitingEvery = Duration(seconds: 15);
@@ -400,15 +402,36 @@ List<int> solidRuns(Iterable<int> numbers) {
   return result;
 }
 
-String nextPageText(int page, {required bool good, List<int> seen = const []}) {
-  final name = ordinalCapital(page);
-  if (!good) return '$name sayfa yine zayıf; eldeki görüntüler gönderilecek. Sonraki sayfaya geçin.';
-  return '$name sayfa tamam.${seen.isEmpty ? '' : ' Görülen sorular: ${compactList(seen)}.'} Sonraki sayfaya geçin.';
+// "Görüntü bozuk geliyor" uyarısı (eski SeriesRhythm.isRough / roughText; Windows: say.is_rough, rough_text)
+const double roughShare = 0.5;
+const int minRoughFrames = 8;
+const int slowDownEvery = 20;
+const String saySlowDown = 'Görüntüde blok bozulmaları var; kamerayı daha yavaş kaydırın.';
+const String sayHoldStill = 'Görüntüde blok bozulmaları var; kamerayı her yerde bir iki saniye sabit tutun.';
+const int earlyFinishAfter = 20;
+
+String roughText(bool fast) => fast ? saySlowDown : sayHoldStill;
+
+bool isRough(int valid, int damaged, int blurry, int dirty) {
+  final total = valid + damaged + blurry;
+  if (total < minRoughFrames) return false;
+  return damaged + dirty >= total * roughShare;
 }
 
-/// Sayfa kötüyse söylenen cümle: neden ADIYLA söylenir ve sayfa bir kez yeniden taratılır.
-String reviewText(int page, int damaged, int blurry) {
-  final String why;
+/// Sayfa işe yaradıysa (ya da ikinci taramada da zayıf kaldıysa) söylenen yönlendirme (Windows: say.next_page_text).
+String nextPageText(int page, {required bool good, List<int> seen = const [], bool barelyMoved = false, String? hint, String? fault}) {
+  final name = ordinalCapital(page);
+  if (!good) return '$name sayfa yine zayıf${fault != null ? ' (${gd.issueName[fault]})' : ''}; eldeki görüntüler gönderilecek. Sonraki sayfaya geçin.';
+  var text = '$name sayfa tamam.';
+  if (seen.isNotEmpty) text += ' Görülen sorular: ${compactList(seen)}.';
+  if (barelyMoved) text += ' Kamera az kaydırıldı; sayfanın tamamı görünmemiş olabilir.';
+  if (hint != null) text += ' ${gd.issueSentence(hint)}';
+  return '$text Sonraki sayfaya geçin.';
+}
+
+/// Sayfa kötüyse söylenen cümle (nedenler sayıyla).
+String reviewText(int page, int damaged, int blurry, {bool fast = false}) {
+  String why;
   if (damaged > 0 && blurry > 0) {
     why = damaged >= blurry ? 'blok bozulmaları ve bulanıklık var' : 'bulanıklık ve blok bozulmaları var';
   } else if (damaged > 0) {
@@ -418,8 +441,50 @@ String reviewText(int page, int damaged, int blurry) {
   } else {
     why = 'yeterli görüntü gelmedi';
   }
-  return '${ordinalCapital(page)} sayfa okunamadı: $why. Bu sayfayı yeniden, yavaşça tarayın.';
+  if (fast && blurry > 0) why += '; kamera hızlı kaydırıldı';
+  return '${ordinalCapital(page)} sayfa okunamadı: $why. Bu sayfayı yeniden, ${fast && blurry > 0 ? 'daha yavaş' : 'yavaşça'} tarayın.';
 }
+
+/// Sayfa kötüyse: en çok görülen sorun ADIYLA (Windows: say.review_quality_text).
+String reviewQualityText(int page, {required int valid, required int damaged, required int blurry, required Map<String, int> issues, bool fast = false}) {
+  final invalid = damaged + blurry;
+  final starved = valid + invalid < SeriesTiming.minGoodFrames && invalid <= valid;
+  final main = starved ? null : gd.mainFaults(issues);
+  if (main == null) return reviewText(page, issues.isEmpty ? damaged : 0, issues.isEmpty ? blurry : 0, fast: fast);
+  return '${ordinalCapital(page)} sayfa okunamadı. ${gd.faultText(main.$1, second: main.$2, fast: fast)} Bu sayfayı yeniden tarayın.';
+}
+
+// Sayfanın cevaplarından sonra (eski CaptureSay.missingAnswers / incompleteAnswers)
+const int maxListedMissing = 6;
+const String sayManyMissing = 'Aradaki birkaç soru cevaplanamadı. İsterseniz o sayfayı yeniden tarayın.';
+
+String missingAfterPage(List<int> numbers) {
+  if (numbers.isEmpty) return '';
+  if (numbers.length > maxListedMissing) return sayManyMissing;
+  return 'Soru ${gd.numberList(numbers)} cevaplanamadı. İsterseniz yeniden tarayın.';
+}
+
+String incompleteAfterPage(List<int> numbers) {
+  if (numbers.isEmpty) return '';
+  if (numbers.length == 1) return 'Taramada tam görünmeyen soru: ${gd.numberList(numbers)}. Cevabı kesin olmayabilir; isterseniz yeniden tarayın.';
+  return 'Taramada tam görünmeyen sorular: ${gd.numberList(numbers)}. Cevapları kesin olmayabilir; isterseniz yeniden tarayın.';
+}
+
+String pageNote(List<int> answered, List<int> incomplete, {bool auto = false}) {
+  final inc = incompleteAfterPage(gd.incompleteAnswers(incomplete, answered));
+  if (auto) return inc;
+  final missing = missingAfterPage(gd.gaps(answered));
+  return [missing, inc].where((t) => t.isNotEmpty).join(' ');
+}
+
+// Tek soru çekimi: sesle konumlandırma (eski CameraSay)
+const String sayCameraReady = 'Kamera hazır. Soruyu kadraja alın.';
+const String sayCameraReadyPassage = 'Kamera hazır. Ortak paragrafı kadraja alın.';
+const String sayFramingStatus = 'Soruyu kadraja alın';
+const String sayFramingStatusPassage = 'Paragrafı kadraja alın';
+const String sayShooting = 'Çekiyorum, kamerayı sabit tutun.';
+const String sayShootingForced = 'Yine de çekiyorum, kamerayı sabit tutun.';
+const String sayCameraLost = 'Kamera görüntüsü kesildi.';
 
 // ================= Sesle soru okuma ve ortak paragraf (Windows: sk/say.py; eski iPhone Sesli Kontrol: Say.swift, ReadingModes.swift) =================
 const String sayListeningNow = 'Dinliyorum.';
@@ -696,7 +761,42 @@ const Map<String, String> settingCommands = {
   'set:series_guidance:0': 'toplu çekimde konumlandırmayı kapat, konumlandırma desteğini kapat',
   'set:preview:1': 'canlı önizlemeyi aç, önizlemeyi aç',
   'set:preview:0': 'canlı önizlemeyi kapat, önizlemeyi kapat',
+  'set:guidance_frame:1': 'kadrajı dikey yap, kadraj dikey olsun, kadrajı dikeye al',
+  'set:guidance_frame:0': 'kadrajı yatay yap, kadraj yatay olsun, kadrajı yataya al',
+  'set:image_orientation:rotate180':
+      'görüntüyü ters çevir, görüntüyü yüz seksen derece çevir, görüntü yönünü ters yap, görüntüyü ters yap, görüntüyü tersine çevir',
+  'set:image_orientation:right90': 'görüntüyü sağa çevir, görüntüyü sağa döndür, görüntü yönünü sağa çevir, görüntü yönünü sağa yap',
+  'set:image_orientation:left90': 'görüntüyü sola çevir, görüntüyü sola döndür, görüntü yönünü sola çevir, görüntü yönünü sola yap',
+  'set:image_orientation:normal': 'görüntüyü normal yap, görüntü yönünü normal yap, görüntüyü düz yap, görüntüyü düzelt',
+  'set:enhancement:2': 'iyileştirmeyi güçlü yap, iyileştirme güçlü olsun, güçlü iyileştirme',
+  'set:enhancement:1': 'iyileştirmeyi hafif yap, iyileştirme hafif olsun, iyileştirmeyi aç, hafif iyileştirme',
+  'set:enhancement:0': 'iyileştirmeyi kapat, iyileştirme kapalı olsun, iyileştirme olmasın',
 };
+const Map<String, String> orientationSpoken = {
+  'normal': 'normal',
+  'right90': 'doksan derece sağa',
+  'left90': 'doksan derece sola',
+  'rotate180': 'yüz seksen derece, ters',
+};
+const Map<int, String> enhancementNames = {0: 'kapalı', 1: 'hafif', 2: 'güçlü'};
+
+String cameraFrame(bool vertical, String orientation, {required bool already}) {
+  if (already) return 'Kadraj zaten ${vertical ? 'dikey' : 'yatay'}.';
+  return 'Kadraj ${vertical ? 'dikey' : 'yatay'} yapıldı. Görüntü yönü ${orientationSpoken[orientation]}.';
+}
+
+String cameraOrientation(String orientation, {required bool already}) =>
+    already ? 'Görüntü yönü zaten ${orientationSpoken[orientation]}.' : 'Görüntü yönü ${orientationSpoken[orientation]} yapıldı.';
+
+String cameraOrientationRefused(bool verticalFrame) => verticalFrame
+    ? 'Dikey kadrajda görüntü yalnızca doksan derece sağa ya da sola çevrilebilir.'
+    : 'Yatay kadrajda görüntü yalnızca normal ya da yüz seksen derece olabilir. Sağa ya da sola çevirmek için önce kadrajı dikey yapın.';
+
+String cameraEnhancement(int level, {required bool already}) {
+  final name = enhancementNames[level] ?? 'hafif';
+  if (already) return 'Fotoğraf iyileştirme zaten $name.';
+  return level == 0 ? 'Fotoğraf iyileştirme kapatıldı.' : 'Fotoğraf iyileştirme $name yapıldı.';
+}
 
 /// Ses komutları: "sesi yüzde elli yap" (onar onar), "sesi aç", "sesi kıs" (Windows'taki volume_command_phrases).
 Map<String, String> volumeCommandPhrases() {
@@ -889,14 +989,6 @@ String autoGapResend(int seconds) => 'Önceki tarama cevapsız kaldı. Yeni tara
     'göstermezseniz önceki tarama yapay zekaya yeniden gönderilecek.';
 
 // ================= Kadraj: beklenen soru görülmüyorsa nedeni, kadraj kontrolü ve sesle konumlandırma =================
-const Map<String, String> issueText = {
-  'no_text': 'Kadrajda yazı görünmüyor. Kamerayı sayfaya doğrultun.',
-  'small': 'Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.',
-  'cut_left': 'Yazı sol kenarda kesiliyor. Kamerayı biraz sola kaydırın.',
-  'cut_right': 'Yazı sağ kenarda kesiliyor. Kamerayı biraz sağa kaydırın.',
-  'overflow': 'Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın.',
-};
-const List<String> issueFaults = ['no_text', 'small']; // kareyi kullanılmaz kılan kusurlar
 const Map<String, String> cutText = {
   'options_below':
       'Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.',
@@ -912,30 +1004,25 @@ const String sayViewTextOnly = 'Yazı okunuyor ama soru numarası ve şıklar g�
 const String sayViewNoText = 'Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.';
 const String sayViewNoOcr = 'Yazı tanıma çalışmadı, kadraj değerlendirilemedi.';
 const String sayViewNoFrames = 'Kameradan görüntü gelmiyor.';
-const String sayGuideOk = 'Uygun.';
-const String sayGuideTimeout = 'Kadraj tam ayarlanamadı; yine de çekiliyor.';
-const int guideLooks = 2; // aynı hüküm art arda bu kadar bakışta görülürse söylenir / kadraj uygun sayılır
 const Map<String, String> framingCommands = {
   'view_check': 'kadraj kontrolü, kadrajı kontrol et, kadraj nasıl, kadraj iyi mi',
   'set:guidance:1': 'sesle konumlandırmayı aç, konumlandırmayı aç, yönlendirmeyi aç',
   'set:guidance:0': 'sesle konumlandırmayı kapat, konumlandırmayı kapat, yönlendirmeyi kapat',
 };
 
-/// Sınamada kısaltılabilen süreler (Windows: TROUBLE_EVERY, GUIDE_SECONDS, GUIDE_TICK, GUIDE_REPEAT).
+/// Sınamada kısaltılabilen süreler (Windows: TROUBLE_EVERY, POSITION_SECONDS).
 class FramingTiming {
   static double troubleEvery = 20.0; // iki neden söyleyişi arasında en az bu kadar süre geçer (sn)
-  static double guideSeconds = 20.0; // tek soru çekiminden önce sesle konumlandırma en çok bu kadar sürer
-  static double guideTick = 1.0; // konumlandırmada bakış aralığı (sn)
-  static double guideRepeat = 6.0; // aynı öneri en erken bu kadar saniye sonra yinelenir
+  static double positionSeconds = 30.0; // tek soru konumlandırması en çok bu kadar sürer; dolunca kadrajda ne varsa çekilir
 }
 
-/// Beklenen soru görülmüyorsa söylenecek neden: (anahtar, cümle) ya da null. Önce kareyi kullanılmaz kılan kusur, sonra yarım görünen
-/// soru, en son yan kenar kesiği. [quietNoText]: "kadrajda yazı yok" söylenmez (kullanıcı henüz sayfayı göstermiyordur).
+/// Beklenen soru görülmüyorsa söylenecek neden (eski QuestionSight.trouble): önce kareyi kullanılmaz kılan kusur, sonra yarım görünen soru,
+/// en son kadraj ipucu. "Kadrajda yazı yok" ve "hareket bulanıklığı" söylenmez ([quietNoText] false ise yazı yok söylenir).
 (String, String)? sightTrouble(String? issue, String? cut, {bool quietNoText = true}) {
-  if (issue == 'no_text' && quietNoText) return null;
-  if (issue != null && issueFaults.contains(issue)) return (issue, issueText[issue]!);
+  if (issue == 'motion' || (issue == 'no_text' && quietNoText)) return null;
+  if (issue != null && gd.faults.contains(issue)) return (issue, gd.issueSentence(issue));
   if (cut != null && cutText.containsKey(cut)) return (cut, cutText[cut]!);
-  if (issue != null && issueText.containsKey(issue)) return (issue, issueText[issue]!);
+  if (issue != null && gd.issueWhat.containsKey(issue)) return (issue, gd.issueSentence(issue));
   return null;
 }
 
@@ -944,14 +1031,26 @@ bool shouldSayTrouble(int sameLooks, int said, [double? sinceLast]) {
   return sinceLast == null || sinceLast >= FramingTiming.troubleEvery;
 }
 
-/// "Kadraj kontrolü"nün cümlesi. [live]: kameradan görüntü geliyor mu; [seen]: bakış yapılabildi mi (yazı tanıma yoksa false).
-String viewVerdict(bool live, {required bool seen, String? issue, String? cut, bool question = false}) {
+const String sayViewBlurry = 'Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.';
+const int viewMinChars = 25;
+const double viewBlurrySharpness = 60.0;
+
+/// "Kadraj kontrolü"nün cümlesi (eski ViewCheck.spoken; Windows: say.view_verdict). [seen]: bakış yapılabildi mi (yazı tanıma yoksa false).
+String viewVerdict(bool live,
+    {required bool seen, int chars = 0, bool question = false, double? sharpness, String? framing, bool correction = false}) {
   if (!live) return sayViewNoFrames;
   if (!seen) return sayViewNoOcr;
-  if (issue == 'no_text') return sayViewNoText;
-  final trouble = sightTrouble(issue, cut);
-  if (trouble != null) return trouble.$2;
-  return question ? sayViewGood : sayViewTextOnly;
+  final readable = chars >= viewMinChars;
+  final String verdict;
+  if (readable) {
+    verdict = question ? sayViewGood : sayViewTextOnly;
+  } else if (sharpness != null && sharpness < viewBlurrySharpness) {
+    verdict = sayViewBlurry;
+  } else {
+    verdict = sayViewNoText;
+  }
+  if (framing != null && framing.isNotEmpty && readable) return correction ? framing : '$framing $verdict';
+  return verdict;
 }
 
 String cameraGuidance(bool on, {required bool already}) {

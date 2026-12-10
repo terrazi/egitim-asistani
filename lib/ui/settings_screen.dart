@@ -447,9 +447,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Tek soru çekiminde sesle konumlandırma'),
-            subtitle: const Text('Açıkken “Soruyu çek” denince önce kadraj sesle tarif edilir (“Yazı sol kenarda kesiliyor. Kamerayı biraz '
-                'sola kaydırın.”); kadraj uygun olunca “Uygun.” denir ve çekim başlar. En çok 20 saniye sürer; ayarlanamazsa yine de '
-                'çekilir. Sesle: “konumlandırmayı aç / kapat”, “kadraj kontrolü”.'),
+            subtitle: const Text('Açıkken “Soruyu çek” denince önce kadraj sesle tarif edilir: görüntü saniyede dört kez ölçülür; “Biraz sola.”, '
+                '“Uzaklaşın.”, “Bulanık, sabit tutun.”, “Parlama. Kamerayı eğin.” gibi kısa cümlelerle yönlendirilirsiniz. Konum uygun kalınca '
+                '“Çekiyorum, kamerayı sabit tutun.” denir ve çekim kendiliğinden başlar. En çok 30 saniye; ayarlanamazsa yine de çekilir. '
+                'Yazı tanıma gerekmez. Sesle: “konumlandırmayı aç / kapat”, “kadraj kontrolü”.'),
             value: st.examGuidance,
             onChanged: (v) async {
               await st.setExamGuidance(v);
@@ -468,6 +469,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          const _Sub('Sesle konumlandırmanın ayrıntıları'),
+          _SwitchRow('Konumlandırma ve çekim cümlelerini söyle', 'Kapalıyken konumlandırma sessiz çalışır (uygun olunca yine çeker).',
+              st.examGuidanceVoice, (v) async => st.setExamGuidanceVoice(v), () => setState(() {})),
+          _SwitchRow('Kamera ve gönderim durumunu da söyle', '“Kamera görüntüsü kesildi”, kamera pili uyarısı gibi haberler.',
+              st.examStatusNotices, (v) async => st.setExamStatusNotices(v), () => setState(() {})),
+          _LabeledChoice<int>('Netlik isteği', st.examGuidanceSharpness, const {0: 'Düşük', 1: 'Orta', 2: 'Yüksek'}, (v) async {
+            await st.setExamGuidanceSharpness(v);
+            if (mounted) setState(() {});
+          }),
+          _SwitchRow('Parlama uyarısı', null, st.examGuidanceGlare, (v) async => st.setExamGuidanceGlare(v), () => setState(() {})),
+          _SwitchRow('Kadrajı tarif et', '“Tek sayfa görünüyor, sol tarafı kesik.”, “İki sayfa görünüyor…” gibi.', st.examGuidanceDescribe,
+              (v) async => st.setExamGuidanceDescribe(v), () => setState(() {})),
+          _SwitchRow('Kâğıdın kenarlarını da algıla', 'Tarife “kenarlarıyla birlikte tam sığıyor”, “sayfanın alt kenarı kadrajın dışında” eklenir.',
+              st.examGuidancePageEdges, (v) async => st.setExamGuidancePageEdges(v), () => setState(() {})),
+          _SwitchRow('Tek soru çekiminde saniyeleri sesli say', null, st.examCountdown, (v) async => st.setExamCountdown(v), () => setState(() {})),
+          _SwitchRow('Taramada hareket takibi', '“Kamera hızlı kaydırıldı”, “kamera az kaydırıldı” uyarıları.', st.examMotionTracking,
+              (v) async => st.setExamMotionTracking(v), () => setState(() {})),
+          _SwitchRow('Taramada sık yazı okuma', 'Sayfa denetimi açıkken yazı tanıma saniyede iki kez çalışır (kapalıyken bir kez).',
+              st.examAccurateReading, (v) async => st.setExamAccurateReading(v), () => setState(() {})),
+          const _Sub('Görüntü'),
+          _LabeledChoice<int>('Kadraj', st.examGuidanceFrame, const {0: 'Yatay', 1: 'Dikey (görüntü 90° çevrilir)'}, (v) async {
+            await st.setExamGuidanceFrame(v);
+            if (mounted) setState(() {});
+          }),
+          _LabeledChoice<String>(
+              'Görüntü yönü', st.examImageOrientation, const {'normal': 'Normal', 'right90': '90° sağa', 'left90': '90° sola', 'rotate180': '180°'},
+              (v) async {
+            await st.setExamImageOrientation(v);
+            if (mounted) setState(() {});
+          }),
+          _SwitchRow('Yazının yönünü kendiliğinden bul', 'Yan ya da ters duran sayfa PDF\'e dik girer (yazı tanıma gerekir).', st.examAutoOrientation,
+              (v) async => st.setExamAutoOrientation(v), () => setState(() {})),
+          _LabeledChoice<int>('Fotoğraf iyileştirme', st.examEnhancement, const {0: 'Kapalı', 1: 'Hafif', 2: 'Güçlü'}, (v) async {
+            await st.setExamEnhancement(v);
+            if (mounted) setState(() {});
+          }),
+          _SwitchRow('Eğik sayfayı düzelt', 'Kâğıt güvenle bulunursa dikdörtgene çevrilir.', st.examDeskew, (v) async => st.setExamDeskew(v),
+              () => setState(() {})),
+          _LabeledChoice<double>('Büyütme', st.examUpscale, const {1.0: 'Yok', 1.5: '1,5 kat', 2.0: '2 kat'}, (v) async {
+            await st.setExamUpscale(v);
+            if (mounted) setState(() {});
+          }),
+          _LabeledChoice<String>('Kameranın saat yazısı', st.examTimestampMode, const {'blur': 'Bulanıklaştır', 'crop': 'Bandıyla kes', 'keep': 'Bırak'},
+              (v) async {
+            await st.setExamTimestampMode(v);
+            if (mounted) setState(() {});
+          }),
+          _LabeledChoice<double>('JPEG kalitesi', st.examJpegQuality, const {0.5: '0,50', 0.7: '0,70', 0.85: '0,85', 0.92: '0,92', 0.95: '0,95'},
+              (v) async {
+            await st.setExamJpegQuality(v);
+            if (mounted) setState(() {});
+          }),
           const _Sub('Otomatik tarama'),
           _IntChoice(
             label: 'Sınavın soru sayısı (0: belirtilmedi)',
@@ -1302,6 +1355,56 @@ class _IntChoice extends StatelessWidget {
         DropdownButton<int>(
           value: value,
           items: [for (final v in items) DropdownMenuItem<int>(value: v, child: Text('$v'))],
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
+      ],
+    );
+  }
+}
+
+
+/// Açıklamalı anahtar satırı.
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow(this.title, this.subtitle, this.value, this.save, this.refresh);
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final Future<void> Function(bool v) save;
+  final VoidCallback refresh;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: subtitle == null ? null : Text(subtitle!),
+        value: value,
+        onChanged: (v) async {
+          await save(v);
+          refresh();
+        },
+      );
+}
+
+/// Adlı seçenekler arasından seçim.
+class _LabeledChoice<T> extends StatelessWidget {
+  const _LabeledChoice(this.label, this.value, this.options, this.onChanged);
+  final String label;
+  final T value;
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = {...options};
+    if (!items.containsKey(value)) items[value] = '$value';
+    return Row(
+      children: [
+        Expanded(child: Text(label)),
+        DropdownButton<T>(
+          value: value,
+          items: [for (final e in items.entries) DropdownMenuItem<T>(value: e.key, child: Text(e.value))],
           onChanged: (v) {
             if (v != null) onChanged(v);
           },

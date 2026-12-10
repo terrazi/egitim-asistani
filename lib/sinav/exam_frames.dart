@@ -9,9 +9,13 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as im;
 
+import 'guidance.dart' as gd;
+
 const double cleanBlockiness = 1.05; // buraya kadar bloklaşma cezası yok
 const double blockPenalty = 10.0; // üstündeki her birim netlik puanını bu katsayıyla böler
 const double damagedBlockiness = 1.22; // bundan bozuk kare "geçersiz" sayılır
+const double dirtyBlockiness = 1.15; // bundan bozuk ama geçerli kare "yarı bozuk" sayılır ("görüntü bozuk geliyor" uyarısı)
+const double stillDifference = 2.0; // ardışık iki karenin imza farkı bunun altındaysa kamera o anda durgundur
 const double blurShare = 0.25; // ortanca netliğin bu oranının altındaki kare "çok bulanık"tır
 const double neighborSeconds = 2.0; // çok bulanık kare, bu kadar yakınında daha neti varsa atılır
 const double repeatDifference = 1.2; // ardışık iki karenin imza farkı bundan küçükse "aynı görüntü"
@@ -210,6 +214,38 @@ double? sharedArea(Uint8List? a, Uint8List? b) {
   return bestCells / (h * w);
 }
 
+/// Hareket takibi için öteleme (kare oranı): (dx, dy) ya da null (Windows: frames.shift_between ile aynı arama).
+(double, double)? shiftBetween(Uint8List? a, Uint8List? b) {
+  if (a == null || b == null || a.length != b.length) return null;
+  const h = motionRows - motionTop, w = motionCols;
+  final da = _motionDetail(a), db = _motionDetail(b);
+  var best = double.negativeInfinity;
+  var bestDy = 0, bestDx = 0;
+  for (var dy = -(h - 1); dy < h; dy++) {
+    final oh = h - dy.abs();
+    for (var dx = -(w - 1); dx < w; dx++) {
+      final cells = oh * (w - dx.abs());
+      if (cells < motionMinShare * h * w) continue;
+      final ya = dy >= 0 ? 0 : -dy, xa = dx >= 0 ? 0 : -dx;
+      var sum = 0.0;
+      for (var y = ya; y < ya + oh; y++) {
+        final ra = y * w, rb = (y + dy) * w;
+        for (var x = xa; x < xa + (w - dx.abs()); x++) {
+          sum += db[rb + x + dx] * da[ra + x];
+        }
+      }
+      final score = sum / cells;
+      if (score > best) {
+        best = score;
+        bestDy = dy;
+        bestDx = dx;
+      }
+    }
+  }
+  if (!best.isFinite || best <= 1e-9) return null;
+  return (bestDx / w, bestDy / h);
+}
+
 double cleanScore(double sharp, double block) => sharp / (1.0 + blockPenalty * math.max(0.0, block - cleanBlockiness));
 
 /// Bir karenin ölçümleri (ayrı isolate'te hesaplanabilir).
@@ -231,8 +267,10 @@ class FrameMeasure {
 
 /// Seçilmiş bir kare.
 class Shot {
-  Shot(this.jpeg, this.time, this.sharp, this.block, this.clean, this.sig, this.thumb);
-  final Uint8List jpeg;
+  Shot(this.jpeg, this.time, this.sharp, this.block, this.clean, this.sig, this.thumb, {this.still = true});
+
+  /// PDF'e girecek görüntü (iyileştirme bitince iyileştirilmiş hâli yazılır).
+  Uint8List jpeg;
 
   /// Taramanın başından beri geçen süre (sn).
   final double time;
@@ -242,7 +280,17 @@ class Shot {
   final Float32List sig;
   final Uint8List? thumb;
 
+  /// Kamera o anda durgundu (önceki kareyle imza farkı küçük).
+  final bool still;
+
+  /// Kadraj ölçüsü (karenin sorunu adıyla söylenebilsin diye; arka planda doldurulur).
+  gd.GuidanceDecision? advice;
+
+  /// Arka planda süren iyileştirme (bitince [jpeg] yerine geçer).
+  Future<Uint8List>? rendered;
+
   bool get valid => clean && block < damagedBlockiness;
+  bool get dirty => valid && block >= dirtyBlockiness;
   double get score => (valid ? 1e12 : 0.0) + cleanScore(sharp, block);
 }
 
@@ -271,13 +319,20 @@ class ScanCollector {
   int damaged = 0; // geçersiz (bozuk) kare sayısı
   int _slot = -1;
   Shot? _best;
+  Float32List? _prevSig;
+
+  /// Dilimin kazanan karesi belli olunca çağrılır (iyileştirme ve kadraj ölçüsü arka planda başlar).
+  void Function(Shot shot)? onClose;
 
   /// Bir kare ekler ([t]: saniye cinsinden saat). Tarama süresi dolduysa false döner.
   bool add(Uint8List jpeg, FrameMeasure m, double t, {bool clean = true}) {
     final begin = start ??= t;
     final rel = t - begin;
     if (rel >= seconds) return false;
-    final shot = Shot(jpeg, rel, m.sharp, m.block, clean, m.sig, m.thumb);
+    final prev = _prevSig;
+    final still = prev == null || prev.length != m.sig.length || signatureDifference(prev, m.sig) <= stillDifference;
+    _prevSig = m.sig;
+    final shot = Shot(jpeg, rel, m.sharp, m.block, clean, m.sig, m.thumb, still: still);
     seen++;
     if (!shot.valid) damaged++;
     final slot = (rel * rate).floor();
@@ -292,8 +347,23 @@ class ScanCollector {
 
   void _close() {
     final best = _best;
-    if (best != null) shots.add(best);
+    if (best != null) {
+      shots.add(best);
+      onClose?.call(best);
+    }
     _best = null;
+  }
+
+  /// Arka planda süren iyileştirmeler biter, iyileştirilmiş görüntüler yerine geçer.
+  Future<void> settle() async {
+    for (final shot in shots) {
+      final r = shot.rendered;
+      if (r == null) continue;
+      try {
+        shot.jpeg = await r;
+      } catch (_) {}
+      shot.rendered = null;
+    }
   }
 
   double elapsed(double now) => start == null ? 0.0 : now - start!;
@@ -441,4 +511,64 @@ List<Uint8List> bestJpegs(List<Shot> shots, int count) {
   final floor = _median([for (final s in kept) s.sharp]) * blurShare;
   report.pages = kept.length;
   return (shots: kept, labels: [for (final s in kept) shotLabel(s, rate, floor)], report: report);
+}
+
+
+/// Sayfa denetimi (eski SeriesCollector.quality; Windows: frames.page_report): [start, end) saniyelerindeki karelerin durumu ve her karenin
+/// sorunu ADIYLA. [looks]: yazı tanıma bakışları (zaman, eğim); karenin eğimi en yakın bakıştan alınır.
+class PageReport {
+  int valid = 0, damaged = 0, blurry = 0, dirty = 0, judged = 0;
+  final Map<String, int> issues = {};
+}
+
+PageReport pageReport(List<Shot> shots, double start, double end, {List<(double, double?)> looks = const [], double tiltWindow = 0.6}) {
+  final page = [for (final s in shots) if (s.time >= start && s.time < end) s];
+  final sharp = [for (final s in page) if (s.valid) s.sharp]..sort();
+  final median = sharp.isEmpty ? 0.0 : sharp[sharp.length ~/ 2];
+  final floor = emptySharpness > median * blurShare ? emptySharpness : median * blurShare;
+  final out = PageReport()..judged = page.length;
+  for (final s in page) {
+    bool unreadable;
+    if (!s.valid) {
+      out.damaged++;
+      unreadable = false;
+    } else if (s.sharp < floor) {
+      out.blurry++;
+      unreadable = true;
+    } else {
+      out.valid++;
+      unreadable = false;
+      if (s.dirty) out.dirty++;
+    }
+    double? tilt;
+    var bestGap = double.infinity;
+    for (final l in looks) {
+      final gap = (l.$1 - s.time).abs();
+      if (gap <= tiltWindow && gap < bestGap) {
+        bestGap = gap;
+        tilt = l.$2;
+      }
+    }
+    final issue = gd.judgeShot(damaged: !s.valid, unreadable: unreadable, still: s.still, advice: s.valid ? s.advice : null, tilt: tilt);
+    if (issue != null) out.issues[issue] = (out.issues[issue] ?? 0) + 1;
+  }
+  return out;
+}
+
+/// Bir karenin piksel ölçüsü (tam çözünürlükte; ayrı isolate'te hesaplanır): sayfa / yazı ölçüsü, bozukluk ve istenirse kâğıt kenarları.
+class FrameView {
+  FrameView(this.metrics, this.block, this.edges, this.width, this.height);
+  final gd.PageMetrics? metrics;
+  final double block;
+  final gd.PageEdges? edges;
+  final int width, height;
+
+  static FrameView? ofJpeg(Uint8List jpeg, {String orientation = 'normal', bool edges = false}) {
+    final g = GrayImage.fromJpeg(jpeg, maxSide: 4096);
+    if (g == null) return null;
+    final block = blockiness(g, skipTop: (g.height * 0.05).round());
+    final metrics = gd.analyzeGray(g.data, g.width, g.height, orientation: orientation);
+    final e = edges && metrics != null && metrics.hasText ? gd.detectEdges(g.data, g.width, g.height, orientation: orientation) : null;
+    return FrameView(metrics, block, e, g.width, g.height);
+  }
 }

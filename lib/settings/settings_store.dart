@@ -328,6 +328,111 @@ class SettingsStore extends ChangeNotifier {
   bool get examSeriesGuidance => _p.getBool('examSeriesGuidance') ?? false;
   Future<void> setExamSeriesGuidance(bool v) => _setBool('examSeriesGuidance', v);
 
+  // ---- sesle konumlandırmanın ayrıntıları (eski iPhone Sesli Kontrol: Ayarlar > Sesle konumlandırma; Windows ile aynı varsayılanlar)
+  /// Konumlandırma ve çekim cümleleri sesli söylenir (kapalıyken konumlandırma sessiz çalışır).
+  bool get examGuidanceVoice => _p.getBool('examGuidanceVoice') ?? true;
+  Future<void> setExamGuidanceVoice(bool v) => _setBool('examGuidanceVoice', v);
+
+  /// Kamera ve gönderim durumu haberleri de söylenir (kamera pili, görüntü kesildi…).
+  bool get examStatusNotices => _p.getBool('examStatusNotices') ?? true;
+  Future<void> setExamStatusNotices(bool v) => _setBool('examStatusNotices', v);
+
+  /// Netlik isteği: 0 düşük, 1 orta, 2 yüksek.
+  int get examGuidanceSharpness => (_p.getInt('examGuidanceSharpness') ?? 1).clamp(0, 2).toInt();
+  Future<void> setExamGuidanceSharpness(int v) => _setInt('examGuidanceSharpness', v.clamp(0, 2).toInt());
+
+  bool get examGuidanceGlare => _p.getBool('examGuidanceGlare') ?? true;
+  Future<void> setExamGuidanceGlare(bool v) => _setBool('examGuidanceGlare', v);
+
+  bool get examGuidanceDescribe => _p.getBool('examGuidanceDescribe') ?? true;
+  Future<void> setExamGuidanceDescribe(bool v) => _setBool('examGuidanceDescribe', v);
+
+  bool get examGuidancePageEdges => _p.getBool('examGuidancePageEdges') ?? true;
+  Future<void> setExamGuidancePageEdges(bool v) => _setBool('examGuidancePageEdges', v);
+
+  /// Tek soru çekiminde saniyeleri sesli say.
+  bool get examCountdown => _p.getBool('examCountdown') ?? false;
+  Future<void> setExamCountdown(bool v) => _setBool('examCountdown', v);
+
+  /// Taramada kamera hareketini izle (hızlı kaydırma / az gezdirme uyarısı).
+  bool get examMotionTracking => _p.getBool('examMotionTracking') ?? true;
+  Future<void> setExamMotionTracking(bool v) => _setBool('examMotionTracking', v);
+
+  /// Taramada yazı tanıma daha sık (saniyede iki kez) çalışır.
+  bool get examAccurateReading => _p.getBool('examAccurateReading') ?? true;
+  Future<void> setExamAccurateReading(bool v) => _setBool('examAccurateReading', v);
+
+  // ---- görüntü (eski iPhone Sesli Kontrol: Ayarlar > Görüntü)
+  static const List<String> imageOrientations = ['normal', 'right90', 'left90', 'rotate180'];
+
+  /// Kadraj ile görüntü yönü uyumlu olmalı: dikey kadrajda 90° sağa / sola, yatayda normal / 180°.
+  static String frameOrientation(String orientation, int frame) {
+    final quarter = orientation == 'right90' || orientation == 'left90';
+    if (frame == 1) return quarter ? orientation : 'right90';
+    return quarter ? 'normal' : orientation;
+  }
+
+  String get examImageOrientation {
+    final v = _p.getString('examImageOrientation') ?? 'normal';
+    return imageOrientations.contains(v) ? v : 'normal';
+  }
+
+  Future<void> setExamImageOrientation(String v) async {
+    if (!imageOrientations.contains(v)) return;
+    await _p.setString('examImageOrientation', v);
+    await _p.setInt('examGuidanceFrame', v == 'right90' || v == 'left90' ? 1 : 0);
+    notifyListeners();
+  }
+
+  /// Kadraj: 0 yatay, 1 dikey.
+  int get examGuidanceFrame => (_p.getInt('examGuidanceFrame') ?? 0).clamp(0, 1).toInt();
+  Future<void> setExamGuidanceFrame(int v) async {
+    final f = v.clamp(0, 1).toInt();
+    await _p.setInt('examGuidanceFrame', f);
+    await _p.setString('examImageOrientation', frameOrientation(examImageOrientation, f));
+    notifyListeners();
+  }
+
+  bool get examAutoOrientation => _p.getBool('examAutoOrientation') ?? false;
+  Future<void> setExamAutoOrientation(bool v) => _setBool('examAutoOrientation', v);
+
+  /// Fotoğraf iyileştirme: 0 kapalı, 1 hafif, 2 güçlü.
+  int get examEnhancement => (_p.getInt('examEnhancement') ?? 1).clamp(0, 2).toInt();
+  Future<void> setExamEnhancement(int v) => _setInt('examEnhancement', v.clamp(0, 2).toInt());
+
+  bool get examDeskew => _p.getBool('examDeskew') ?? false;
+  Future<void> setExamDeskew(bool v) => _setBool('examDeskew', v);
+
+  /// Büyütme: 1, 1,5 ya da 2 kat.
+  double get examUpscale {
+    final v = _p.getDouble('examUpscale') ?? 1.0;
+    return [1.0, 1.5, 2.0].reduce((a, b) => (a - v).abs() <= (b - v).abs() ? a : b);
+  }
+
+  Future<void> setExamUpscale(double v) async {
+    await _p.setDouble('examUpscale', [1.0, 1.5, 2.0].reduce((a, b) => (a - v).abs() <= (b - v).abs() ? a : b));
+    notifyListeners();
+  }
+
+  /// Kameranın saat yazısı: blur (bulanık) | crop (kes) | keep (bırak).
+  String get examTimestampMode {
+    final v = _p.getString('examTimestampMode') ?? 'blur';
+    return const ['blur', 'crop', 'keep'].contains(v) ? v : 'blur';
+  }
+
+  Future<void> setExamTimestampMode(String v) async {
+    if (!const ['blur', 'crop', 'keep'].contains(v)) return;
+    await _p.setString('examTimestampMode', v);
+    notifyListeners();
+  }
+
+  /// İyileştirilen fotoğrafın JPEG kalitesi (0,5–0,95).
+  double get examJpegQuality => (_p.getDouble('examJpegQuality') ?? 0.92).clamp(0.5, 0.95).toDouble();
+  Future<void> setExamJpegQuality(double v) async {
+    await _p.setDouble('examJpegQuality', v.clamp(0.5, 0.95).toDouble());
+    notifyListeners();
+  }
+
   // ---- otomatik tarama (eski iPhone Sesli Kontrol: otomatik zamanlı başlatma)
 
   /// Kamera açılış saati kullan / saat (gün içi dakika).

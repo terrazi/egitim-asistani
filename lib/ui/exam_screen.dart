@@ -519,7 +519,7 @@ class _ExamScreenState extends State<ExamScreen> {
     final low = _lowBattery.update(level);
     if (low == null || !_flow.busy) return;
     final text = cameraBatteryLow(low);
-    _flow.notice(text);
+    if (s.settings.examGuidanceVoice && s.settings.examStatusNotices) _flow.notice(text); // durum haberi (eski: say(status: true))
     if (mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -543,7 +543,7 @@ class _ExamScreenState extends State<ExamScreen> {
     Future<QuestionSight?> sight(Uint8List jpeg) async {
       final info = jpegInfo(jpeg);
       if (info == null) return null;
-      return questionSight(await s.ocr.readLines(jpeg, info.$1, info.$2));
+      return s.ocr.readSight(jpeg, info.$1, info.$2);
     }
 
     try {

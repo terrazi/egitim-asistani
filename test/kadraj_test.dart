@@ -13,6 +13,7 @@ import 'package:egitim_asistani/sinav/exam_frames.dart';
 import 'package:egitim_asistani/sinav/exam_prompts.dart';
 import 'package:egitim_asistani/sinav/exam_say.dart';
 import 'package:egitim_asistani/sinav/exam_session.dart';
+import 'package:egitim_asistani/sinav/guidance.dart' as gd;
 import 'package:egitim_asistani/sinav/question_spotter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,28 +30,31 @@ void main() {
     expect(sayNothingPending, "Gönderilmeyi bekleyen tarama yok.");
     expect(sayAutoResending, "Evrak gösterilmedi. Önceki tarama yapay zekaya yeniden gönderiliyor.");
     expect(resendCommands, {"resend": "bekleyenleri gönder, bekleyen taramaları gönder, taramayı yeniden gönder, yeniden gönder"});
-    expect(issueText, {"no_text": "Kadrajda yazı görünmüyor. Kamerayı sayfaya doğrultun.", "small": "Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.", "cut_left": "Yazı sol kenarda kesiliyor. Kamerayı biraz sola kaydırın.", "cut_right": "Yazı sağ kenarda kesiliyor. Kamerayı biraz sağa kaydırın.", "overflow": "Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın."});
     expect(cutText, {"options_below": "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.", "head_above": "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.", "between": "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın."});
     expect(troubleLooks, 3);
     expect(troubleLimit, 3);
     expect(FramingTiming.troubleEvery, 20.0);
-    expect(FramingTiming.guideSeconds, 20.0);
-    expect(FramingTiming.guideTick, 1.0);
-    expect(FramingTiming.guideRepeat, 6.0);
-    expect(guideLooks, 2);
+    expect(FramingTiming.positionSeconds, 30.0);
     expect(sayViewGood, "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
     expect(sayViewTextOnly, "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
     expect(sayViewNoText, "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
     expect(sayViewNoOcr, "Yazı tanıma çalışmadı, kadraj değerlendirilemedi.");
     expect(sayViewNoFrames, "Kameradan görüntü gelmiyor.");
-    expect(sayGuideOk, "Uygun.");
-    expect(sayGuideTimeout, "Kadraj tam ayarlanamadı; yine de çekiliyor.");
+    expect(sayViewBlurry, "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewMinChars, 25);
+    expect(viewBlurrySharpness, 60.0);
+    expect(sayCameraReady, "Kamera hazır. Soruyu kadraja alın.");
+    expect(sayCameraReadyPassage, "Kamera hazır. Ortak paragrafı kadraja alın.");
+    expect(sayFramingStatus, "Soruyu kadraja alın");
+    expect(sayFramingStatusPassage, "Paragrafı kadraja alın");
+    expect(sayShooting, "Çekiyorum, kamerayı sabit tutun.");
+    expect(sayShootingForced, "Yine de çekiyorum, kamerayı sabit tutun.");
+    expect(sayCameraLost, "Kamera görüntüsü kesildi.");
     expect(framingCommands, {"view_check": "kadraj kontrolü, kadrajı kontrol et, kadraj nasıl, kadraj iyi mi", "set:guidance:1": "sesle konumlandırmayı aç, konumlandırmayı aç, yönlendirmeyi aç", "set:guidance:0": "sesle konumlandırmayı kapat, konumlandırmayı kapat, yönlendirmeyi kapat"});
     expect(passagePages, 3);
     expect(sayPassageTakenCamera, "Paragrafın fotoğrafı alındı. Bu paragraf hangi sorular için? Soru numaralarını söyleyip Tamam deyin.");
     expect(passageCaptureCommands, {"capture_passage": "ortak paragrafı çek, paragrafı çek, paragraf çek"});
     expect(sayCameraBatteryUnknown, "Kameranın şarjı okunamıyor. Bu bilgiyi yalnız Wi-Fi kamera, görüntü verirken gönderir.");
-    expect(issueFaults, ["no_text", "small"]);
     expect(frameEdge, 0.02);
     expect(frameEdgeShare, 0.5);
     expect(frameMinEdgeLines, 3);
@@ -135,6 +139,46 @@ void main() {
     expect(sightTrouble(null, "head_above", quietNoText: false), ("head_above", "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın."));
     expect(sightTrouble(null, "between", quietNoText: true), ("between", "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın."));
     expect(sightTrouble(null, "between", quietNoText: false), ("between", "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın."));
+    expect(sightTrouble("damaged", null, quietNoText: true), ("damaged", "Görüntüde blok bozulmaları var. Kamerayı her yerde bir iki saniye sabit tutun."));
+    expect(sightTrouble("damaged", null, quietNoText: false), ("damaged", "Görüntüde blok bozulmaları var. Kamerayı her yerde bir iki saniye sabit tutun."));
+    expect(sightTrouble("damaged", "options_below", quietNoText: true), ("damaged", "Görüntüde blok bozulmaları var. Kamerayı her yerde bir iki saniye sabit tutun."));
+    expect(sightTrouble("damaged", "options_below", quietNoText: false), ("damaged", "Görüntüde blok bozulmaları var. Kamerayı her yerde bir iki saniye sabit tutun."));
+    expect(sightTrouble("damaged", "head_above", quietNoText: true), ("damaged", "Görüntüde blok bozulmaları var. Kamerayı her yerde bir iki saniye sabit tutun."));
+    expect(sightTrouble("damaged", "head_above", quietNoText: false), ("damaged", "Görüntüde blok bozulmaları var. Kamerayı her yerde bir iki saniye sabit tutun."));
+    expect(sightTrouble("damaged", "between", quietNoText: true), ("damaged", "Görüntüde blok bozulmaları var. Kamerayı her yerde bir iki saniye sabit tutun."));
+    expect(sightTrouble("damaged", "between", quietNoText: false), ("damaged", "Görüntüde blok bozulmaları var. Kamerayı her yerde bir iki saniye sabit tutun."));
+    expect(sightTrouble("motion", null, quietNoText: true), isNull);
+    expect(sightTrouble("motion", null, quietNoText: false), isNull);
+    expect(sightTrouble("motion", "options_below", quietNoText: true), isNull);
+    expect(sightTrouble("motion", "options_below", quietNoText: false), isNull);
+    expect(sightTrouble("motion", "head_above", quietNoText: true), isNull);
+    expect(sightTrouble("motion", "head_above", quietNoText: false), isNull);
+    expect(sightTrouble("motion", "between", quietNoText: true), isNull);
+    expect(sightTrouble("motion", "between", quietNoText: false), isNull);
+    expect(sightTrouble("focus", null, quietNoText: true), ("focus", "Kamera dururken de yazı net değil. Kamera ile sayfa arasındaki mesafeyi biraz değiştirip sabit tutun."));
+    expect(sightTrouble("focus", null, quietNoText: false), ("focus", "Kamera dururken de yazı net değil. Kamera ile sayfa arasındaki mesafeyi biraz değiştirip sabit tutun."));
+    expect(sightTrouble("focus", "options_below", quietNoText: true), ("focus", "Kamera dururken de yazı net değil. Kamera ile sayfa arasındaki mesafeyi biraz değiştirip sabit tutun."));
+    expect(sightTrouble("focus", "options_below", quietNoText: false), ("focus", "Kamera dururken de yazı net değil. Kamera ile sayfa arasındaki mesafeyi biraz değiştirip sabit tutun."));
+    expect(sightTrouble("focus", "head_above", quietNoText: true), ("focus", "Kamera dururken de yazı net değil. Kamera ile sayfa arasındaki mesafeyi biraz değiştirip sabit tutun."));
+    expect(sightTrouble("focus", "head_above", quietNoText: false), ("focus", "Kamera dururken de yazı net değil. Kamera ile sayfa arasındaki mesafeyi biraz değiştirip sabit tutun."));
+    expect(sightTrouble("focus", "between", quietNoText: true), ("focus", "Kamera dururken de yazı net değil. Kamera ile sayfa arasındaki mesafeyi biraz değiştirip sabit tutun."));
+    expect(sightTrouble("focus", "between", quietNoText: false), ("focus", "Kamera dururken de yazı net değil. Kamera ile sayfa arasındaki mesafeyi biraz değiştirip sabit tutun."));
+    expect(sightTrouble("too_close", null, quietNoText: true), ("too_close", "Yazı net değil; kamera sayfaya çok yakın. Kamerayı sayfadan biraz uzaklaştırın."));
+    expect(sightTrouble("too_close", null, quietNoText: false), ("too_close", "Yazı net değil; kamera sayfaya çok yakın. Kamerayı sayfadan biraz uzaklaştırın."));
+    expect(sightTrouble("too_close", "options_below", quietNoText: true), ("too_close", "Yazı net değil; kamera sayfaya çok yakın. Kamerayı sayfadan biraz uzaklaştırın."));
+    expect(sightTrouble("too_close", "options_below", quietNoText: false), ("too_close", "Yazı net değil; kamera sayfaya çok yakın. Kamerayı sayfadan biraz uzaklaştırın."));
+    expect(sightTrouble("too_close", "head_above", quietNoText: true), ("too_close", "Yazı net değil; kamera sayfaya çok yakın. Kamerayı sayfadan biraz uzaklaştırın."));
+    expect(sightTrouble("too_close", "head_above", quietNoText: false), ("too_close", "Yazı net değil; kamera sayfaya çok yakın. Kamerayı sayfadan biraz uzaklaştırın."));
+    expect(sightTrouble("too_close", "between", quietNoText: true), ("too_close", "Yazı net değil; kamera sayfaya çok yakın. Kamerayı sayfadan biraz uzaklaştırın."));
+    expect(sightTrouble("too_close", "between", quietNoText: false), ("too_close", "Yazı net değil; kamera sayfaya çok yakın. Kamerayı sayfadan biraz uzaklaştırın."));
+    expect(sightTrouble("glare", null, quietNoText: true), ("glare", "Sayfada ışık parlaması var. Kameranın ya da sayfanın açısını biraz değiştirin."));
+    expect(sightTrouble("glare", null, quietNoText: false), ("glare", "Sayfada ışık parlaması var. Kameranın ya da sayfanın açısını biraz değiştirin."));
+    expect(sightTrouble("glare", "options_below", quietNoText: true), ("glare", "Sayfada ışık parlaması var. Kameranın ya da sayfanın açısını biraz değiştirin."));
+    expect(sightTrouble("glare", "options_below", quietNoText: false), ("glare", "Sayfada ışık parlaması var. Kameranın ya da sayfanın açısını biraz değiştirin."));
+    expect(sightTrouble("glare", "head_above", quietNoText: true), ("glare", "Sayfada ışık parlaması var. Kameranın ya da sayfanın açısını biraz değiştirin."));
+    expect(sightTrouble("glare", "head_above", quietNoText: false), ("glare", "Sayfada ışık parlaması var. Kameranın ya da sayfanın açısını biraz değiştirin."));
+    expect(sightTrouble("glare", "between", quietNoText: true), ("glare", "Sayfada ışık parlaması var. Kameranın ya da sayfanın açısını biraz değiştirin."));
+    expect(sightTrouble("glare", "between", quietNoText: false), ("glare", "Sayfada ışık parlaması var. Kameranın ya da sayfanın açısını biraz değiştirin."));
     expect(sightTrouble("no_text", null, quietNoText: true), isNull);
     expect(sightTrouble("no_text", null, quietNoText: false), ("no_text", "Kadrajda yazı görünmüyor. Kamerayı sayfaya doğrultun."));
     expect(sightTrouble("no_text", "options_below", quietNoText: true), isNull);
@@ -175,6 +219,22 @@ void main() {
     expect(sightTrouble("overflow", "head_above", quietNoText: false), ("head_above", "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın."));
     expect(sightTrouble("overflow", "between", quietNoText: true), ("between", "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın."));
     expect(sightTrouble("overflow", "between", quietNoText: false), ("between", "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın."));
+    expect(sightTrouble("tilt_rising", null, quietNoText: true), ("tilt_rising", "Sayfa eğik görünüyor: satırlar sağa doğru yükseliyor. Kamerayı saat yönünün tersine biraz çevirin."));
+    expect(sightTrouble("tilt_rising", null, quietNoText: false), ("tilt_rising", "Sayfa eğik görünüyor: satırlar sağa doğru yükseliyor. Kamerayı saat yönünün tersine biraz çevirin."));
+    expect(sightTrouble("tilt_rising", "options_below", quietNoText: true), ("options_below", "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın."));
+    expect(sightTrouble("tilt_rising", "options_below", quietNoText: false), ("options_below", "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın."));
+    expect(sightTrouble("tilt_rising", "head_above", quietNoText: true), ("head_above", "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın."));
+    expect(sightTrouble("tilt_rising", "head_above", quietNoText: false), ("head_above", "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın."));
+    expect(sightTrouble("tilt_rising", "between", quietNoText: true), ("between", "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın."));
+    expect(sightTrouble("tilt_rising", "between", quietNoText: false), ("between", "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın."));
+    expect(sightTrouble("tilt_falling", null, quietNoText: true), ("tilt_falling", "Sayfa eğik görünüyor: satırlar sağa doğru alçalıyor. Kamerayı saat yönünde biraz çevirin."));
+    expect(sightTrouble("tilt_falling", null, quietNoText: false), ("tilt_falling", "Sayfa eğik görünüyor: satırlar sağa doğru alçalıyor. Kamerayı saat yönünde biraz çevirin."));
+    expect(sightTrouble("tilt_falling", "options_below", quietNoText: true), ("options_below", "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın."));
+    expect(sightTrouble("tilt_falling", "options_below", quietNoText: false), ("options_below", "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın."));
+    expect(sightTrouble("tilt_falling", "head_above", quietNoText: true), ("head_above", "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın."));
+    expect(sightTrouble("tilt_falling", "head_above", quietNoText: false), ("head_above", "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın."));
+    expect(sightTrouble("tilt_falling", "between", quietNoText: true), ("between", "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın."));
+    expect(sightTrouble("tilt_falling", "between", quietNoText: false), ("between", "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın."));
     expect(sightTrouble("bilinmeyen", null, quietNoText: true), isNull);
     expect(sightTrouble("bilinmeyen", null, quietNoText: false), isNull);
     expect(sightTrouble("bilinmeyen", "options_below", quietNoText: true), ("options_below", "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın."));
@@ -245,54 +305,134 @@ void main() {
     expect(shouldSayTrouble(9, 3, 60.0), false);
     expect(viewVerdict(false, seen: false), "Kameradan görüntü gelmiyor.");
     expect(viewVerdict(true, seen: false), "Yazı tanıma çalışmadı, kadraj değerlendirilemedi.");
-    expect(viewVerdict(true, seen: true, issue: null, cut: null, question: false), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
-    expect(viewVerdict(true, seen: true, issue: null, cut: null, question: true), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
-    expect(viewVerdict(true, seen: true, issue: null, cut: "options_below", question: false), "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: null, cut: "options_below", question: true), "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: null, cut: "head_above", question: false), "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: null, cut: "head_above", question: true), "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: null, cut: "between", question: false), "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: null, cut: "between", question: true), "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "no_text", cut: null, question: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "no_text", cut: null, question: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "no_text", cut: "options_below", question: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "no_text", cut: "options_below", question: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "no_text", cut: "head_above", question: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "no_text", cut: "head_above", question: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "no_text", cut: "between", question: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "no_text", cut: "between", question: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "small", cut: null, question: false), "Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "small", cut: null, question: true), "Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "small", cut: "options_below", question: false), "Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "small", cut: "options_below", question: true), "Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "small", cut: "head_above", question: false), "Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "small", cut: "head_above", question: true), "Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "small", cut: "between", question: false), "Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "small", cut: "between", question: true), "Yazı çok küçük görünüyor; kamera sayfadan uzak. Kamerayı sayfaya biraz yaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_left", cut: null, question: false), "Yazı sol kenarda kesiliyor. Kamerayı biraz sola kaydırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_left", cut: null, question: true), "Yazı sol kenarda kesiliyor. Kamerayı biraz sola kaydırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_left", cut: "options_below", question: false), "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_left", cut: "options_below", question: true), "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_left", cut: "head_above", question: false), "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_left", cut: "head_above", question: true), "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_left", cut: "between", question: false), "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_left", cut: "between", question: true), "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_right", cut: null, question: false), "Yazı sağ kenarda kesiliyor. Kamerayı biraz sağa kaydırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_right", cut: null, question: true), "Yazı sağ kenarda kesiliyor. Kamerayı biraz sağa kaydırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_right", cut: "options_below", question: false), "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_right", cut: "options_below", question: true), "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_right", cut: "head_above", question: false), "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_right", cut: "head_above", question: true), "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_right", cut: "between", question: false), "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "cut_right", cut: "between", question: true), "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "overflow", cut: null, question: false), "Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "overflow", cut: null, question: true), "Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "overflow", cut: "options_below", question: false), "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "overflow", cut: "options_below", question: true), "Sorunun başı görünüyor ama şıkları kadrajın altında kalıyor. Kamerayı biraz aşağı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "overflow", cut: "head_above", question: false), "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "overflow", cut: "head_above", question: true), "Şıklar görünüyor ama sorunun başı kadrajın üstünde kalıyor. Kamerayı biraz yukarı kaydırın ya da sayfadan uzaklaştırın.");
-    expect(viewVerdict(true, seen: true, issue: "overflow", cut: "between", question: false), "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın.");
-    expect(viewVerdict(true, seen: true, issue: "overflow", cut: "between", question: true), "Kamera iki sorunun arasında: üstteki sorunun şıkları ve alttaki sorunun başı görünüyor. Bir soruyu numarasıyla ve şıklarıyla kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: null, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: null, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 30.0, framing: null, correction: false), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 30.0, framing: null, correction: true), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 60.0, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 60.0, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 400.0, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 400.0, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: false, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: null, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: null, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 30.0, framing: null, correction: false), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 30.0, framing: null, correction: true), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 60.0, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 60.0, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 400.0, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 400.0, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 0, question: true, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: null, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: null, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 30.0, framing: null, correction: false), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 30.0, framing: null, correction: true), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 60.0, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 60.0, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 400.0, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 400.0, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: false, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: null, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: null, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 30.0, framing: null, correction: false), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 30.0, framing: null, correction: true), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Görüntü bulanık; kamera sayfaya çok yakın olabilir. Biraz uzaklaşın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 60.0, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 60.0, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 400.0, framing: null, correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 400.0, framing: null, correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 24, question: true, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Yazı okunamıyor; sayfa kadrajda değil ya da yazı çok küçük. Sayfayı kadraja alın.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: null, framing: null, correction: false), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: null, framing: null, correction: true), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 30.0, framing: null, correction: false), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 30.0, framing: null, correction: true), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 60.0, framing: null, correction: false), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 60.0, framing: null, correction: true), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 400.0, framing: null, correction: false), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 400.0, framing: null, correction: true), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: false, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: null, framing: null, correction: false), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: null, framing: null, correction: true), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 30.0, framing: null, correction: false), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 30.0, framing: null, correction: true), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 60.0, framing: null, correction: false), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 60.0, framing: null, correction: true), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 400.0, framing: null, correction: false), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 400.0, framing: null, correction: true), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 25, question: true, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: null, framing: null, correction: false), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: null, framing: null, correction: true), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 30.0, framing: null, correction: false), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 30.0, framing: null, correction: true), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 60.0, framing: null, correction: false), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 60.0, framing: null, correction: true), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 400.0, framing: null, correction: false), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 400.0, framing: null, correction: true), "Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Yazı okunuyor ama soru numarası ve şıklar görünmüyor; kamerayı soruların üzerine getirin.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: false, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: null, framing: null, correction: false), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: null, framing: null, correction: true), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: null, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 30.0, framing: null, correction: false), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 30.0, framing: null, correction: true), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 30.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 60.0, framing: null, correction: false), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 60.0, framing: null, correction: true), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 60.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 400.0, framing: null, correction: false), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 400.0, framing: null, correction: true), "Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: false), "Tek sayfa görünüyor, tam sığıyor. Kadraj iyi: yazı net okunuyor. Başlayabilirsiniz.");
+    expect(viewVerdict(true, seen: true, chars: 100, question: true, sharpness: 400.0, framing: "Tek sayfa görünüyor, tam sığıyor.", correction: true), "Tek sayfa görünüyor, tam sığıyor.");
   });
 
   test('kamera pili: kodlar ve başlıktan okuma aynı', () {
@@ -564,9 +704,7 @@ void main() {
       messenger.setMockMethodCallHandler(MethodChannel(name), (call) async => null);
     }
     FramingTiming.troubleEvery = 20.0;
-    FramingTiming.guideSeconds = 20.0;
-    FramingTiming.guideTick = 1.0;
-    FramingTiming.guideRepeat = 6.0;
+    FramingTiming.positionSeconds = 30.0;
   });
 
   /// Sahte bulut: [replies] sırasındaki cevabı verir; [fail] true iken her istek reddedilir (400: yeniden denenmeden bildirilir;
@@ -620,11 +758,32 @@ void main() {
     return Uint8List.fromList([0xFF, 0xD8, grabNo++ & 0xFF]);
   }
 
-  QuestionSight sight({Set<int> numbers = const {}, bool looks = false, String? cut, String? issue}) => QuestionSight()
+  QuestionSight sight({Set<int> numbers = const {}, bool looks = false, String? cut, String? issue, int chars = 100}) => QuestionSight()
     ..numbers.addAll(numbers)
     ..looks = looks
     ..cut = cut
-    ..issue = issue;
+    ..issue = issue
+    ..chars = chars;
+
+  /// Kamera durgun: imza değişmez (sesle konumlandırma ölçer).
+  Future<FrameMeasure?> stillMeasure(Uint8List jpeg) async =>
+      FrameMeasure(400, 1.0, Float32List(signatureRows * signatureCols), null);
+
+  /// Sahte piksel ölçüsü: yazı kutusu [x0]–[x1] (yatay), netlik 1.
+  FrameView pageView(double x0, double x1) {
+    final m = gd.PageMetrics()
+      ..hasPage = true
+      ..hasText = true
+      ..x0 = x0
+      ..x1 = x1
+      ..y0 = 0.2
+      ..y1 = 0.8
+      ..cells = 600
+      ..sharp = 1.0
+      ..glyphs = 200
+      ..glyphShare = 0.95;
+    return FrameView(m, 1.0, null, 1920, 1080);
+  }
 
   int images(Map<String, dynamic> body) =>
       (((body['contents'] as List).first as Map)['parts'] as List).where((p) => (p as Map).containsKey('inlineData')).length;
@@ -718,13 +877,13 @@ void main() {
     QuestionSight? view = sight(numbers: {4});
     Future<QuestionSight?> sighter(Uint8List jpeg) async => view;
 
-    // Kadraj kontrolü
+    // Kadraj kontrolü (eski ViewCheck: yazı okunuyor mu, soru yapısı var mı, bulanık mı)
     await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
     expect(said.last, sayViewGood);
     view = sight(cut: 'head_above', looks: true);
     await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
-    expect(said.last, cutText['head_above']);
-    view = sight(issue: 'no_text');
+    expect(said.last, sayViewGood);
+    view = sight(issue: 'no_text', chars: 0);
     await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
     expect(said.last, sayViewNoText);
     view = sight();
@@ -736,7 +895,7 @@ void main() {
     expect(said.last, sayViewNoOcr);
     expect(flow.phase, ExamPhase.idle);
 
-    // Sesle ayar: "konumlandırmayı aç / kapat" ikisini birden değiştirir
+    // Sesle ayar: "konumlandırmayı aç / kapat" ikisini birden değiştirir; kadraj, görüntü yönü, iyileştirme
     await tester.runAsync(() => flow.named('set:guidance:0'));
     expect(s.settings.examGuidance, isFalse);
     expect(s.settings.examSeriesGuidance, isFalse);
@@ -748,48 +907,60 @@ void main() {
     expect(said.last, 'Sesle konumlandırma zaten açık.');
     await tester.runAsync(() => flow.report('camera'));
     expect(said.last, contains('Sesle konumlandırma açık.'));
+    await tester.runAsync(() => flow.named('set:guidance_frame:1'));
+    expect(s.settings.examImageOrientation, 'right90');
+    expect(said.last, 'Kadraj dikey yapıldı. Görüntü yönü doksan derece sağa.');
+    await tester.runAsync(() => flow.named('set:image_orientation:rotate180'));
+    expect(said.last, cameraOrientationRefused(true));
+    await tester.runAsync(() => flow.named('set:guidance_frame:0'));
+    expect(s.settings.examImageOrientation, 'normal');
+    await tester.runAsync(() => flow.named('set:enhancement:2'));
+    expect(s.settings.examEnhancement, 2);
+    expect(said.last, 'Fotoğraf iyileştirme güçlü yapıldı.');
+    await tester.runAsync(() => flow.named('set:enhancement:1'));
+    await tester.runAsync(() => flow.named('set:series_guidance:0'));
+    flow.dispose();
 
-    // Konumlandırma: sorun söylenir, uygun olunca çekim başlar
-    FramingTiming.guideTick = 0.1;
-    FramingTiming.guideRepeat = 0.5;
-    view = sight(issue: 'cut_left', looks: true);
+    // Konumlandırma (eski GuidanceEngine): önce yazı sol kenarda kesik ("sola"), sonra ortada: "Çekiyorum", çekim başlar
+    var current = pageView(0.0, 0.6);
+    final guided = ExamFlow(s, measure: stillMeasure, root: () async => dir, view: (jpeg, o, e) async => current);
+    guided.onSay = said.add;
     replies.add('Soru 1, Adana, x');
     said.clear();
     await tester.runAsync(() async {
-      final done = flow.startCapture(grab, sighter: sighter);
-      for (var i = 0; i < 100 && !said.contains(issueText['cut_left']); i++) {
+      final done = guided.startCapture(grab, sighter: sighter);
+      for (var i = 0; i < 200 && !said.any((x) => x.endsWith('sola.')); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
-      expect(said, contains(issueText['cut_left']));
+      expect(said, contains(sayCameraReady));
+      expect(said.any((x) => x.endsWith('sola.')), isTrue, reason: '$said');
       expect(said, isNot(contains(captureStarted(3))));
-      await Future<void>.delayed(const Duration(milliseconds: 900));
-      expect(said.where((x) => x == issueText['cut_left']).length, greaterThanOrEqualTo(2), reason: 'aynı öneri aralıkla yinelenir');
-      view = sight(numbers: {1});
+      current = pageView(0.2, 0.8);
       await done;
     });
-    expect(said, contains(sayGuideOk));
-    expect(said.indexOf(sayGuideOk), lessThan(said.indexOf(captureStarted(3))));
-    expect(flow.session.answers.containsKey(1), isTrue);
+    expect(said, contains(sayShooting));
+    expect(said.indexOf(sayShooting), lessThan(said.indexOf(captureStarted(3))));
+    expect(guided.session.answers.containsKey(1), isTrue);
 
     // Süre dolunca yine de çekilir
-    FramingTiming.guideSeconds = 1.0;
-    view = sight();
+    FramingTiming.positionSeconds = 1.5;
+    current = pageView(0.0, 1.0);
     replies.add('Soru 2, Bursa, x');
     said.clear();
-    await tester.runAsync(() => flow.startCapture(grab, sighter: sighter));
-    expect(said, contains(sayViewTextOnly));
-    expect(said, contains(sayGuideTimeout));
+    await tester.runAsync(() => guided.startCapture(grab, sighter: sighter));
+    expect(said, contains(sayShootingForced));
     expect(said, contains(captureStarted(3)));
+    FramingTiming.positionSeconds = 30.0;
 
     // Ayar kapalıyken konumlandırma yapılmaz
     await tester.runAsync(() => s.settings.setExamGuidance(false));
-    view = sight(issue: 'cut_left', looks: true);
+    current = pageView(0.0, 0.6);
     replies.add('Soru 3, Çorum, x');
     said.clear();
-    await tester.runAsync(() => flow.startCapture(grab, sighter: sighter));
-    expect(said, isNot(contains(issueText['cut_left'])));
+    await tester.runAsync(() => guided.startCapture(grab, sighter: sighter));
+    expect(said.any((x) => x.endsWith('sola.')), isFalse);
     expect(said, contains(captureStarted(3)));
-    flow.dispose();
+    guided.dispose();
   });
 
   testWidgets('kamerayla ortak paragraf: çekilir, sorulur, çekilen ve okunan soruyla birlikte gider; kamera pili raporu', (tester) async {

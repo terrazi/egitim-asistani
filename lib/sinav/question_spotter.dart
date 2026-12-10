@@ -38,8 +38,13 @@ class QuestionSight {
   /// Yarım soru: null | 'options_below' | 'head_above' | 'between'.
   String? cut;
 
-  /// Kadraj sorunu (bkz. [frameIssue]): null | 'no_text' | 'cut_left' | 'cut_right' | 'overflow' | 'small'.
+  /// Karenin sorunu (eski ShotIssue adları: 'damaged', 'motion', 'focus', 'too_close', 'glare', 'no_text', 'small', 'cut_left', 'cut_right',
+  /// 'overflow', 'tilt_rising', 'tilt_falling'). Yazı tanıma ilk hükmü [frameIssue] ile verir; akış piksel ölçüsüyle yeniden değerlendirir.
   String? issue;
+
+  /// Tam satırlar (metin, x0, y0, x1, y1; kare oranı) ve yazı eğimi (derece; artı = sağa doğru yükselen), yazı tanıma verdiyse.
+  List<(String, double, double, double, double)>? full;
+  double? tilt;
 }
 
 // ---- kadraj sorunu (eski iPhone Sesli Kontrol: ShotIssue; burada yazı tanıma satırlarının kutularından, sadeleştirilmiş)

@@ -5,9 +5,7 @@
       messenger.setMockMethodCallHandler(MethodChannel(name), (call) async => null);
     }
     FramingTiming.troubleEvery = 20.0;
-    FramingTiming.guideSeconds = 20.0;
-    FramingTiming.guideTick = 1.0;
-    FramingTiming.guideRepeat = 6.0;
+    FramingTiming.positionSeconds = 30.0;
   });
 
   /// Sahte bulut: [replies] sırasındaki cevabı verir; [fail] true iken her istek reddedilir (400: yeniden denenmeden bildirilir;
@@ -61,11 +59,32 @@
     return Uint8List.fromList([0xFF, 0xD8, grabNo++ & 0xFF]);
   }
 
-  QuestionSight sight({Set<int> numbers = const {}, bool looks = false, String? cut, String? issue}) => QuestionSight()
+  QuestionSight sight({Set<int> numbers = const {}, bool looks = false, String? cut, String? issue, int chars = 100}) => QuestionSight()
     ..numbers.addAll(numbers)
     ..looks = looks
     ..cut = cut
-    ..issue = issue;
+    ..issue = issue
+    ..chars = chars;
+
+  /// Kamera durgun: imza değişmez (sesle konumlandırma ölçer).
+  Future<FrameMeasure?> stillMeasure(Uint8List jpeg) async =>
+      FrameMeasure(400, 1.0, Float32List(signatureRows * signatureCols), null);
+
+  /// Sahte piksel ölçüsü: yazı kutusu [x0]–[x1] (yatay), netlik 1.
+  FrameView pageView(double x0, double x1) {
+    final m = gd.PageMetrics()
+      ..hasPage = true
+      ..hasText = true
+      ..x0 = x0
+      ..x1 = x1
+      ..y0 = 0.2
+      ..y1 = 0.8
+      ..cells = 600
+      ..sharp = 1.0
+      ..glyphs = 200
+      ..glyphShare = 0.95;
+    return FrameView(m, 1.0, null, 1920, 1080);
+  }
 
   int images(Map<String, dynamic> body) =>
       (((body['contents'] as List).first as Map)['parts'] as List).where((p) => (p as Map).containsKey('inlineData')).length;
@@ -159,13 +178,13 @@
     QuestionSight? view = sight(numbers: {4});
     Future<QuestionSight?> sighter(Uint8List jpeg) async => view;
 
-    // Kadraj kontrolü
+    // Kadraj kontrolü (eski ViewCheck: yazı okunuyor mu, soru yapısı var mı, bulanık mı)
     await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
     expect(said.last, sayViewGood);
     view = sight(cut: 'head_above', looks: true);
     await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
-    expect(said.last, cutText['head_above']);
-    view = sight(issue: 'no_text');
+    expect(said.last, sayViewGood);
+    view = sight(issue: 'no_text', chars: 0);
     await tester.runAsync(() => flow.viewCheck(grab: grab, sighter: sighter));
     expect(said.last, sayViewNoText);
     view = sight();
@@ -177,7 +196,7 @@
     expect(said.last, sayViewNoOcr);
     expect(flow.phase, ExamPhase.idle);
 
-    // Sesle ayar: "konumlandırmayı aç / kapat" ikisini birden değiştirir
+    // Sesle ayar: "konumlandırmayı aç / kapat" ikisini birden değiştirir; kadraj, görüntü yönü, iyileştirme
     await tester.runAsync(() => flow.named('set:guidance:0'));
     expect(s.settings.examGuidance, isFalse);
     expect(s.settings.examSeriesGuidance, isFalse);
@@ -189,48 +208,60 @@
     expect(said.last, 'Sesle konumlandırma zaten açık.');
     await tester.runAsync(() => flow.report('camera'));
     expect(said.last, contains('Sesle konumlandırma açık.'));
+    await tester.runAsync(() => flow.named('set:guidance_frame:1'));
+    expect(s.settings.examImageOrientation, 'right90');
+    expect(said.last, 'Kadraj dikey yapıldı. Görüntü yönü doksan derece sağa.');
+    await tester.runAsync(() => flow.named('set:image_orientation:rotate180'));
+    expect(said.last, cameraOrientationRefused(true));
+    await tester.runAsync(() => flow.named('set:guidance_frame:0'));
+    expect(s.settings.examImageOrientation, 'normal');
+    await tester.runAsync(() => flow.named('set:enhancement:2'));
+    expect(s.settings.examEnhancement, 2);
+    expect(said.last, 'Fotoğraf iyileştirme güçlü yapıldı.');
+    await tester.runAsync(() => flow.named('set:enhancement:1'));
+    await tester.runAsync(() => flow.named('set:series_guidance:0'));
+    flow.dispose();
 
-    // Konumlandırma: sorun söylenir, uygun olunca çekim başlar
-    FramingTiming.guideTick = 0.1;
-    FramingTiming.guideRepeat = 0.5;
-    view = sight(issue: 'cut_left', looks: true);
+    // Konumlandırma (eski GuidanceEngine): önce yazı sol kenarda kesik ("sola"), sonra ortada: "Çekiyorum", çekim başlar
+    var current = pageView(0.0, 0.6);
+    final guided = ExamFlow(s, measure: stillMeasure, root: () async => dir, view: (jpeg, o, e) async => current);
+    guided.onSay = said.add;
     replies.add('Soru 1, Adana, x');
     said.clear();
     await tester.runAsync(() async {
-      final done = flow.startCapture(grab, sighter: sighter);
-      for (var i = 0; i < 100 && !said.contains(issueText['cut_left']); i++) {
+      final done = guided.startCapture(grab, sighter: sighter);
+      for (var i = 0; i < 200 && !said.any((x) => x.endsWith('sola.')); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
-      expect(said, contains(issueText['cut_left']));
+      expect(said, contains(sayCameraReady));
+      expect(said.any((x) => x.endsWith('sola.')), isTrue, reason: '$said');
       expect(said, isNot(contains(captureStarted(3))));
-      await Future<void>.delayed(const Duration(milliseconds: 900));
-      expect(said.where((x) => x == issueText['cut_left']).length, greaterThanOrEqualTo(2), reason: 'aynı öneri aralıkla yinelenir');
-      view = sight(numbers: {1});
+      current = pageView(0.2, 0.8);
       await done;
     });
-    expect(said, contains(sayGuideOk));
-    expect(said.indexOf(sayGuideOk), lessThan(said.indexOf(captureStarted(3))));
-    expect(flow.session.answers.containsKey(1), isTrue);
+    expect(said, contains(sayShooting));
+    expect(said.indexOf(sayShooting), lessThan(said.indexOf(captureStarted(3))));
+    expect(guided.session.answers.containsKey(1), isTrue);
 
     // Süre dolunca yine de çekilir
-    FramingTiming.guideSeconds = 1.0;
-    view = sight();
+    FramingTiming.positionSeconds = 1.5;
+    current = pageView(0.0, 1.0);
     replies.add('Soru 2, Bursa, x');
     said.clear();
-    await tester.runAsync(() => flow.startCapture(grab, sighter: sighter));
-    expect(said, contains(sayViewTextOnly));
-    expect(said, contains(sayGuideTimeout));
+    await tester.runAsync(() => guided.startCapture(grab, sighter: sighter));
+    expect(said, contains(sayShootingForced));
     expect(said, contains(captureStarted(3)));
+    FramingTiming.positionSeconds = 30.0;
 
     // Ayar kapalıyken konumlandırma yapılmaz
     await tester.runAsync(() => s.settings.setExamGuidance(false));
-    view = sight(issue: 'cut_left', looks: true);
+    current = pageView(0.0, 0.6);
     replies.add('Soru 3, Çorum, x');
     said.clear();
-    await tester.runAsync(() => flow.startCapture(grab, sighter: sighter));
-    expect(said, isNot(contains(issueText['cut_left'])));
+    await tester.runAsync(() => guided.startCapture(grab, sighter: sighter));
+    expect(said.any((x) => x.endsWith('sola.')), isFalse);
     expect(said, contains(captureStarted(3)));
-    flow.dispose();
+    guided.dispose();
   });
 
   testWidgets('kamerayla ortak paragraf: çekilir, sorulur, çekilen ve okunan soruyla birlikte gider; kamera pili raporu', (tester) async {
