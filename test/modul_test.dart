@@ -756,7 +756,8 @@ void main() {
     expect(said, contains('2 saniye.'));
     expect(said, contains('6 saniye.'));
     expect(said, isNot(contains('30 saniye.')));
-    expect(said, contains('Birinci sayfa okunamadı: bulanıklık var. Bu sayfayı yeniden, yavaşça tarayın.'));
+    // eski programın sayfa denetimi cümlesi: karelerin sorunu (bulanık / hareket) ve ne yapılacağı söylenir (Windows: review_quality_text)
+    expect(said.where((t) => t.startsWith('Birinci sayfa okunamadı. ') && t.endsWith('Bu sayfayı yeniden tarayın.')), hasLength(1), reason: '$said');
     expect(said, contains('Birinci sayfa tamam. Görülen sorular: 1, 2 ve 3. Sonraki sayfaya geçin.'));
     expect(watch.elapsedMilliseconds, greaterThan(13000), reason: 'kötü sayfa için bir kez süre uzar');
     expect(flow.session.answers.keys.toList(), [1]);

@@ -5,7 +5,7 @@ programla gelen AYRI bir dosyaya yazar: assets/quiz/kisisel_sorular.jsonl ve Win
 Bu sorular üçüncü kişilere aittir; yalnız kullanıcının kendi kopyası içindir. Program başkasına verilecekse bu dosya silinir
 (program dosya yokken de çalışır; özgün setler sorular.jsonl içindedir).
 
-Girdi: <havuz.jsonl> (work/ders_hazirla.py çıktısı), <txt klasörü>/YDS*.txt ve programın eski gömülü soruları (sorular.jsonl içindeki,
+Girdi: <havuz.jsonl> (work/ders_hazirla.py çıktısı), <txt klasörü>/YDS*.txt, ALES*.txt (kullanıcının gönderdiği kitapçıklar) ve programın eski gömülü soruları (sorular.jsonl içindeki,
 ders adı "(özgün)" ile bitmeyen satırlar: önce onlar alınır ki ilerleme kayıtları korunsun). Mükerrerler ayıklanır.
 Kullanım: python3 tools/kisisel_setler_yaz.py <Windows klasörü> <havuz.jsonl> <txt klasörü>"""
 import glob
@@ -30,7 +30,7 @@ seen, out = Q.Seen(), []
 for r in old + Q.read_user(pool_path):
     if seen.add(Q.question_key(r["text"], r["answer"])):
         out.append({"course": r["course"], "sinav": r.get("sinav", ""), "answer": r["answer"], "text": r["text"]})
-for path in sorted(glob.glob(os.path.join(txt_dir, "YDS*.txt"))):
+for path in sorted(glob.glob(os.path.join(txt_dir, "YDS*.txt")) + glob.glob(os.path.join(txt_dir, "ALES*.txt"))):
     course = Path(path).stem
     questions, _ = Q.import_pdf(open(path, "rb").read())
     for q in questions:
