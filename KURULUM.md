@@ -9,7 +9,7 @@ konuşma tanıma, Türkçe ve İngilizce ses, dil modeli ve anlam araması) ve i
 | Telefon | Uygulama | Model paketi |
 | --- | --- | --- |
 | Samsung Galaxy S25 FE | `egitim-asistani.apk` | `egitim-asistani-modeller-samsung.tar.001`, `.002`, … (parçaların **hepsi**, ~3 GB; güçlü Qwen3.5 4B) |
-| iPhone 12 mini | `egitim-asistani-iphone.ipa` | `egitim-asistani-modeller-iphone.tar` (parçalıysa hepsi, ~1,7 GB; dengeli Qwen3.5 2B) |
+| iPhone 12 mini | `egitim-asistani-iphone.ipa` | `egitim-asistani-modeller-iphone.tar` ya da `.tar.001`, `.002`, … (parçalıysa **hepsi**, ~1,8 GB; dengeli Qwen3.5 2B) |
 
 Kütüphane paketleri (iki telefonda da aynı):
 
