@@ -651,6 +651,12 @@ class _ExamScreenState extends State<ExamScreen> {
         builder: (context, _) {
           final rows = _flow.session.rows;
           final scanning = _flow.phase == ExamPhase.scanning;
+          if (s.settings.examLastShotOff && _flow.lastShot != null) {
+            // "Son fotoğrafı ana ekranda gösterme" açılınca eski küçük resim de silinir (eski: onChange lastShotOff)
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _flow.clearLastShot();
+            });
+          }
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -670,6 +676,28 @@ class _ExamScreenState extends State<ExamScreen> {
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(_flow.scanReport, style: theme.textTheme.bodySmall),
+                        ),
+                      // "Son fotoğraf": kameranın en son çektiği sayfa (eski: lastShotCard); ayar açıksa gösterilmez
+                      if (!s.settings.examLastShotOff && _flow.lastShot != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Son fotoğraf', style: theme.textTheme.bodySmall),
+                              const SizedBox(height: 4),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(maxHeight: 220),
+                                  child: Image.memory(_flow.lastShot!, key: ValueKey(_flow.lastShotId), fit: BoxFit.contain, gaplessPlayback: true,
+                                      semanticLabel: 'Kameranın en son çektiği sayfa'),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(_flow.lastShotInfo, style: theme.textTheme.bodySmall),
+                            ],
+                          ),
                         ),
                       for (final note in _flow.notes)
                         Padding(

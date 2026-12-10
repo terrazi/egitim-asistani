@@ -492,6 +492,16 @@ String shotLabel(Shot shot, int rate, double floor) {
 /// Gönderilecek kareler ve etiketleri. [sent]: saniyede en çok kaç kare gider (0: sınır yok);
 /// azaltmadan ÖNCE uygulanır.
 /// En iyi [count] karenin JPEG'leri, çekim sırasıyla (ortak paragraf çekimi için): önce bozuk olmayanlar, içlerinden en netler.
+/// Ana ekrandaki "Son fotoğraf" için küçük resim (uzun kenar [side] piksel). Çözülemezse null.
+Uint8List? thumbnailJpeg(Uint8List jpeg, {int side = 480, int quality = 80}) {
+  final decoded = im.decodeImage(jpeg);
+  if (decoded == null) return null;
+  final img = decoded.width >= decoded.height
+      ? (decoded.width > side ? im.copyResize(decoded, width: side) : decoded)
+      : (decoded.height > side ? im.copyResize(decoded, height: side) : decoded);
+  return Uint8List.fromList(im.encodeJpg(img, quality: quality));
+}
+
 List<Uint8List> bestJpegs(List<Shot> shots, int count) {
   final ranked = [...shots]..sort((a, b) => b.score.compareTo(a.score));
   final chosen = ranked.take(count < 1 ? 1 : count).toList()..sort((a, b) => a.time.compareTo(b.time));

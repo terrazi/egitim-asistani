@@ -134,6 +134,11 @@ class ExamFlow extends ChangeNotifier {
   String error = '';
   String scanReport = '';
 
+  /// Son çekimin küçük resmi (ana ekranda "Son fotoğraf"; eski: lastShot) ve bilgisi; her yeni çekimde [lastShotId] artar.
+  Uint8List? lastShot;
+  String lastShotInfo = '';
+  int lastShotId = 0;
+
   /// Taramanın kalan süresi (sn).
   int scanLeft = 0;
 
@@ -1828,6 +1833,27 @@ class ExamFlow extends ChangeNotifier {
   }
 
   /// Tek tarama (otomatik taramada art arda çağrılır). [single]: tek soru çekimi.
+  /// Çekim başarılı olunca ana ekrandaki "Son fotoğraf" için küçük resim ve bilgi saklanır (eski: rememberShot).
+  /// "Son fotoğrafı ana ekranda gösterme" açıksa saklanmaz, eskisi silinir.
+  void _rememberShot(Uint8List jpeg, int frames, {bool video = false}) {
+    if (s.settings.examLastShotOff) {
+      clearLastShot();
+      return;
+    }
+    final thumb = thumbnailJpeg(jpeg, side: lastShotSide);
+    if (thumb == null) return;
+    lastShot = thumb;
+    lastShotInfo = lastShotLine(_clock(), jpeg.length, frames: frames, video: video);
+    lastShotId++;
+    if (!_disposed) notifyListeners();
+  }
+
+  void clearLastShot() {
+    lastShot = null;
+    lastShotInfo = '';
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> _scan(
     Future<Uint8List?> Function() grab, {
     Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
@@ -2100,6 +2126,7 @@ class ExamFlow extends ChangeNotifier {
         'kamera hızlı kaydığı için ${r.moved} kare fazladan gidiyor)'
         '${pdf == null ? '' : '; PDF ${(pdf.length / 1e6).toStringAsFixed(1)} MB'}';
     if (pdf != null) await _write('tarama_${_clock('')}.pdf', pdf);
+    _rememberShot(bestJpegs(shots, 1).first, sel.labels.length, video: single && s.settings.examVideoToGemini);
     if (single) {
       await _say(verdict.bad ? forcedText : sayCaptureSending);
       // Kamerayla çekilen ortak paragrafın kareleri sorunun karelerinden önce gider

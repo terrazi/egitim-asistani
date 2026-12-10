@@ -2,7 +2,10 @@
 // Beklenen değerleri Windows programı (sk/watch.py, sk/say.py, sk/protocol.py, sk/gemini.py) üretir; elle değiştirmeyin.
 import 'package:egitim_asistani/camera/lookcam_camera_source.dart';
 import 'package:egitim_asistani/rag/cloud_engines.dart';
+import 'dart:typed_data';
+import 'package:egitim_asistani/sinav/exam_frames.dart';
 import 'package:egitim_asistani/sinav/exam_say.dart';
+import 'package:image/image.dart' as im;
 import 'package:egitim_asistani/sinav/exam_watch.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,6 +42,12 @@ void main() {
     expect(lookcamStreamChoice(false, 7), (2, 2));
     expect(geminiVoiceBody('Soru 1, A şıkkı'), {"contents": [{"role": "user", "parts": [{"text": "Soru 1, A şıkkı"}]}], "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": "Kore"}}}});
     expect(geminiVoiceModels, ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]);
+    expect(lastShotSide, 480);
+    expect(lastShotLine("12:30:05", 87040, frames: 1, video: false), "12:30:05 · fotoğraf 85 KB");
+    expect(lastShotLine("08:01:02", 2048, frames: 14, video: true), "08:01:02 · fotoğraf 2 KB · 14 kare · video var");
+    expect(lastShotLine("23:59:59", 1023, frames: 2, video: false), "23:59:59 · fotoğraf 0 KB · 2 kare");
+    expect(lastShotLine("00:00:00", 5242880, frames: 1, video: true), "00:00:00 · fotoğraf 5120 KB · video var");
+    expect(lastShotLine("10:10:10", 0, frames: 0, video: false), "10:10:10 · fotoğraf 0 KB");
   });
   test("internet nöbetçisi Windows ile aynı", () {
     {
@@ -2474,6 +2483,20 @@ void main() {
       expect(w.update(false, 916.0, 0), "Kameraya beş denemede ulaşılamadı; sesle devam ediyoruz. Kamerayı 1 dakikada bir kontrol edeceğim, düzelirse haber vereceğim.");
       expect(w.update(true, 1036.0, 0), "Kameraya 3 dakika boyunca ulaşılamıyordu. Şu an itibarıyla düzeldi ve kamera kullanılabiliyor.");
     }
+  });
+
+  test('son fotoğraf: küçük resmin uzun kenarı 480 piksel, bozuk JPEG null', () {
+    final big = im.Image(width: 1920, height: 1080);
+    final jpeg = Uint8List.fromList(im.encodeJpg(big, quality: 90));
+    final t = thumbnailJpeg(jpeg, side: lastShotSide)!;
+    final back = im.decodeImage(t)!;
+    expect(back.width, 480);
+    expect(back.height, 270);
+    final tall = thumbnailJpeg(Uint8List.fromList(im.encodeJpg(im.Image(width: 600, height: 1200))), side: lastShotSide)!;
+    expect(im.decodeImage(tall)!.height, 480);
+    final small = thumbnailJpeg(Uint8List.fromList(im.encodeJpg(im.Image(width: 300, height: 200))), side: lastShotSide)!;
+    expect(im.decodeImage(small)!.width, 300);
+    expect(thumbnailJpeg(Uint8List.fromList([1, 2, 3])), isNull);
   });
 
   test('tek firma sırası: yavaş model sona, en son cevap veren öne', () {

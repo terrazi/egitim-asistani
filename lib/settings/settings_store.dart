@@ -403,6 +403,9 @@ class SettingsStore extends ChangeNotifier {
   Future<void> setExamVideoToGemini(bool v) => _setBool('examVideoToGemini', v);
 
   /// Gemini'de 3 MB'tan büyük görüntüler PDF olarak dosya yüklenir (eski largeUpload; varsayılan açık).
+  /// Açıkken Sınav ekranında "Son fotoğraf" gösterilmez (eski: lastShotOff).
+  bool get examLastShotOff => _p.getBool('examLastShotOff') ?? false;
+  Future<void> setExamLastShotOff(bool v) => _setBool('examLastShotOff', v);
   bool get examLargeUpload => _p.getBool('examLargeUpload') ?? true;
   Future<void> setExamLargeUpload(bool v) => _setBool('examLargeUpload', v);
 

@@ -816,6 +816,18 @@ const Map<String, String> trialCommands = {
 String trialIntro(int seconds) =>
     "Deneme çekimi başlıyor: $seconds saniye. Hiçbir şey Gemini'ye gönderilmeyecek. Sayfaları gerçek çekimdeki gibi gösterin.";
 
+// ================= Son fotoğraf (eski iPhone: SessionViewModel+LastShot.swift) =================
+/// Küçük resmin uzun kenarı (piksel); tam boyutlu fotoğraf bellekte tutulmaz.
+const int lastShotSide = 480;
+
+/// Ana ekrandaki "Son fotoğraf" bilgisi: "12:30:05 · fotoğraf 85 KB · 14 kare · video var".
+String lastShotLine(String clock, int photoBytes, {int frames = 1, bool video = false}) {
+  var info = '$clock · fotoğraf ${photoBytes ~/ 1024} KB';
+  if (frames > 1) info += ' · $frames kare';
+  if (video) info += ' · video var';
+  return info;
+}
+
 /// Deneme sonu. [place]: dosyaların yeri (Windows: "bilgisayarda kayıt klasöründeki"; telefon: "telefonda kayıt klasöründeki").
 String trialDone(String diagnosis, {String place = 'telefonda kayıt klasöründeki'}) {
   final tail = diagnosis.isEmpty ? 'Yazı yeterince okundu; bu kadrajla çekim yapılabilir.' : diagnosis;

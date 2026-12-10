@@ -1089,6 +1089,11 @@ void main() {
     expect(parts.indexOf(clip.single), parts.length - 2, reason: 'video görüntülerden sonra, metinden önce');
     expect(textOf(bodies.last), contains('ve aynı sürenin kısa videosu var.'));
     expect(dir.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.mp4')), isNotEmpty);
+    // Son fotoğraf (eski lastShot): küçük resim ve bilgi
+    expect(flow.lastShot, isNotNull);
+    expect(flow.lastShotId, 1);
+    expect(flow.lastShotInfo, contains(' · fotoğraf '));
+    expect(flow.lastShotInfo, endsWith(' · video var'));
 
     // Sesle ayar
     await tester.runAsync(() => flow.named('set:video:0'));
@@ -1100,6 +1105,8 @@ void main() {
     await tester.runAsync(() => flow.startCapture(grabReal));
     expect(textOf(bodies.last), isNot(contains('videosu')));
     expect(encoded, hasLength(1));
+    expect(flow.lastShotId, 2);
+    expect(flow.lastShotInfo, isNot(contains('video')));
     await tester.runAsync(() => flow.named('set:video:1'));
     expect(said.last, "Video Gemini'ye de gönderilecek.");
     await tester.runAsync(() => flow.named('set:video_seconds:8'));
@@ -1142,6 +1149,14 @@ void main() {
     expect(flow.phase, ExamPhase.idle);
     await tester.runAsync(() => flow.startTrial(null));
     expect(said.last, sayTrialNotReady);
+    expect(flow.lastShotId, 2, reason: 'deneme çekimi son fotoğrafı değiştirmez');
+    // "Son fotoğrafı ana ekranda gösterme": çekimde saklanmaz, eskisi silinir
+    await tester.runAsync(() => s.settings.setExamLastShotOff(true));
+    replies.add('Soru 4, Ceyhan, x');
+    await tester.runAsync(() => flow.startCapture(grabReal));
+    expect(flow.lastShot, isNull);
+    expect(flow.lastShotInfo, '');
+    await tester.runAsync(() => s.settings.setExamLastShotOff(false));
     flow.dispose();
   });
 

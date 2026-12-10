@@ -41,6 +41,11 @@ for q, o in [(q, o) for q in (1, 2) for o in (0, 1, 2, 3, 7)]:
     eq("lookcamStreamChoice(%s, %d)" % (d(q == 1), o), P.stream_choice(q, o))
 eq("geminiVoiceBody('Soru 1, A şıkkı')", GM.voice_body("Soru 1, A şıkkı"))
 eq("geminiVoiceModels", list(GM.VOICE_MODELS))
+eq("lastShotSide", S.LAST_SHOT_SIDE)
+for clock, size, frames, video in (("12:30:05", 87_040, 1, False), ("08:01:02", 2048, 14, True), ("23:59:59", 1023, 2, False),
+                                   ("00:00:00", 5_242_880, 1, True), ("10:10:10", 0, 0, False)):
+    out.append("    expect(lastShotLine(%s, %d, frames: %d, video: %s), %s);" % (d(clock), size, frames, d(video),
+                                                                                   d(S.last_shot_info(clock, size, frames, video))))
 consts = out
 out = []
 
@@ -81,7 +86,10 @@ print("// ÜRETİLMİŞ DOSYA: tools/nobetci_uret.py <Windows klasörü> > test/
 print("// Beklenen değerleri Windows programı (sk/watch.py, sk/say.py, sk/protocol.py, sk/gemini.py) üretir; elle değiştirmeyin.")
 print("import 'package:egitim_asistani/camera/lookcam_camera_source.dart';")
 print("import 'package:egitim_asistani/rag/cloud_engines.dart';")
+print("import 'dart:typed_data';")
+print("import 'package:egitim_asistani/sinav/exam_frames.dart';")
 print("import 'package:egitim_asistani/sinav/exam_say.dart';")
+print("import 'package:image/image.dart' as im;")
 print("import 'package:egitim_asistani/sinav/exam_watch.dart';")
 print("import 'package:flutter_test/flutter_test.dart';")
 print()
@@ -92,6 +100,20 @@ for title, block in (("cümleler, çekim akışı ve Gemini sesi isteği Windows
     print("\n".join(block))
     print("  });")
 print(r'''
+  test('son fotoğraf: küçük resmin uzun kenarı 480 piksel, bozuk JPEG null', () {
+    final big = im.Image(width: 1920, height: 1080);
+    final jpeg = Uint8List.fromList(im.encodeJpg(big, quality: 90));
+    final t = thumbnailJpeg(jpeg, side: lastShotSide)!;
+    final back = im.decodeImage(t)!;
+    expect(back.width, 480);
+    expect(back.height, 270);
+    final tall = thumbnailJpeg(Uint8List.fromList(im.encodeJpg(im.Image(width: 600, height: 1200))), side: lastShotSide)!;
+    expect(im.decodeImage(tall)!.height, 480);
+    final small = thumbnailJpeg(Uint8List.fromList(im.encodeJpg(im.Image(width: 300, height: 200))), side: lastShotSide)!;
+    expect(im.decodeImage(small)!.width, 300);
+    expect(thumbnailJpeg(Uint8List.fromList([1, 2, 3])), isNull);
+  });
+
   test('tek firma sırası: yavaş model sona, en son cevap veren öne', () {
     const a = AiModel(firm: AiFirm.gemini, id: 'm1', name: 'Bir', sinav: true, rank: 1);
     const b = AiModel(firm: AiFirm.gemini, id: 'm2', name: 'İki', sinav: true, rank: 2);

@@ -488,6 +488,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _SwitchRow('Kâğıdın kenarlarını da algıla', 'Tarife “kenarlarıyla birlikte tam sığıyor”, “sayfanın alt kenarı kadrajın dışında” eklenir.',
               st.examGuidancePageEdges, (v) async => st.setExamGuidancePageEdges(v), () => setState(() {})),
           _SwitchRow('Tek soru çekiminde saniyeleri sesli say', null, st.examCountdown, (v) async => st.setExamCountdown(v), () => setState(() {})),
+          _SwitchRow('Son fotoğrafı ana ekranda gösterme', 'Açıkken Sınav ekranında kameranın en son çektiği sayfanın küçük resmi gösterilmez (eskisi de silinir).',
+              st.examLastShotOff, (v) async => st.setExamLastShotOff(v), () => setState(() {})),
           _SwitchRow('Soru videosunu da gönder', 'Tek soru çekiminde saniyede iki karelik kısa video da Gemini\'ye gider (sığarsa). Sesle: “videoyu gönder / gönderme”, “video süresini sekiz saniye yap”.',
               st.examVideoToGemini, (v) async => st.setExamVideoToGemini(v), () => setState(() {})),
           _SwitchRow('Büyük dosyayı Gemini\'ye yükle', '3 MB\'tan büyük görüntüler PDF olarak yüklenir (kapalıyken isteğin içinde gider).', st.examLargeUpload,
