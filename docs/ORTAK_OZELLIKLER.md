@@ -283,7 +283,7 @@ Gerçek kamerayla denenmedi; ilk denemede sorun çıkarsa günlükle birlikte bi
 
 | Yerel yapay zeka: "Yalnız emin olduklarını cevapla" (şıklar kaydırılarak 3 / 5 kez çözülür, yeterince uyuşmazsa soru bırakılır) | ✖ Windows'ta telefon modeli yok | ✔ | ✔ | T (kurallar Windows'tan üretilir); G |
 | "Yerel yapay zekayı sına": cevabı bilinen sorularla doğruluk, soru başına süre ve önerilen eşik | ✖ | ✔ | ✔ | T; G |
-| Programla gelen özgün sorular: ALES Sayısal 1562 (cevabı kodla hesaplanmış), YDS–YÖKDİL Sosyal Bilimler 100, ALES Sözel 50, TDE 30 | ✔ | ✔ | ✔ | T |
+| Programla gelen özgün sorular: ALES Sayısal 1562 (cevabı kodla hesaplanmış), YDS–YÖKDİL Sosyal Bilimler 140, ALES Sözel 50, TDE 30 | ✔ | ✔ | ✔ | T |
 
 Eğitim Asistanı'ndan gelen kitaplık özellikleri (Kitaplarım, Bilgi Bankası, telefondaki model) yalnız telefonlardadır;
 Windows'a taşınmadı.

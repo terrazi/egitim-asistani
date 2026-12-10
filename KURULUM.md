@@ -188,7 +188,7 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   kendisi ayarlar.
 - **Wi-Fi kameranın pili:** kamera pil kademesini görüntüyle birlikte gönderir; tarama sürerken şarj düşünce bir kez uyarılır.
 - **Eski kayıtları sil:** Ayarlar → *Eski kayıtları sil* (son 1 saat, 6 saat, 24 saat ya da tümü).
-- **Programla gelen sorular** (Eğitim → Öğrenme): özgün setler (ALES Sayısal 1562, YDS–YÖKDİL Sosyal Bilimler 100, ALES Sözel 50,
+- **Programla gelen sorular** (Eğitim → Öğrenme): özgün setler (ALES Sayısal 1562, YDS–YÖKDİL Sosyal Bilimler 140, ALES Sözel 50,
   Türk Dili ve Edebiyatı 30; ALES Sayısal soruların cevabı kodla hesaplanmıştır) ve senin verdiğin dosyalardan hazırlanan kişisel
   sorular (8 Açıköğretim dersi, YDS çıkmış soruları, YDS 2026-2 ve ALES 2026; 2087 soru). Açıköğretim sınav PDF'lerini telefondan da doğrudan yükleyebilirsin; aynı ya da çok benzer soru bir kez
   tutulur. Yüklediğin sorular telefondaki modelin örnek bankasını da besler.
