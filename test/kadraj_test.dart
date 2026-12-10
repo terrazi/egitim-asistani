@@ -1144,4 +1144,84 @@ void main() {
     expect(said.last, sayTrialNotReady);
     flow.dispose();
   });
+
+  testWidgets('sesle okuma: numara okunmazsa sorulur, cevaptan sonra sonraki soru istenir, kesintiden sonra akıllı devam, İngilizce dikte',
+      (tester) async {
+    final replies = <String>[];
+    final bodies = <Map<String, dynamic>>[];
+    final s = await services(tester, replies, bodies, prefs: const {'examReplayGap': 0});
+    final dir = (await tester.runAsync(() => Directory.systemTemp.createTemp('ea_sesli_g5')))!;
+    final flow = ExamFlow(s, measure: measure, root: () async => dir)..menuTimeout = const Duration(milliseconds: 250);
+    final said = <String>[];
+    flow.onSay = said.add;
+    final heard = <(String, Uint8List?, String)>[];
+    flow.listener = (cancelled) async => heard.isEmpty ? ('', null, 'nospeech') : heard.removeAt(0);
+    Uint8List wav(double seconds) => wavFromPcm(Uint8List((16000 * seconds).round() * 2));
+
+    // Numara okunmadı: sorulur, söylenen numara başa yazılır; "cevaptan sonra sonraki soru" kapalı
+    await tester.runAsync(() => s.settings.setExamAskNextQuestion(false));
+    heard.addAll([('hangisi doğrudur cevapla', null, 'word'), ('on yedi', null, 'word')]);
+    replies.add('Soru 17, Adana, x');
+    await tester.runAsync(() => flow.startDictation());
+    expect(said, contains(sayAskNumber));
+    expect(textOf(bodies.last), contains('Soru 17. hangisi doğrudur'));
+    // Anlaşılmazsa ikinci kez; "sıradaki" = beklenen numara
+    heard.addAll([('hangisi doğrudur cevapla', null, 'word'), ('bilmem', null, 'word'), ('sıradaki', null, 'word')]);
+    replies.add('Soru 18, Adana, x');
+    await tester.runAsync(() => flow.startDictation());
+    expect(said, contains(sayAskNumberAgain));
+    expect(textOf(bodies.last), contains('Soru 18. hangisi doğrudur'));
+    // Üç kez alınamazsa numarasız gider
+    heard.addAll([('hangisi doğrudur cevapla', null, 'word'), ('a', null, 'word'), ('b', null, 'word'), ('c', null, 'word')]);
+    replies.add('Soru 19, Adana, x');
+    await tester.runAsync(() => flow.startDictation());
+    expect(said, contains(reask(sayAskNumberAgain, 3)));
+    expect(textOf(bodies.last), contains('Okunan soru (dikte çıktısı):\nhangisi doğrudur'));
+    // Ayar kapalıyken sorulmaz
+    await tester.runAsync(() => s.settings.setExamAskMissingNumber(false));
+    said.clear();
+    heard.add(('hangisi doğrudur cevapla', null, 'word'));
+    replies.add('Soru 20, Adana, x');
+    await tester.runAsync(() => flow.startDictation());
+    expect(said, isNot(contains(sayAskNumber)));
+    await tester.runAsync(() => s.settings.setExamAskMissingNumber(true));
+
+    // Cevaptan sonra sonraki soru: "Lütfen sonraki soruyu okuyun" denir ve dinlenir; sessizlikte biter
+    await tester.runAsync(() => s.settings.setExamAskNextQuestion(true));
+    said.clear();
+    final sent = bodies.length;
+    heard.addAll([('soru yirmi bir hangisi cevapla', null, 'word'), ('soru yirmi iki hangisi cevapla', null, 'word')]);
+    replies.addAll(['Soru 21, Adana, x', 'Soru 22, Bursa, y']);
+    await tester.runAsync(() => flow.startDictation());
+    expect(bodies.length, sent + 2);
+    expect(said.where((t) => t == sayNextQuestion), hasLength(2));
+    expect(said.last, sayNoQuestionHeard);
+    await tester.runAsync(() => s.settings.setExamAskNextQuestion(false));
+
+    // Kesintiden sonra akıllı devam: en son okunan cümle söylenir, metinler ve ses kayıtları birleşir
+    said.clear();
+    heard.addAll([("soru üç aşağıdakilerden hangisi. Türkiye'nin başkenti olan şehir", wav(1), 'interrupted'), ('neresidir cevapla', wav(1), 'word')]);
+    replies.add('Soru 3, Ankara, x');
+    await tester.runAsync(() => flow.startDictation());
+    expect(said, contains(continuePartial(passage: false, number: 3, sentence: "Türkiye'nin başkenti olan şehir")));
+    expect(textOf(bodies.last), contains("aşağıdakilerden hangisi. Türkiye'nin başkenti olan şehir neresidir"));
+    final audio = ((bodies.last['contents'] as List).first as Map)['parts'] as List;
+    final wavPart = audio.whereType<Map>().where((p) => (p['inlineData'] as Map?)?['mimeType'] == 'audio/wav').toList();
+    expect(wavPart, hasLength(1));
+    expect(base64Decode((wavPart.single['inlineData'] as Map)['data'] as String).length, wav(2).length);
+
+    // İngilizce dikte: tanıyıcının İngilizce metni de gider; ayar kapalıyken gitmez
+    flow.englishOf = (w) async => 'question one which one is correct';
+    heard.add(('soru bir which one is correct cevapla', wav(1), 'word'));
+    replies.add('Soru 1, Adana, x');
+    await tester.runAsync(() => flow.startDictation());
+    expect(textOf(bodies.last), endsWith('Aynı sesin İngilizce tanıyıcıdan geçmiş hâli (İngilizce cümleleri Türkçe metinden daha doğru yazmış '
+        'olabilir; Türkçe cümleleri bozuk yazar):\nquestion one which one is correct'));
+    await tester.runAsync(() => s.settings.setExamEnglishDictation(false));
+    heard.add(('soru iki which one is correct cevapla', wav(1), 'word'));
+    replies.add('Soru 2, Adana, x');
+    await tester.runAsync(() => flow.startDictation());
+    expect(textOf(bodies.last), isNot(contains('İngilizce')));
+    flow.dispose();
+  });
 }

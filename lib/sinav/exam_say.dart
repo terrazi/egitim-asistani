@@ -623,13 +623,18 @@ List<int> spokenNumbers(String text, [int limit = 300]) {
   ];
 }
 
-/// Sesle okunan soru için kullanıcı mesajı.
-String spokenUserText(String question, int expected, {bool hasAudio = false}) {
+/// Sesle okunan soru için kullanıcı mesajı. [english]: aynı sesin İngilizce tanıyıcıdan geçmiş hâli (eski "İngilizce dikte de yap").
+String spokenUserText(String question, int expected, {bool hasAudio = false, String english = ''}) {
   final hint = 'İpucu: soru numarası okunmadıysa bu soruyu Soru $expected say. Numara okunduysa sıraya değil okunan numaraya uy.';
-  if (hasAudio) {
-    return '$hint\n\nBu mesajda soruyu okuyanın ses kaydı var (asıl kaynak). Dikte metni yalnız ipucudur, hatalı olabilir:\n$question';
+  var text = hasAudio
+      ? '$hint\n\nBu mesajda soruyu okuyanın ses kaydı var (asıl kaynak). Dikte metni yalnız ipucudur, hatalı olabilir:\n$question'
+      : '$hint\n\nOkunan soru (dikte çıktısı):\n$question';
+  final second = english.trim();
+  if (second.isNotEmpty) {
+    text += '\n\nAynı sesin İngilizce tanıyıcıdan geçmiş hâli (İngilizce cümleleri Türkçe metinden daha doğru yazmış olabilir; '
+        'Türkçe cümleleri bozuk yazar):\n$second';
   }
-  return '$hint\n\nOkunan soru (dikte çıktısı):\n$question';
+  return text;
 }
 
 /// Ortak paragraf soruyla birlikte gider.
@@ -1144,3 +1149,300 @@ String passagePagesForCapture(int pages, List<int> numbers) =>
 String withPassagePages(String question, List<int> numbers) =>
     'Ekteki görüntüler kamerayla çekilen ortak paragraftır (${listText(numbers)} numaralı sorular için ortaktır; soruyu bu paragrafa göre çöz).'
     '\n\nŞimdi sorulan soru:\n$question';
+
+// ================= Okunan sorunun numarası (Windows: sk/say.py; eski iPhone Sesli Kontrol: SpokenNumber, Say.askNumber…) =================
+// Numara, dikte metninin başından çıkarılır: "soru 7", "soru numarası 12", "7. soru", "yedinci soru", "on ikinci soru", "soru yirmi beş".
+// Metnin ortasındaki sayılara (şıklar, "3 kişi" gibi) bakılmaz. Numara okunmadıysa (ayar açıkken) numara sorulur.
+const String sayAskNumber = 'Lütfen okuduğunuz sorunun numarasını söyleyin.';
+const String sayAskNumberAgain =
+    'Soru numarasını duyamadım, ikinci defa soruyorum. Lütfen sorunun numarasını söyleyin. Numarayı bilmiyorsanız sıradaki deyin, '
+    'sıradaki numara verilir.';
+const int numberAttempts = 3; // numara en çok üç kez sorulur; alınamazsa soru numarasız gider
+const int maxQuestionNumber = 100; // tanıyıcı "beş"i "570" yazabilir: bunun üstü soru numarası sayılmaz
+const int _headWords = 5;
+
+String askNumberAgainInSection(int questions) =>
+    "Soru numarasını anlayamadım, ikinci defa soruyorum. Bu bölümde 1'den $questions'e kadar soru var. Lütfen sorunun numarasını söyleyin. "
+    'Numarayı bilmiyorsanız sıradaki deyin, sıradaki numara verilir.';
+
+
+/// Sonradan söylenen numara sorunun başına yazılır.
+String numberedQuestion(String question, int number) => 'Soru $number. $question';
+
+const Map<String, int> _snUnits = {'bir': 1, 'iki': 2, 'uc': 3, 'dort': 4, 'bes': 5, 'alti': 6, 'yedi': 7, 'sekiz': 8, 'dokuz': 9};
+const Map<String, int> _snUnitOrd = {
+  'birinci': 1, 'ikinci': 2, 'ucuncu': 3, 'dorduncu': 4, 'besinci': 5, 'altinci': 6, 'yedinci': 7, 'sekizinci': 8, 'dokuzuncu': 9,
+};
+const Map<String, int> _snTens = {'on': 10, 'yirmi': 20, 'otuz': 30, 'kirk': 40, 'elli': 50, 'altmis': 60, 'yetmis': 70, 'seksen': 80, 'doksan': 90};
+const Map<String, int> _snTenOrd = {
+  'onuncu': 10, 'yirminci': 20, 'otuzuncu': 30, 'kirkinci': 40, 'ellinci': 50, 'altmisinci': 60, 'yetmisinci': 70, 'sekseninci': 80,
+  'doksaninci': 90,
+};
+const Set<String> _snFillers = {'numarasi', 'numara', 'no', 'nu', 'numarali'};
+const Set<String> _snDigitSuffixes = {'inci', 'nci', 'uncu', 'ncu'};
+const Set<String> _snReplyFillers = {
+  'soru', 'sorusu', 'sorunun', 'sorular', 'sorulari', 'numarasi', 'numara', 'no', 'nu', 'numarali', 'sayisi', 'cevapla', 'gonder', 'tamam', 'evet',
+};
+const Set<String> _snSequence = {'siradaki', 'sirada', 'gec', 'atla', 'numarasiz'};
+const Set<String> _snRangeLinks = {'ile', 'ten', 'tan', 'den', 'dan', 'e', 'a', 'ye', 'ya', 'ila', 've'};
+const Set<String> _snRangeEnds = {'arasi', 'arasinda', 'kadar'};
+const List<String> _snCaseSuffixes = ['ten', 'tan', 'den', 'dan', 'ye', 'ya', 'e', 'a'];
+final List<String> _snWords = [..._snUnits.keys, ..._snUnitOrd.keys, ..._snTens.keys, ..._snTenOrd.keys, 'yuz', 'yuzuncu'];
+final Set<String> _snProtected = {
+  ..._snReplyFillers, ..._snSequence, ..._snRangeLinks, ..._snRangeEnds, ..._snDigitSuffixes, 'soru', 'ortak', 'paragraf',
+};
+
+/// Yakın seslerin ortak anahtarı: p/b, t/d, k/g, s/z.
+String spokenKey(String word) =>
+    word.split('').map((c) => const {'p': 'b', 't': 'd', 'k': 'g', 's': 'z'}[c] ?? c).join();
+
+/// Tek harf ekleme, silme, değiştirme ya da bitişik iki harfin yer değiştirmesiyle birbirine dönüşüyor mu.
+bool withinOneEdit(String a, String b) {
+  if (a == b) return true;
+  if ((a.length - b.length).abs() > 1) return false;
+  var i = 0;
+  while (i < a.length && i < b.length && a[i] == b[i]) {
+    i++;
+  }
+  String tail(String s, int from) => from >= s.length ? '' : s.substring(from);
+  if (a.length == b.length) {
+    if (tail(a, i + 1) == tail(b, i + 1)) return true;
+    return i + 1 < a.length && a[i] == b[i + 1] && a[i + 1] == b[i] && tail(a, i + 2) == tail(b, i + 2);
+  }
+  final long = a.length > b.length ? a : b, short = a.length > b.length ? b : a;
+  return tail(long, i + 1) == tail(short, i);
+}
+
+/// Sözcük sözlükte var mı: aynen, aynı sesle ya da (anahtarı beş harften uzunsa) tek harf farkla.
+bool spokenMatches(String word, Set<String> vocabulary) {
+  if (vocabulary.contains(word)) return true;
+  final k = spokenKey(word);
+  for (final entry in vocabulary) {
+    final ke = spokenKey(entry);
+    if (ke == k || (k.length >= 5 && ke.length >= 5 && withinOneEdit(k, ke))) return true;
+  }
+  return false;
+}
+
+final Map<String, String> _snPhonetic = {for (final w in _snWords) spokenKey(w): w};
+
+/// Küçük harf, Türkçe harfler sadeleştirilmiş, noktalama atılmış sözcükler.
+List<String> spokenTokens(String text) {
+  final low = text.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
+  final b = StringBuffer();
+  for (final r in low.runes) {
+    final ch = String.fromCharCode(r);
+    b.write(_foldMap[ch] ?? ch);
+  }
+  return [for (final t in b.toString().split(RegExp(r'[^0-9a-z]+'))) if (t.isNotEmpty) t];
+}
+
+bool _isDigits(String w) => w.isNotEmpty && RegExp(r'^[0-9]+$').hasMatch(w);
+
+String _snCanonical(String word) {
+  if (_isDigits(word) || _snProtected.contains(word) || _snWords.contains(word)) return word;
+  final key = spokenKey(word);
+  final exact = _snPhonetic[key];
+  if (exact != null) return exact;
+  if (key.length < 5) return word;
+  final near = [for (final e in _snPhonetic.entries) if (e.key.length >= 5 && withinOneEdit(key, e.key)) e.value];
+  return near.length == 1 ? near.first : word;
+}
+
+bool _snIsNumber(String w) =>
+    _snUnits.containsKey(w) || _snTens.containsKey(w) || _snUnitOrd.containsKey(w) || _snTenOrd.containsKey(w) || w == 'yuz';
+
+/// Sayı sözcüğünün yakın sesli yazımı düzeltilmiş ve hâl eki atılmış hâli; sayı değilse sözcük olduğu gibi.
+String numberWord(String word) {
+  final direct = _snCanonical(word);
+  if (_snIsNumber(direct)) return direct;
+  for (final suffix in _snCaseSuffixes) {
+    if (word.endsWith(suffix)) {
+      final stem = _snCanonical(word.substring(0, word.length - suffix.length));
+      if (_snUnits.containsKey(stem) || _snTens.containsKey(stem)) return stem;
+    }
+  }
+  return word;
+}
+
+/// Sözcük dizisinin başındaki sayı: (değer, tüketilen sözcük, sıra sayısı / rakamla mı bitti) ya da null.
+(int, int, bool)? _snParse(List<String> words) {
+  if (words.isEmpty) return null;
+  final first = words.first;
+  if (_isDigits(first) && first.length <= 3) {
+    final digits = int.parse(first);
+    if (digits < 1) return null;
+    final suffix = words.length > 1 && _snDigitSuffixes.contains(words[1]);
+    return (digits, suffix ? 2 : 1, true);
+  }
+  var value = 0, i = 0;
+  if (first == 'yuzuncu') return (100, 1, true);
+  if (first == 'yuz') {
+    value = 100;
+    i = 1;
+  } else if (_snUnits.containsKey(first) && words.length > 1 && words[1] == 'yuz') {
+    value = _snUnits[first]! * 100;
+    i = 2;
+  }
+  if (i < words.length) {
+    if (_snTens.containsKey(words[i])) {
+      value += _snTens[words[i]]!;
+      i++;
+    } else if (_snTenOrd.containsKey(words[i])) {
+      return (value + _snTenOrd[words[i]]!, i + 1, true);
+    }
+  }
+  if (i < words.length) {
+    if (_snUnits.containsKey(words[i])) {
+      value += _snUnits[words[i]]!;
+      i++;
+    } else if (_snUnitOrd.containsKey(words[i])) {
+      return (value + _snUnitOrd[words[i]]!, i + 1, true);
+    }
+  }
+  if (i == 0 || value <= 0) return null;
+  return (value, i, false);
+}
+
+int _snCap(int limit) => limit > 0 && limit < maxQuestionNumber ? limit : maxQuestionNumber;
+
+/// Dikte metninin başında okunan soru numarası ("soru 7", "yedinci soru"); yoksa ya da makul değilse null.
+int? questionNumberIn(String text, [int limit = maxQuestionNumber]) {
+  final tokens = spokenTokens(text);
+  final words = [for (var k = 0; k < tokens.length; k++) k < _headWords + 4 ? numberWord(tokens[k]) : tokens[k]];
+  int? value;
+  for (var index = 0; index < words.length && index < _headWords; index++) {
+    if (words[index] != 'soru') continue;
+    if (index > 0) {
+      final last = index - 1 < 1 ? index - 1 : 1;
+      for (var start = 0; start <= last; start++) {
+        final part = words.sublist(start, index);
+        final parsed = _snParse(part);
+        if (parsed != null && parsed.$3 && parsed.$2 == part.length) {
+          value = parsed.$1;
+          break;
+        }
+      }
+    }
+    if (value == null) {
+      var start = index + 1, skipped = 0;
+      while (start < words.length && skipped < 2 && _snFillers.contains(words[start])) {
+        start++;
+        skipped++;
+      }
+      if (start < words.length) value = _snParse(words.sublist(start))?.$1;
+    }
+    if (value != null) break;
+  }
+  if (value == null || value < 1 || value > _snCap(limit)) return null;
+  return value;
+}
+
+/// "Numarayı söyleyin" yanıtı: kısa bir cümledeki tek numara ("yedi", "soru yedi", "yedinci soru"); uzun metinde null.
+int? standaloneNumber(String text, [int limit = maxQuestionNumber]) {
+  final words = [for (final w in spokenTokens(text)) if (!_snReplyFillers.contains(w)) numberWord(w)];
+  if (words.isEmpty || words.length > 4) return null;
+  final parsed = _snParse(words);
+  if (parsed == null || parsed.$2 != words.length) return null;
+  if (parsed.$1 < 1 || parsed.$1 > _snCap(limit)) return null;
+  return parsed.$1;
+}
+
+/// Yanıt "sıradaki numarayı ver" mi ("sıradaki", "geç", "atla").
+bool wantsSequence(String text) {
+  final words = spokenTokens(text);
+  return words.isNotEmpty && words.length <= 4 && words.any((w) => spokenMatches(w, _snSequence));
+}
+
+/// Numara beklenirken duyulan söz: numara, "sıradaki" (beklenen numara) ya da null (anlaşılmadı).
+int? numberReply(String text, int limit, int expected) => standaloneNumber(text, limit) ?? (wantsSequence(text) ? expected : null);
+
+// ================= "Son cümleyi sil", kesintiden sonra akıllı devam (eski Say.lastSentenceDeleted, continuePartial) =================
+const String sayNothingToDelete = 'Silinecek cümle yok.';
+const List<String> deleteSentenceWords = [
+  'son cümleyi sil', 'son cümleyi silin', 'son cümleyi iptal et', 'son cümleyi temizle', 'son cümleyi unut', 'son söylediğimi sil',
+  'son sözü sil', 'son kısmı sil', 'az önce söylediğimi sil',
+];
+const int partialMinWords = 4;
+const int lastSentenceWords = 14;
+
+String lastSentenceDeleted(List<String> removed, {required bool remaining}) {
+  final shown = removed.take(8).join(' ') + (removed.length > 8 ? ' ve devamı' : '');
+  return 'Son cümle silindi: $shown. ${remaining ? 'Soruyu okumaya devam edebilirsiniz.' : 'Soru metni boş kaldı, baştan okuyabilirsiniz.'}';
+}
+
+/// Söz "son cümleyi sil" (ya da benzeri) ile mi bitiyor.
+bool endsWithDelete(String text) => _endsWithAny(text, deleteSentenceWords);
+
+/// Sözün sonundaki "son cümleyi sil" ifadesi atılır.
+String stripDelete(String text) {
+  final words = _spaceWords(text);
+  final folded = [for (final w in words) foldWord(w)];
+  final phrases = [...deleteSentenceWords]..sort((a, b) => _spaceWords(b).length.compareTo(_spaceWords(a).length));
+  for (final phrase in phrases) {
+    final tail = [for (final w in _spaceWords(phrase)) foldWord(w)];
+    if (folded.length < tail.length) continue;
+    var same = true;
+    for (var i = 0; i < tail.length; i++) {
+      if (folded[folded.length - tail.length + i] != tail[i]) same = false;
+    }
+    if (same) return words.sublist(0, words.length - tail.length).join(' ').trim();
+  }
+  return text.trim();
+}
+
+/// Söz parçalarından ("son cümleyi sil" ile biten sonuncusu dahil) son söz silinir. Komut cümlenin ardından duraksamadan söylendiyse o
+/// söz, ayrı söylendiyse bir önceki söz silinir. Dönüş: (kalan parça sayısı, söylenecek cümle).
+(int, String) deleteLastSentence(List<String> parts) {
+  final last = parts.isEmpty ? <String>[] : _spaceWords(stripDelete(parts.last));
+  List<String> removed;
+  int keep;
+  if (last.isNotEmpty) {
+    removed = last;
+    keep = parts.length - 1;
+  } else if (parts.length >= 2 && _spaceWords(parts[parts.length - 2]).isNotEmpty) {
+    removed = _spaceWords(parts[parts.length - 2]);
+    keep = parts.length - 2;
+  } else {
+    return (parts.isEmpty ? 0 : parts.length - 1, sayNothingToDelete);
+  }
+  final remaining = parts.take(keep).any((p) => _spaceWords(p).isNotEmpty);
+  return (keep, lastSentenceDeleted(removed, remaining: remaining));
+}
+
+/// Okunan metnin son cümlesi (en çok 14 sözcük).
+String lastSentence(String text) {
+  var body = text.trim();
+  while (body.isNotEmpty && '.?!… \t\n'.contains(body[body.length - 1])) {
+    body = body.substring(0, body.length - 1);
+  }
+  if (body.isEmpty) return '';
+  var start = 0;
+  for (var index = body.length - 2; index >= 0; index--) {
+    if ('.?!…'.contains(body[index]) && RegExp(r'\s').hasMatch(body[index + 1])) {
+      start = index + 1;
+      break;
+    }
+  }
+  var words = _spaceWords(body.substring(start));
+  if (words.length < 3 && start > 0) words = _spaceWords(body);
+  return words.sublist(words.length > lastSentenceWords ? words.length - lastSentenceWords : 0).join(' ');
+}
+
+/// "üçüncü soruda" (sıra sayısı sözcüğü olmayanlar: "250 numaralı soruda").
+String ordinalInQuestion(int n) {
+  if (n >= 1 && n <= 100) return '${ordinal(n)} soruda';
+  if (n >= 101 && n <= 199) return 'yüz ${ordinal(n - 100)} soruda';
+  return '$n numaralı soruda';
+}
+
+/// Okuma yarıda kesildi (mikrofon / bağlantı): en son okunan cümle söylenir, kullanıcı oradan devam eder.
+String continuePartial({required bool passage, int? number, required String sentence}) {
+  var text = 'Bağlantı yeniden onarıldı. ';
+  if (passage) {
+    if (sentence.isEmpty) return '${text}Ortak paragraf kipindesiniz. Paragrafı okuyun, bitirince tamam deyin.';
+    return '${text}Ortak paragrafta en son şu cümleyi okudunuz: $sentence. Buradan devam edebilirsiniz; bitirince tamam deyin.';
+  }
+  text += number != null ? 'En son ${ordinalInQuestion(number)} şu cümleyi okudunuz: $sentence. ' : 'En son şu cümleyi okudunuz: $sentence. ';
+  return '${text}Buradan devam edebilirsiniz.';
+}

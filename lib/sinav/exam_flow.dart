@@ -577,6 +577,9 @@ class ExamFlow extends ChangeNotifier {
   /// Dinleyici (ekran verir: telefondaki konuşma tanıma); yoksa soru sesle okunamaz.
   ExamListener? listener;
 
+  /// İngilizce dikte (eski englishDictation): aynı ses İngilizce tanıyıcıdan geçer (ekran verir; yoksa yapılmaz).
+  Future<String> Function(Uint8List wav)? englishOf;
+
   /// En son okunan sorunun dikte metni ("ne duydun").
   String lastHeard = '';
   List<int> _lastNumbers = [];
@@ -691,6 +694,29 @@ class ExamFlow extends ChangeNotifier {
     return (stripEndWord(text), audio, reason);
   }
 
+  /// Okunan soruda numara yok (eski askMissingNumber): numara sorulur; "sıradaki" denirse beklenen numara verilir. En çok üç kez sorulur;
+  /// alınamazsa null (soru numarasız gider, model sıradaki numarayı verir).
+  Future<int?> _askNumber() async {
+    final expected = session.expected, limit = session.numberLimit, section = session.sectionQuestions;
+    for (var attempt = 1; attempt <= numberAttempts; attempt++) {
+      final prompt = attempt == 1 ? sayAskNumber : reask(section > 0 ? askNumberAgainInSection(section) : sayAskNumberAgain, attempt);
+      final (heard, _, _) = await _listen('Numara bekleniyor: sorunun numarasını söyleyin.', prompt);
+      if (_cancel) return null;
+      final number = numberReply(heard, limit, expected);
+      if (number != null) return number;
+      debugPrint('[sinav] numara anlaşılamadı; duyulan: "$heard"');
+    }
+    debugPrint('[sinav] numara alınamadı; soru numarasız gidiyor');
+    return null;
+  }
+
+  /// İki WAV kaydı birleştirilir (kesintiden sonra devam edilen okuma).
+  static Uint8List? _joinWav(Uint8List? first, Uint8List? second) {
+    if (first == null || first.length <= 44) return second;
+    if (second == null || second.length <= 44) return first;
+    return wavFromPcm(Uint8List.fromList([...first.sublist(44), ...second.sublist(44)]));
+  }
+
   /// "Soru oku": soru sesli okunur, "Cevapla" (ya da "Gönder") denince yapay zekaya gider. Okuma "Ortak paragraf" diye başlarsa
   /// paragraf kaydedilir ve hangi sorulara ait olduğu sorulur.
   Future<bool> startDictation() async {
@@ -713,39 +739,86 @@ class ExamFlow extends ChangeNotifier {
 
   Future<void> _dictate() async {
     await _beginExam();
-    final (text, audio, reason) = await _listen('Dinliyorum: soruyu okuyun, bitince “Cevapla” deyin.', sayListeningNow);
+    var prompt = sayListeningNow;
+    // "Cevaptan sonra sonraki soruyu iste" açıkken: cevap okununca "Lütfen sonraki soruyu okuyun" denir ve yeniden dinlenir
+    while (await _dictateOne(prompt) && s.settings.examAskNextQuestion && !_cancel) {
+      prompt = sayNextQuestion;
+    }
+  }
+
+  /// Bir sorunun okunması ve gönderilmesi. Dönüş: true: soru cevaplandı (sonraki soru istenebilir).
+  Future<bool> _dictateOne(String prompt) async {
+    var (text, audio, reason) = await _listen('Dinliyorum: soruyu okuyun, bitince “Cevapla” deyin.', prompt);
+    // Kesintiden sonra akıllı devam: okuma yarıda kesildiyse en son okunan cümle söylenir, kullanıcı oradan devam eder
+    while (reason == 'interrupted' &&
+        s.settings.examSmartResume &&
+        !_cancel &&
+        text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length >= partialMinWords &&
+        lastSentence(text).isNotEmpty) {
+      final note = continuePartial(passage: false, number: questionNumberIn(text, session.numberLimit), sentence: lastSentence(text));
+      final (more, moreAudio, moreReason) = await _listen('Dinliyorum: kaldığınız yerden devam edin, bitince “Cevapla” deyin.', note);
+      text = '$text $more'.trim();
+      audio = _joinWav(audio, moreAudio);
+      reason = moreReason;
+    }
     if (_cancel) {
       _set(ExamPhase.idle, 'Durduruldu.');
-      return;
+      return false;
     }
     if (reason == 'cancelled') {
       final kind = cancelKind(text) ?? 'question';
       if (kind == 'passage') {
         // "Ortak paragraf …" diye okunan paragraf vazgeçildi; soru beklenirken söylendiyse kayıtlı ortak paragraf silinir
-        if (passageStartLength(text) > 0) return _passageCancelled();
-        return _dropPassage();
+        if (passageStartLength(text) > 0) {
+          await _passageCancelled();
+        } else {
+          await _dropPassage();
+        }
+        return false;
       }
       if (kind == 'skip') {
         // "soruyu atla": okunan soru bırakılır, sıradaki soru okunur
         _set(ExamPhase.idle, 'Soru atlandı.');
         await _say(sayQuestionSkipped);
-        return;
+        return false;
       }
       // "soruyu iptal et": okunan soru gönderilmez
       _set(ExamPhase.idle, 'Okunan soru silindi.');
       await _say(sayQuestionCancelled);
-      return;
+      return false;
     }
-    if (passageStartLength(text) > 0) return _passage(stripPassageStart(text));
+    if (passageStartLength(text) > 0) {
+      await _passage(stripPassageStart(text));
+      return false;
+    }
     // Ses kaydı yalnız tek firma Gemini'yken gider (asıl kaynak odur); diğer firmalara yalnız dikte metni gider
     final useAudio = audio != null && s.settings.examDictationAudio && s.settings.examSolver == 'gemini' && reason != 'nospeech';
     if (text.isEmpty && !useAudio) {
       _set(ExamPhase.idle, 'Soru duyulmadı.');
       await _say(sayNoQuestionHeard);
-      return;
+      return false;
+    }
+    // İngilizce dikte (eski englishDictation): aynı ses İngilizce tanıyıcıdan da geçer
+    var english = '';
+    final englishOf = this.englishOf;
+    if (audio != null && s.settings.examEnglishDictation && englishOf != null) {
+      try {
+        english = (await englishOf(audio)).trim();
+      } catch (e) {
+        debugPrint('[sinav] İngilizce dikte yapılamadı: $e');
+      }
     }
     lastHeard = text;
     final expected = session.expected;
+    // Okunan soruda numara yoksa (ayar açıkken) numara sorulur; söylenen numara sorunun başına yazılır
+    if (text.isNotEmpty && s.settings.examAskMissingNumber && questionNumberIn(text, session.numberLimit) == null) {
+      final number = await _askNumber();
+      if (_cancel) {
+        _set(ExamPhase.idle, 'Durduruldu.');
+        return false;
+      }
+      if (number != null) text = numberedQuestion(text, number);
+    }
     var question = text.isEmpty ? '(dikte metni boş; ses kaydını dinle)' : text;
     final lead = session.hasPassage ? await _passageImages() : const <Uint8List>[];
     if (lead.isNotEmpty) {
@@ -761,10 +834,13 @@ class ExamFlow extends ChangeNotifier {
         if (audio != null) await File('${dir.path}/sesli_$stamp.wav').writeAsBytes(audio, flush: true);
       }
     } catch (_) {}
-    await _ask(lead, spokenSystem, spokenUserText(question, expected, hasAudio: useAudio), 'sesli', audio: useAudio ? audio : null);
+    await _ask(lead, spokenSystem, spokenUserText(question, expected, hasAudio: useAudio, english: english), 'sesli',
+        audio: useAudio ? audio : null);
+    final answered = _lastNumbers.isNotEmpty && !_cancel;
     session.passageAnswered(_lastNumbers);
     await _saveAnswersState();
     if (!_disposed) notifyListeners();
+    return answered;
   }
 
   Future<void> _dropPassage() async {

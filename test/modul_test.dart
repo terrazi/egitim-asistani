@@ -861,6 +861,7 @@ void main() {
   testWidgets('Sınav: sesle soru okuma, ortak paragraf, ne duydun, son soruyu sil (Windows ile aynı akış)', (tester) async {
     final s = await services(tester, const {
       'cloudEnabled': true, 'examReplayGap': 0, 'examAnswerGap': 0, 'examSpokenProgress': false, 'examGapNarration': false,
+      'examAskMissingNumber': false, 'examAskNextQuestion': false, // bu sınama tek soruluk eski akışı denetler (yenileri: kadraj_test)
     });
     final cfg = EngineConfig.defaults()
         .withKey(AiFirm.gemini, 'ANAHTAR')

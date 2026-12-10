@@ -582,6 +582,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          _SwitchRow('Numara okunmazsa sor', 'Okunan soruda numara yoksa “Lütfen okuduğunuz sorunun numarasını söyleyin.” denir; “sıradaki” derseniz sıradaki numara verilir.',
+              st.examAskMissingNumber, (v) async => st.setExamAskMissingNumber(v), () => setState(() {})),
+          _SwitchRow('Cevaptan sonra sonraki soruyu iste', 'Cevap okununca “Lütfen sonraki soruyu okuyun.” denir ve hemen dinlenir (“Soru oku” demeniz gerekmez).',
+              st.examAskNextQuestion, (v) async => st.setExamAskNextQuestion(v), () => setState(() {})),
+          _SwitchRow('Kesintiden sonra akıllı devam', 'Okuma yarıda kesilirse (mikrofon, arama) en son okuduğunuz cümle söylenir, oradan devam edersiniz; metinler birleştirilir.',
+              st.examSmartResume, (v) async => st.setExamSmartResume(v), () => setState(() {})),
+          _SwitchRow('İngilizce dikte de yap', 'Okunan soru İngilizce tanıyıcıdan da geçer, iki metin birlikte gider (İngilizce sorularda daha doğru). “Son cümleyi sil” derseniz son söylediğiniz silinir.',
+              st.examEnglishDictation, (v) async => st.setExamEnglishDictation(v), () => setState(() {})),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Soru okunurken sessizlik sınırı'),

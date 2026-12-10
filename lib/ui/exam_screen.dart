@@ -62,6 +62,8 @@ class _ExamScreenState extends State<ExamScreen> {
   @override
   void initState() {
     super.initState();
+    // İngilizce dikte (eski englishDictation): okunan sorunun sesi telefondaki tanıyıcıdan İngilizce olarak da geçer
+    _flow.englishOf ??= (wav) async => (await s.stt?.transcribeAs(wav, 'en')) ?? '';
     MainShell.active.addListener(_onTab);
     ExamScreen.autoScan.addListener(_onAutoScan);
     _seenAutoScan = ExamScreen.autoScan.value;
@@ -155,7 +157,8 @@ class _ExamScreenState extends State<ExamScreen> {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
       final parts = <String>[];
-      final pcm = BytesBuilder();
+      // her dinlemenin sesi ve ait olduğu söz sırası ("son cümleyi sil" son sözü sesiyle birlikte siler; metni çıkmayan ses de saklanır)
+      final chunks = <(int, Uint8List)>[];
       final silence = Duration(seconds: s.settings.examDictationSilence);
       var quietSince = DateTime.now();
       var reason = 'nospeech';
@@ -165,10 +168,11 @@ class _ExamScreenState extends State<ExamScreen> {
           break;
         }
         final mic = await s.resolveMic();
+        var heardPcm = Uint8List(0);
         final result = await stt.listenOnce(
           device: mic?.device,
           onWav: (wav) {
-            if (wav.length > 44) pcm.add(wav.sublist(44));
+            if (wav.length > 44) heardPcm = wav.sublist(44);
           },
         );
         if (cancelled()) {
@@ -177,13 +181,25 @@ class _ExamScreenState extends State<ExamScreen> {
         }
         if (result.outcome == SttOutcome.error) {
           if (parts.isEmpty) throw EngineError(result.text);
-          reason = 'done';
+          reason = 'interrupted'; // okuma yarıda kesildi (mikrofon / arama): akış kalan kısmı ister (akıllı devam)
           break;
         }
         if (result.outcome == SttOutcome.text) {
           parts.add(result.text.trim());
-          if (mounted) setState(() => _heard = parts.join(' '));
+          chunks.add((parts.length - 1, heardPcm));
           quietSince = DateTime.now();
+          if (endsWithDelete(result.text)) {
+            // "son cümleyi sil": son söz (komut ayrı söylendiyse ondan önceki söz) silinir, söylenir; okumaya devam edilir
+            final (keep, notice) = deleteLastSentence(parts);
+            parts.removeRange(keep, parts.length);
+            chunks.removeWhere((c) => c.$1 >= keep);
+            if (mounted) setState(() => _heard = parts.join(' '));
+            try {
+              await s.tts?.speak(notice);
+            } catch (_) {}
+            continue;
+          }
+          if (mounted) setState(() => _heard = parts.join(' '));
           if (endsWithCancel(result.text)) {
             reason = 'cancelled'; // "soruyu iptal et", "soruyu atla", "paragrafı iptal et" (akış hangisi olduğuna bakar)
             break;
@@ -192,10 +208,16 @@ class _ExamScreenState extends State<ExamScreen> {
             reason = 'word';
             break;
           }
-        } else if (DateTime.now().difference(quietSince) >= silence) {
+        } else {
+          if (heardPcm.isNotEmpty) chunks.add((parts.length, heardPcm));
+          if (DateTime.now().difference(quietSince) < silence) continue;
           reason = parts.isEmpty ? 'nospeech' : 'done';
           break;
         }
+      }
+      final pcm = BytesBuilder();
+      for (final c in chunks) {
+        pcm.add(c.$2);
       }
       return (parts.join(' '), pcm.isEmpty ? null : wavFromPcm(pcm.takeBytes()), reason);
     } finally {

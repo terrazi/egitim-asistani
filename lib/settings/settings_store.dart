@@ -320,6 +320,22 @@ class SettingsStore extends ChangeNotifier {
   int get examDictationSilence => (_p.getInt('examDictationSilence') ?? 15).clamp(3, 60).toInt();
   Future<void> setExamDictationSilence(int v) => _setInt('examDictationSilence', v.clamp(3, 60).toInt());
 
+  /// Okunan soruda numara yoksa numara sorulur (eski askMissingNumber; varsayılan açık).
+  bool get examAskMissingNumber => _p.getBool('examAskMissingNumber') ?? true;
+  Future<void> setExamAskMissingNumber(bool v) => _setBool('examAskMissingNumber', v);
+
+  /// Sesle okunan sorunun cevabından sonra "Lütfen sonraki soruyu okuyun" denir ve dinlenir (eski askNextQuestion; varsayılan açık).
+  bool get examAskNextQuestion => _p.getBool('examAskNextQuestion') ?? true;
+  Future<void> setExamAskNextQuestion(bool v) => _setBool('examAskNextQuestion', v);
+
+  /// Okuma yarıda kesilirse en son okunan cümle söylenir, oradan devam edilir (eski smartResume; varsayılan açık).
+  bool get examSmartResume => _p.getBool('examSmartResume') ?? true;
+  Future<void> setExamSmartResume(bool v) => _setBool('examSmartResume', v);
+
+  /// Okunan soru İngilizce tanıyıcıdan da geçer (eski englishDictation; varsayılan açık).
+  bool get examEnglishDictation => _p.getBool('examEnglishDictation') ?? true;
+  Future<void> setExamEnglishDictation(bool v) => _setBool('examEnglishDictation', v);
+
   /// Taramada süre anonsu (10 sn'de bir) ve 30 sn'lik sayfa denetimi; kapalıyken kalan süre 30 ve 10 sn'de söylenir.
   /// Tek soru çekiminden önce sesle konumlandırma: kadraj sesle tarif edilir, uygun olunca çekim başlar.
   bool get examGuidance => _p.getBool('examGuidance') ?? false;

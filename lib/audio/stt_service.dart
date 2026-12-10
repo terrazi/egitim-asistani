@@ -181,6 +181,26 @@ class SttService {
     }
   }
 
+  /// Aynı kaydı başka dilde metne çevirir (İngilizce dikte; eski englishDictation). Model bu iş için o dille kurulur, sonra eski dile
+  /// döner (bir sonraki dinlemede yeniden kurulur). Uzun kayıt 25 saniyelik parçalar hâlinde çözülür. Çözülemezse ''.
+  Future<String> transcribeAs(Uint8List wav, String language) async {
+    final dir = await Directory.systemTemp.createTemp('ea_dil');
+    final path = '${dir.path}/kayit.wav';
+    try {
+      await File(path).writeAsBytes(wav, flush: true);
+      final worker = await _ensureReady();
+      final raw = await worker.call('recognizeAs', {'path': path, 'language': language});
+      if (releaseAfterUse) unawaited(_releaseWorker());
+      return cleanTranscript('${raw ?? ''}');
+    } catch (_) {
+      return '';
+    } finally {
+      try {
+        await dir.delete(recursive: true); // ham ses saklanmaz
+      } catch (_) {}
+    }
+  }
+
   /// Ses seviyesine bakarak konuşmanın bitişini bekler. Gürültü tabanı
   /// sürekli ölçülür; böylece sessiz odada da gürültülü sınıfta da çalışır.
   /// Dönüş: konuşma algılandı mı?
@@ -326,6 +346,29 @@ void _sttWorkerMain(SendPort main) {
           return decode(tr, samples, wave.sampleRate);
         } finally {
           tr.free();
+        }
+
+      case 'recognizeAs':
+        // Başka dilde (İngilizce dikte): geçici tanıyıcı; asıl dil bir sonraki 'recognize' isteğinde yeniden kurulur
+        final a = config;
+        if (a == null) throw StateError('Konuşma tanıma modeli hazır değil.');
+        final m = arg as Map;
+        final wave = sherpa.readWave(m['path'] as String);
+        if (wave.samples.isEmpty) return '';
+        recognizer?.free();
+        recognizer = null;
+        final other = create(a, (m['language'] as String?) ?? 'en');
+        try {
+          final step = wave.sampleRate * 25;
+          final texts = <String>[];
+          for (var start = 0; start < wave.samples.length; start += step) {
+            final end = start + step < wave.samples.length ? start + step : wave.samples.length;
+            final part = Float32List.sublistView(wave.samples, start, end);
+            texts.add(decode(other, padForWhisper(part, wave.sampleRate), wave.sampleRate).trim());
+          }
+          return texts.where((t) => t.isNotEmpty).join(' ');
+        } finally {
+          other.free();
         }
 
       case 'free':
