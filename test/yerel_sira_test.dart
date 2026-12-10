@@ -260,6 +260,16 @@ void main() {
     expect(seen.single.$2, isTrue);
     expect(seen.single.$3, isTrue);
     expect(out!.model.label, 'Gemini X');
+    expect(out.notes, contains('Yerel model cevap veremedi: cevap satırı yok'), reason: 'neden önce cevap vermediği nota yazılır');
+  });
+
+  testWidgets('ilk sırada: soru yazısı okunamadıysa ötekinin cevabına not düşülür', (tester) async {
+    final s = await services(tester, const {'localMode': 'first'});
+    cloud(s, option: 'A');
+    local(s, 'Soru 1, B');
+    final (out, _, _) = await solve(tester, s, localText: () async => '');
+    expect(out!.model.label, 'Gemini X');
+    expect(out.notes, contains(localNoteNoText));
   });
 
   testWidgets('kapalı ya da model kurulu değil: yerel model kullanılmaz', (tester) async {

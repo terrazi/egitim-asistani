@@ -454,6 +454,7 @@ class AppServices {
     RaceAnswer? local;
     (RaceAnswer, bool)? pending;
     RaceAnswer? lastOut;
+    var localError = '';
 
     void emit(RaceAnswer a, bool speak) {
       final first = !shown;
@@ -468,6 +469,8 @@ class AppServices {
         final (_, diffs) = compareAnswers(_pairs(reply), _pairs(l));
         out = reply.withNotes([...reply.notes, localFmt(diffs.isNotEmpty ? localNoteFirstChanged : localNoteFirstSame, reply.model.label)]);
         speak = diffs.isNotEmpty && reread;
+      } else if (lastOut == null && localError.isNotEmpty && !reply.notes.contains(localError)) {
+        out = reply.withNotes([...reply.notes, localError]); // yerel model neden önce cevap vermedi
       }
       lastOut = out;
       emit(out, speak);
@@ -492,6 +495,7 @@ class AppServices {
       local = l;
     } catch (le) {
       debugPrint('[yerel] ilk sirada yerel model cevap veremedi: ${_errorText(le)}');
+      localError = _errorText(le);
     }
     localDone = true;
     final p = pending;
