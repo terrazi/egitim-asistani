@@ -24,9 +24,12 @@ import 'rag/embedder.dart';
 import 'rag/example_bank.dart';
 import 'rag/index_store.dart';
 import 'rag/library.dart';
+import 'rag/llm_engine.dart' show ChatTurn, TurnRole;
+import 'rag/local_mode.dart';
 import 'rag/retriever.dart';
 import 'rag/solver.dart';
 import 'settings/settings_store.dart';
+import 'sinav/exam_answers.dart' show answersPart, isNoQuestion, parseAnswerLines;
 import 'sinav/exam_prompts.dart' show sourceInstruction;
 import 'sinav/exam_sources.dart';
 import 'sinav/jpeg_pdf.dart' show jpegsToPdf;
@@ -273,9 +276,207 @@ class AppServices {
   /// modellerine sırayla mı?
   bool get examRace => settings.examSolver == 'multi';
 
-  /// Sınav sorusunu ayara göre sorar: çokluysa yarış (ilk cevap hemen, üst sıradaki gelince güncellenir),
-  /// tek firmaysa modeller sırayla. [onAnswer] her geçerli cevapta çağrılır.
+  // ------------------------------------------------------------- yerel yapay zeka (listede)
+
+  /// Yerel modelin yapay zeka listesindeki yeri; model kurulu değilse 'off' (Windows: AnswerService.local_mode).
+  String get localMode => effectiveLocalMode(settings.localMode, llm != null || localChat != null);
+
+  /// Yerel modelin cevaplarında görünen "model" (üstünlük sırası her zaman ötekilerin altında).
+  static const AiModel localAiModel = AiModel(firm: AiFirm.modal, id: 'yerel', name: localName, rank: 99);
+
+  /// Sınama için yerel modelin yerine geçen işlev (sistem talimatı, istem) -> ham cevap.
+  Future<String> Function(String system, String prompt)? localChat;
+
+  static String _errorText(Object e) => e is EngineError ? e.message : '$e';
+
+  /// Yerel modelin cevabı (Windows: _local_reply). Soru yazısı yoksa ya da model cevap veremezse EngineError (status -2).
+  Future<RaceAnswer> _localReply(Future<String?> Function() localText, int? expected, bool Function()? cancelled) async {
+    if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
+    String? text;
+    try {
+      text = await localText();
+    } catch (e) {
+      debugPrint('[yerel] soru yazisi alinamadi: $e');
+      text = null;
+    }
+    if (text == null || text.trim().isEmpty) throw const EngineError(localNoteNoText, status: -2);
+    final prompt = localExamPrompt(text, expected, settings.examExtraInstruction);
+    final began = DateTime.now();
+    String raw;
+    try {
+      final fake = localChat;
+      final engine = llm;
+      if (fake != null) {
+        raw = await fake(localExamSystem, prompt);
+      } else if (engine == null) {
+        throw const EngineError('model kurulu değil');
+      } else {
+        raw = await engine
+            .chat([ChatTurn(TurnRole.system, localExamSystem), ChatTurn(TurnRole.user, prompt)], maxTokens: 160, temperature: 0.1)
+            .join();
+      }
+    } catch (e) {
+      throw EngineError(localFmt(localNoteFailed, _errorText(e)), status: -2);
+    }
+    if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
+    final clean = cleanLocalAnswers(raw, expected);
+    final answers = parseAnswerLines(answersPart(clean));
+    if (answers.isEmpty && !isNoQuestion(clean)) throw EngineError(localFmt(localNoteFailed, 'cevap satırı yok'), status: -2);
+    debugPrint('[yerel] yerel model cevapladi: ${answers.length} soru, ${DateTime.now().difference(began).inSeconds} sn');
+    return RaceAnswer(localAiModel, clean);
+  }
+
+  static List<(int?, String)> _pairs(RaceAnswer r) => [for (final a in parseAnswerLines(answersPart(r.text))) (a.number, a.option)];
+
+  /// Sınav sorusunu yapay zeka listesine göre sorar: öteki modeller (tek firma ya da çoklu) ve yerel model ([localMode]).
+  /// [localText]: yerel modele verilecek soru yazısını veren işlev (yalnız gerekince çağrılır); null ise yerel model kullanılmaz.
+  /// [expected]: numarası okunamayan ilk sorunun numarası (yerel model için). Windows: AnswerService.ask.
   Future<RaceAnswer> solveSinav(
+    Future<String> Function(AiModel model) ask, {
+    void Function(RaceAnswer answer, {required bool first, required bool speak})? onAnswer,
+    bool Function()? cancelled,
+    bool Function(String text)? valid,
+    bool reread = true,
+    Future<String?> Function()? localText,
+    int? expected,
+  }) async {
+    final mode = localText == null ? 'off' : localMode;
+    Future<RaceAnswer> cloud(void Function(RaceAnswer answer, {required bool first, required bool speak})? update) =>
+        _solveCloud(ask, onAnswer: update, cancelled: cancelled, valid: valid, reread: reread);
+    if (mode == 'off') return cloud(onAnswer);
+    if (mode == 'fallback') {
+      try {
+        return await cloud(onAnswer);
+      } catch (e, st) {
+        if (cancelled?.call() ?? false) rethrow;
+        final RaceAnswer local;
+        try {
+          local = await _localReply(localText!, expected, cancelled);
+        } catch (le) {
+          debugPrint('[yerel] ötekiler cevap veremedi, yerel model de veremedi: ${_errorText(le)}');
+          Error.throwWithStackTrace(e, st);
+        }
+        final out = local.withNotes([localNoteFallback, 'Ötekilerin hatası: ${_errorText(e)}']);
+        onAnswer?.call(out, first: true, speak: true);
+        return out;
+      }
+    }
+    if (mode == 'last') return _solveLocalLast(cloud, onAnswer, cancelled, localText!, expected);
+    return _solveLocalFirst(cloud, onAnswer, cancelled, localText!, expected);
+  }
+
+  /// Son sırada: önce ötekiler (cevap hemen okunur), sonra yerel model; farklı dediği sorular nota ve [RaceAnswer.localSay]'e eklenir.
+  /// Ötekiler cevap veremezse yerel modelin cevabı kullanılır.
+  Future<RaceAnswer> _solveLocalLast(
+    Future<RaceAnswer> Function(void Function(RaceAnswer answer, {required bool first, required bool speak})? update) cloud,
+    void Function(RaceAnswer answer, {required bool first, required bool speak})? onAnswer,
+    bool Function()? cancelled,
+    Future<String?> Function() localText,
+    int? expected,
+  ) async {
+    var streamed = false;
+    RaceAnswer reply;
+    try {
+      reply = await cloud((a, {required bool first, required bool speak}) {
+        streamed = true;
+        onAnswer?.call(a, first: first, speak: speak);
+      });
+    } catch (e, st) {
+      if (cancelled?.call() ?? false) rethrow;
+      final RaceAnswer local;
+      try {
+        local = await _localReply(localText, expected, cancelled);
+      } catch (_) {
+        Error.throwWithStackTrace(e, st);
+      }
+      final out = local.withNotes([localNoteFallback, 'Ötekilerin hatası: ${_errorText(e)}']);
+      onAnswer?.call(out, first: true, speak: true);
+      return out;
+    }
+    if (!streamed) onAnswer?.call(reply, first: true, speak: true);
+    final RaceAnswer local;
+    try {
+      local = await _localReply(localText, expected, cancelled);
+    } catch (le) {
+      return reply.withNotes([...reply.notes, _errorText(le)]);
+    }
+    final (same, diffs) = compareAnswers(_pairs(reply), _pairs(local));
+    return reply.withNotes([...reply.notes, localDifferenceNote(same, diffs)], localSay: localDifferenceSpoken(diffs));
+  }
+
+  /// İlk sırada: ötekiler arka planda sorulurken yerel modelin cevabı önce okunur; ötekilerin cevabı gelince cevap yenilenir
+  /// (farklıysa ve "cevap değişince yeniden sesli oku" açıksa yeniden okunur).
+  Future<RaceAnswer> _solveLocalFirst(
+    Future<RaceAnswer> Function(void Function(RaceAnswer answer, {required bool first, required bool speak})? update) cloud,
+    void Function(RaceAnswer answer, {required bool first, required bool speak})? onAnswer,
+    bool Function()? cancelled,
+    Future<String?> Function() localText,
+    int? expected,
+  ) async {
+    final reread = settings.engines.raceReread;
+    var shown = false;
+    var localDone = false;
+    RaceAnswer? local;
+    (RaceAnswer, bool)? pending;
+    RaceAnswer? lastOut;
+
+    void emit(RaceAnswer a, bool speak) {
+      final first = !shown;
+      shown = true;
+      onAnswer?.call(a, first: first, speak: speak);
+    }
+
+    void forward(RaceAnswer reply, bool speak) {
+      var out = reply;
+      final l = local;
+      if (l != null) {
+        final (_, diffs) = compareAnswers(_pairs(reply), _pairs(l));
+        out = reply.withNotes([...reply.notes, localFmt(diffs.isNotEmpty ? localNoteFirstChanged : localNoteFirstSame, reply.model.label)]);
+        speak = diffs.isNotEmpty && reread;
+      }
+      lastOut = out;
+      emit(out, speak);
+    }
+
+    RaceAnswer? cloudReply;
+    Object? cloudError;
+    final cloudDone = cloud((a, {required bool first, required bool speak}) {
+      if (!localDone) {
+        pending = (a, speak);
+        return;
+      }
+      forward(a, speak);
+    }).then<void>((r) {
+      cloudReply = r;
+    }, onError: (Object e) {
+      cloudError = e;
+    });
+    try {
+      final l = (await _localReply(localText, expected, cancelled)).withNotes([localNoteFirst]);
+      emit(l, true);
+      local = l;
+    } catch (le) {
+      debugPrint('[yerel] ilk sirada yerel model cevap veremedi: ${_errorText(le)}');
+    }
+    localDone = true;
+    final p = pending;
+    pending = null;
+    if (p != null) forward(p.$1, p.$2);
+    await cloudDone;
+    if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
+    final reply = cloudReply;
+    if (reply != null) {
+      if (lastOut == null) forward(reply, true); // cevap akışla gelmedi
+      return lastOut!;
+    }
+    final l = local;
+    if (l != null) return l.withNotes([...l.notes, 'Öteki modeller cevap veremedi: ${_errorText(cloudError ?? 'bilinmeyen hata')}']);
+    throw cloudError ?? const EngineError('Yapay zeka cevap vermedi.');
+  }
+
+  /// Öteki modellere (yerel model olmadan) sorar: çokluysa yarış (ilk cevap hemen, üst sıradaki gelince güncellenir),
+  /// tek firmaysa modeller sırayla. [onAnswer] her geçerli cevapta çağrılır.
+  Future<RaceAnswer> _solveCloud(
     Future<String> Function(AiModel model) ask, {
     void Function(RaceAnswer answer, {required bool first, required bool speak})? onAnswer,
     bool Function()? cancelled,

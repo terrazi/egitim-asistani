@@ -814,9 +814,18 @@ String sinavOrderTag(AiModel m) => '${m.name}|${m.id}';
 
 /// Yarışta bir modelin cevabı.
 class RaceAnswer {
-  const RaceAnswer(this.model, this.text);
+  const RaceAnswer(this.model, this.text, {this.notes = const [], this.localSay = ''});
   final AiModel model;
   final String text;
+
+  /// Cevabın notları (yerel model: kimin cevapladığı, farklı dediği sorular; Windows: Reply.notes).
+  final List<String> notes;
+
+  /// "Son sırada" yerel modelin farklı dediği sorular (söylenecek cümle; Windows: Reply.local_say).
+  final String localSay;
+
+  RaceAnswer withNotes(List<String> notes, {String? localSay}) =>
+      RaceAnswer(model, text, notes: notes, localSay: localSay ?? this.localSay);
 }
 
 /// [models] listesine AYNI ANDA sorar (Sınav).

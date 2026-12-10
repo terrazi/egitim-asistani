@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../rag/cloud_engines.dart';
+import '../rag/local_mode.dart' show localName, localModeLabels;
 import 'widgets.dart';
 
 /// Ayarlar > Yapay zeka firmaları ve modelleri.
@@ -137,6 +138,7 @@ class _EnginesScreenState extends State<EnginesScreen> {
             ),
           ),
           for (final firm in AiFirm.values) _firm(firm),
+          _localCard(theme),
           const SizedBox(height: 8),
           Text('Sınav: birden çok model aynı anda', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
@@ -174,6 +176,48 @@ class _EnginesScreenState extends State<EnginesScreen> {
             max: 600,
             step: 5,
             onChanged: (v) => _save(_cfg.withRace(waitSeconds: v)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Yerel model (telefondaki dil modeli) listede: yeri kullanıcı seçer (Windows: Ayarlar > Yapay zeka > Yerel model).
+  Widget _localCard(ThemeData theme) {
+    final mode = s.settings.localMode;
+    final ready = s.llm != null;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: ExpansionTile(
+        key: const Key('localModel'),
+        title: const Text(localName),
+        subtitle: Text('${localModeLabels[mode]}${ready ? '' : ' · model kurulu değil'}'),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        children: [
+          Text('Yerel yapay zekanın sırası', style: theme.textTheme.titleSmall),
+          DropdownButton<String>(
+            key: const Key('localMode'),
+            isExpanded: true,
+            value: mode,
+            items: [
+              for (final m in const ['fallback', 'first', 'last', 'off'])
+                DropdownMenuItem(value: m, child: Text(localModeLabels[m]!, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) async {
+              if (v == null) return;
+              await s.settings.setLocalMode(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          Text(
+            'İlk sırada: önce yerel modelin cevabı okunur; ötekilerin cevabı gelince cevap onunla yenilenir (farklıysa yeniden okunur). '
+            'Son sırada: önce ötekilerin cevabı okunur, en son yerel modelin cevabı beklenir ve farklı dediği sorular söylenir. '
+            'Yalnız ötekilere ulaşılamazsa: internet ya da anahtar yoksa yerel model cevaplar. Sınav ve Eğitim bölümlerinde geçerlidir.\n\n'
+            'Yerel model resim göremez: kameradan gelen sorunun telefonda okunan yazısını, PDF\'in yazısını ya da sesle okunan soruyu '
+            'çözer; şekilli, grafikli sorularda ya da yazısı okunamayan karede cevap veremez. İnternetteki modellerden zayıftır.\n\n'
+            '${ready ? 'Model: ${s.models?.llmName ?? ''}.' : 'Model kurulu değil: Ayarlar > Model paketi bölümünden kurun.'} '
+            'Ayarlar > Telefondaki model > “Yapay zeka açıklasın” kapalıysa Eğitim\'de yerel model öğretmen olarak kullanılmaz.',
+            style: theme.textTheme.bodySmall,
           ),
         ],
       ),

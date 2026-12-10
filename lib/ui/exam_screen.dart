@@ -67,6 +67,12 @@ class _ExamScreenState extends State<ExamScreen> {
     super.initState();
     // İngilizce dikte (eski englishDictation): okunan sorunun sesi telefondaki tanıyıcıdan İngilizce olarak da geçer
     _flow.englishOf ??= (wav) async => (await s.stt?.transcribeAs(wav, 'en')) ?? '';
+    // Yerel model resim göremez: kameradan gelen sorunun yazısı telefondaki yazı tanımayla okunup ona verilir
+    _flow.ocrReader ??= (jpeg) async {
+      final info = jpegInfo(jpeg);
+      if (info == null) return null;
+      return s.ocr.readSight(jpeg, info.$1, info.$2);
+    };
     // Kestirmeler (iPhone; eski Sesli Kontrol): elle çalıştırma ve çekimden sonra internete dönüş
     if (Platform.isIOS) {
       _flow.runShortcutStep ??= (step) async {

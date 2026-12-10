@@ -8,6 +8,7 @@ import '../core/system_channel.dart';
 import '../rag/cloud_engines.dart';
 import '../rag/learn_deck.dart';
 import '../rag/llm_engine.dart';
+import '../rag/local_mode.dart' show localName, localTutorPosition;
 import '../rag/question_import.dart';
 import 'widgets.dart';
 
@@ -261,10 +262,18 @@ class _LearnScreenState extends State<LearnScreen> {
     return 'Soru: ${q.stem}\n$opts';
   }
 
-  /// Öğretmene (seçili yapay zekaya) sorar. Sıra: Ayarlar'da Eğitim için
-  /// işaretli modeller (üstünlük sırasıyla) → Modal (kendi materyalin) →
-  /// telefondaki model. Dönüş: (cevap, cevaplayan); hiçbiri yoksa null.
+  /// Yerel modelin öğretmen sırasındaki yeri: 'first', 'last' ya da null (Ayarlar > Yapay zeka firmaları > Yerel model; Windows:
+  /// tutor_position). Telefonda "Yapay zeka açıklasın" kapalıysa yerel model öğretmen olarak kullanılmaz (eski davranış).
+  String? get _localPosition => s.settings.aiAnswers ? localTutorPosition(s.localMode) : null;
+
+  /// Öğretmene (seçili yapay zekaya) sorar. Sıra: Ayarlar'da Eğitim için işaretli modeller (üstünlük sırasıyla) → Modal (kendi
+  /// materyalin); yerel model ayardaki yerine göre önce ya da sona eklenir. Dönüş: (cevap, cevaplayan); hiçbiri yoksa null.
   Future<({String text, String by})?> _tutor(String prompt) async {
+    final position = _localPosition;
+    if (position == 'first') {
+      final local = await _localTutor(prompt);
+      if (local != null) return local;
+    }
     final models = s.activeModels(AiScope.egitim);
     if (models.isNotEmpty) {
       try {
@@ -278,20 +287,25 @@ class _LearnScreenState extends State<LearnScreen> {
         if (a.displayText.trim().isNotEmpty) return (text: a.displayText.trim(), by: 'Modal (kendi materyalin)');
       } catch (_) {}
     }
+    if (position == 'last') return _localTutor(prompt);
+    return null;
+  }
+
+  /// Telefondaki modelin (yerel model, internetsiz) açıklaması; veremezse null.
+  Future<({String text, String by})?> _localTutor(String prompt) async {
     final llm = s.llm;
-    if (llm != null && s.settings.aiAnswers) {
-      try {
-        final buf = StringBuffer();
-        await for (final piece in llm.chat(
-          [const ChatTurn(TurnRole.system, egitimSystem), ChatTurn(TurnRole.user, prompt)],
-          maxTokens: 320,
-        )) {
-          buf.write(piece);
-        }
-        final text = stripReasoning(buf.toString());
-        if (text.isNotEmpty) return (text: text, by: 'Telefondaki model (çevrimdışı)');
-      } catch (_) {}
-    }
+    if (llm == null) return null;
+    try {
+      final buf = StringBuffer();
+      await for (final piece in llm.chat(
+        [const ChatTurn(TurnRole.system, egitimSystem), ChatTurn(TurnRole.user, prompt)],
+        maxTokens: 320,
+      )) {
+        buf.write(piece);
+      }
+      final text = stripReasoning(buf.toString());
+      if (text.isNotEmpty) return (text: text, by: '$localName (çevrimdışı)');
+    } catch (_) {}
     return null;
   }
 
@@ -516,10 +530,12 @@ class _LearnScreenState extends State<LearnScreen> {
 
   /// Açıklamayı kimin yapacağı (ekranda bilgi olarak gösterilir).
   String get _tutorName {
+    final position = s.llm == null ? null : _localPosition;
+    if (position == 'first') return '$localName (çevrimdışı), sonra ötekiler';
     final models = s.activeModels(AiScope.egitim);
     if (models.isNotEmpty) return models.first.label;
     if (s.cloudReady) return 'Modal (kendi materyalin)';
-    if (s.llm != null && s.settings.aiAnswers) return 'Telefondaki model (çevrimdışı)';
+    if (position == 'last') return '$localName (çevrimdışı)';
     return 'yok (Ayarlar > Yapay zeka firmaları)';
   }
 

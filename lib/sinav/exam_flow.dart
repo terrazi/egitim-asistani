@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import '../app_services.dart';
 import '../core/system_channel.dart';
 import '../rag/cloud_engines.dart';
+import '../rag/local_mode.dart' show ocrJoin;
 import 'exam_answers.dart';
 import 'exam_frames.dart';
 import 'exam_prompts.dart';
@@ -866,8 +867,11 @@ class ExamFlow extends ChangeNotifier {
         if (audio != null) await File('${dir.path}/sesli_$stamp.wav').writeAsBytes(audio, flush: true);
       }
     } catch (_) {}
+    // Yerel model sesle okunan metni çözer (metin yoksa kullanılmaz)
+    String? local = text.isEmpty ? null : question;
+    if (local != null && english.isNotEmpty) local = '$question\n(İngilizce tanıyıcı: $english)';
     await _ask(lead, spokenSystem, spokenUserText(question, expected, hasAudio: useAudio, english: english), 'sesli',
-        audio: useAudio ? audio : null);
+        audio: useAudio ? audio : null, localText: local == null ? null : () async => local);
     final answered = _lastNumbers.isNotEmpty && !_cancel;
     session.passageAnswered(_lastNumbers);
     await _saveAnswersState();
@@ -1636,11 +1640,36 @@ class ExamFlow extends ChangeNotifier {
     };
   }
 
+  /// Yerel model için karenin yazı tanıması (ekran verir; sınamada taklit edilir). Yoksa yerel model kameradan gelen soruyu göremez.
+  Future<QuestionSight?> Function(Uint8List jpeg)? ocrReader;
+
+  /// Yerel model için çekilen karelerin yazısı (yazı tanıma; görüntü yönü ayarına göre çevrilerek). Yazı tanıma yoksa "" (Windows: _ocr_text).
+  Future<String> _ocrText(List<Uint8List> jpegs) async {
+    final reader = ocrReader;
+    if (reader == null || jpegs.isEmpty) return '';
+    final orientation = _orientation();
+    final frames = <List<(String, double, double, double, double)>>[];
+    for (final j in jpegs) {
+      try {
+        final sight = await reader(orientation == 'normal' ? j : await _rotate(j, orientation));
+        final full = sight?.full;
+        if (full != null && full.isNotEmpty) frames.add(full);
+      } catch (e) {
+        debugPrint('[yerel] karenin yazisi okunamadi: $e');
+      }
+    }
+    final text = ocrJoin(frames);
+    debugPrint('[yerel] yerel model icin okunan yazi: ${text.length} harf, ${frames.length} kare');
+    return text;
+  }
+
   /// Tek firma sırasında: cevap satırı olan ya da "soru yok" diyen cevap geçerlidir; değilse sıradaki model denenir.
   static bool _validReply(String text) => parseAnswerLines(answersPart(text)).isNotEmpty || isNoQuestion(text);
 
   bool _modelsReady() {
-    if (s.activeModels(AiScope.sinav).isNotEmpty) return true;
+    // Yerel model listedeyse (kapalı değilse) öteki modeller girilmemiş olsa da gönderilir: cevap veremezlerse yerel model cevaplar
+    // (Windows'ta bu denetim yok; anahtar hatasında yerel modele geçilir).
+    if (s.activeModels(AiScope.sinav).isNotEmpty || s.localMode != 'off') return true;
     error = s.examRace
         ? 'Çoklu modda hiç işaretli model yok. Ayarlar > Yapay zeka bölümünde firmanın anahtarını girip en az bir '
             'modeli "Sınav" için işaretleyin (internetteki yapay zeka açık olmalı).'
@@ -2175,6 +2204,7 @@ class ExamFlow extends ChangeNotifier {
         'soru',
         video: clip,
         plain: clip == null ? null : captureText(session.expected, sel.labels.length, extra: s.settings.examExtraInstruction, passage: passage),
+        localText: () => _ocrText(bestJpegs(shots, 3)),
       );
       session.passageAnswered(_lastNumbers);
       await _saveAnswersState();
@@ -2184,7 +2214,7 @@ class ExamFlow extends ChangeNotifier {
     }
     await _say(verdict.bad ? forcedText : 'Tarama bitti. Gönderiliyor.');
     final text = pageText(session.expected, sel.labels.length, sel.labels, extra: s.settings.examExtraInstruction);
-    final sentPage = await _sendScan(images, 'page', text, 'kamera');
+    final sentPage = await _sendScan(images, 'page', text, 'kamera', localText: () => _ocrText(bestJpegs(shots, 4)));
     // Sayfanın cevaplarından sonra: aradaki atlanan sorular ve taramada tam görülmeyen sorular (eski pageMissingNote)
     if (sentPage && !_cancel) {
       final note = pageNote([..._lastNumbers]..sort(), _scanIncomplete, auto: auto);
@@ -2245,11 +2275,15 @@ class ExamFlow extends ChangeNotifier {
       final written = [for (final p in chunk) if (p.text.isNotEmpty) p.text].join('\n\n');
       if (written.isNotEmpty) text += '\n\nPDF metni:\n$written';
       final images = [for (final p in chunk) p.jpeg];
+      // Yerel model PDF'in yazı katmanını çözer (yazısız, taranmış sayfaları göremez)
+      final local = s.localMode != 'off';
       return s.solveSinav(
         _asker(docSystem, text, images),
         valid: _validReply,
         reread: false,
         cancelled: () => _cancel || stopAll,
+        localText: local ? () async => written : null,
+        expected: local && i == 0 ? firstNumber : null,
       );
     }
 
@@ -2289,6 +2323,9 @@ class ExamFlow extends ChangeNotifier {
         continue;
       }
       if (reply == null || _cancel) break;
+      for (final note in reply.notes) {
+        if (!notes.contains(note)) notes.add(note);
+      }
       final items = parseAnswerLines(answersPart(reply.text));
       if (items.isNotEmpty) {
         rows.addAll(session.record(items, origin: 'pdf', model: reply.model.label, time: _clock()));
@@ -2318,7 +2355,7 @@ class ExamFlow extends ChangeNotifier {
   /// üstünlük sırası daha yüksek model sonradan cevap verirse (ayara göre) cevap yenilenir ve yeniden okunur.
   /// Dönüş: gönderim başarısızsa hata cümlesi, değilse null. [quietFail]: hata söylenmez, çağıran ele alır (tarama saklanır).
   Future<String?> _ask(List<Uint8List> images, String system, String text, String origin,
-      {Uint8List? audio, bool quietFail = false, Uint8List? video}) async {
+      {Uint8List? audio, bool quietFail = false, Uint8List? video, Future<String?> Function()? localText}) async {
     final models = s.activeModels(AiScope.sinav);
     final megabytes = images.isEmpty ? 'okunan soru' : '${(images.fold<int>(0, (a, b) => a + b.length) / 1e6).toStringAsFixed(1)} MB';
     _lastNumbers = [];
@@ -2333,14 +2370,25 @@ class ExamFlow extends ChangeNotifier {
     var found = false;
     var reading = Future<void>.value();
     var saving = Future<void>.value();
+    final local = localText != null && s.localMode != 'off';
+    var localSay = '';
+    void takeNotes(RaceAnswer answer) {
+      for (final note in answer.notes) {
+        if (!notes.contains(note)) notes.add(note);
+      }
+    }
+
     try {
-      await s.solveSinav(
+      final result = await s.solveSinav(
         _asker(system, text, images, audio: audio, video: video),
         valid: _validReply,
         cancelled: () => _cancel,
+        localText: local ? localText : null,
+        expected: local ? session.expected : null,
         onAnswer: (answer, {required bool first, required bool speak}) {
           if (_cancel) return;
           streamed = true;
+          takeNotes(answer);
           final items = parseAnswerLines(answersPart(answer.text));
           if (items.isEmpty) return;
           found = true;
@@ -2352,6 +2400,8 @@ class ExamFlow extends ChangeNotifier {
           if (!_disposed) notifyListeners();
         },
       );
+      takeNotes(result);
+      localSay = result.localSay;
     } catch (e) {
       await reading;
       if (_cancel) {
@@ -2375,6 +2425,8 @@ class ExamFlow extends ChangeNotifier {
       await _say('Soru bulunamadı.');
       return null;
     }
+    // "Son sırada": yerel modelin farklı dediği sorular
+    if (localSay.isNotEmpty && !_cancel) await _say(localSay);
     await _say('Sıradaki soru ${session.expected}.');
     _set(ExamPhase.idle, _readyText);
     return null;
@@ -2387,8 +2439,10 @@ class ExamFlow extends ChangeNotifier {
   /// Taramayı gönderir. Gönderilemezse (internet yok, model cevap vermedi) kareleri saklanır ve hata, saklandığı bilgisiyle söylenir.
   /// Dönüş: gönderim başarılı mı.
   /// [video]: soru videosu (yalnız bu gönderimde; saklanan tarama videosuz [plain] metniyle yeniden gönderilir).
-  Future<bool> _sendScan(List<Uint8List> images, String kind, String text, String origin, {Uint8List? video, String? plain}) async {
-    final failure = await _ask(images, kind == 'capture' ? captureSystem : pageSystem, text, origin, quietFail: true, video: video);
+  Future<bool> _sendScan(List<Uint8List> images, String kind, String text, String origin,
+      {Uint8List? video, String? plain, Future<String?> Function()? localText}) async {
+    final failure =
+        await _ask(images, kind == 'capture' ? captureSystem : pageSystem, text, origin, quietFail: true, video: video, localText: localText);
     if (failure != null && plain != null) text = plain;
     if (failure == null) return !_cancel;
     final stamp = _clock('');

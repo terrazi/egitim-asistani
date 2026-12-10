@@ -389,12 +389,18 @@ class _AskScreenState extends State<AskScreen> {
           note: first ? 'Cevaplayan: ${r.model.label}' : 'Üst sıradaki ${r.model.label} ile güncellendi',
         );
     Answer? shown;
+    // Yerel model listede "ilk sırada" ya da "son sırada" ise soruya o da katılır (yazılı soruyu ya da fotoğrafın okunan yazısını çözer);
+    // "yalnız ötekilere ulaşılamazsa" yerinde yedek yol (telefondaki model) zaten kullanılır.
+    final localMode = s.localMode;
+    final withLocal = (localMode == 'first' || localMode == 'last') && q.trim().isNotEmpty;
     final winner = await s.solveSinav(
       (m) => s.askModel(m, system: sinavSystem, text: text, jpeg: image),
+      localText: withLocal ? () async => q : null,
       cancelled: () => token != _askToken,
       onAnswer: (r, {required bool first, required bool speak}) {
         if (!mounted || token != _askToken) return;
-        final a = card(r, first: first);
+        final base = card(r, first: first);
+        final a = r.notes.isEmpty ? base : cloudTextAnswer(r.text, note: '${base.note ?? ''} · ${r.notes.join(' ')}');
         shown = a;
         setState(() {
           ex.answer = a;
@@ -418,7 +424,15 @@ class _AskScreenState extends State<AskScreen> {
         }
       },
     );
-    return shown ?? card(winner, first: true);
+    final last = shown;
+    if (last == null) return card(winner, first: true);
+    // "Son sırada": yerel modelin cevabı ötekilerden sonra geldi; farkı karta not olarak eklenir
+    final extra = [for (final n in winner.notes) if (!(last.note ?? '').contains(n)) n];
+    if (extra.isEmpty || token != _askToken) return last;
+    final a = cloudTextAnswer(winner.text, note: '${last.note ?? ''} · ${extra.join(' ')}');
+    if (mounted) setState(() => ex.answer = a);
+    if (winner.localSay.isNotEmpty) onSpeak?.call(winner.localSay);
+    return a;
   }
 
   /// Cevabı beklenen soru kartı (yoksa null).

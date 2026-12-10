@@ -13,6 +13,7 @@ import '../core/exam_timer.dart';
 import '../core/system_channel.dart';
 import '../rag/answerer.dart';
 import '../rag/cloud_engines.dart';
+import '../rag/local_mode.dart' show localModeLabels;
 import '../rag/sure_vote.dart';
 import '../settings/settings_store.dart';
 import '../sinav/exam_flow.dart';
@@ -1382,10 +1383,11 @@ String _enginesSummary(SettingsStore st) {
   final e = st.engines;
   final sinav = e.active(AiScope.sinav).length;
   final egitim = e.active(AiScope.egitim).length;
+  final local = 'Yerel model: ${(localModeLabels[st.localMode] ?? '').split(' (').first.toLowerCase()}';
   if (sinav == 0 && egitim == 0) {
-    return 'Gemini, Claude, ChatGPT, Modal: anahtarını gir, modelleri Sınav ve Eğitim için işaretle';
+    return 'Gemini, Claude, ChatGPT, Modal: anahtarını gir, modelleri Sınav ve Eğitim için işaretle · $local';
   }
-  return 'Sınav: $sinav model · Eğitim: $egitim model işaretli';
+  return 'Sınav: $sinav model · Eğitim: $egitim model işaretli · $local';
 }
 
 class _Header extends StatelessWidget {

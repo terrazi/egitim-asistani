@@ -7,6 +7,7 @@ import '../camera/camera_source.dart';
 import '../rag/answerer.dart' show AnswerLength;
 import '../core/exam_timer.dart';
 import '../rag/cloud_engines.dart';
+import '../rag/local_mode.dart' show localModes, localDefaultMode;
 import '../sinav/shortcuts.dart' show shortcutPresets;
 
 /// Kullanıcının cihaz ve kullanım seçimleri (telefonda kalıcı).
@@ -656,6 +657,18 @@ class SettingsStore extends ChangeNotifier {
 
   Future<void> setExamSolver(String v) async {
     await _p.setString('examSolver', examSolvers.contains(v) ? v : 'gemini');
+    notifyListeners();
+  }
+
+  /// Yerel yapay zekanın (telefondaki dil modeli) yapay zeka listesindeki yeri (Windows: local_mode): 'off' kapalı, 'first' ilk sırada,
+  /// 'last' son sırada, 'fallback' yalnız ötekilere ulaşılamazsa (varsayılan). Sınav ve Eğitim bölümlerinde geçerli.
+  String get localMode {
+    final v = _p.getString('localMode');
+    return localModes.contains(v) ? v! : localDefaultMode;
+  }
+
+  Future<void> setLocalMode(String v) async {
+    await _p.setString('localMode', localModes.contains(v) ? v : localDefaultMode);
     notifyListeners();
   }
 
