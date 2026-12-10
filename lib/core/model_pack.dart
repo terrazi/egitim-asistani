@@ -128,7 +128,9 @@ class ModelPack {
     final dir = await installDir();
     await Directory(dir).create(recursive: true);
     if (Platform.isAndroid) {
-      await SystemChannel.importModelPack([for (final p in parts) p.uri], dir);
+      // Parçalar ad sırasıyla (.001, .002 …) tek akış olarak açılır; dosya seçici seçim sırasıyla verebilir
+      final ordered = [...parts]..sort((a, b) => a.name.compareTo(b.name));
+      await SystemChannel.importModelPack([for (final p in ordered) p.uri], dir);
     } else {
       // iPhone: paket yerinde (kopyalanmadan) okunur; ilerleme ekrana iletilir.
       final paths = [for (final p in parts) p.uri.startsWith('file://') ? Uri.parse(p.uri).toFilePath() : p.uri]
