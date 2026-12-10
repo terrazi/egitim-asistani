@@ -130,6 +130,30 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Yalnız emin olduklarını cevapla (yerel yapay zeka): test sorusu şıklar kaydırılarak [localSureRuns] kez çözülür; en az
+  /// [localSureAgree] çözümde aynı şık çıkmazsa soru bırakılır ("Emin değilim").
+  bool get localSureOnly => _p.getBool('localSureOnly') ?? false;
+  Future<void> setLocalSureOnly(bool v) async {
+    await _p.setBool('localSureOnly', v);
+    notifyListeners();
+  }
+
+  int get localSureRuns => _p.getInt('localSureRuns') ?? 3;
+  int get localSureAgree => _p.getInt('localSureAgree') ?? 3;
+  Future<void> setLocalSure(int runs, int agree) async {
+    final r = runs.clamp(2, 7).toInt();
+    await _p.setInt('localSureRuns', r);
+    await _p.setInt('localSureAgree', agree.clamp(1, r).toInt());
+    notifyListeners();
+  }
+
+  /// Son "Yerel yapay zekayı sına" sonucu (ayarlarda gösterilir).
+  String get localTestSummary => _p.getString('localTestSummary') ?? '';
+  Future<void> setLocalTestSummary(String v) async {
+    await _p.setString('localTestSummary', v);
+    notifyListeners();
+  }
+
   /// Söz kesme: sohbet modunda asistan konuşurken kullanıcı araya girerse
   /// okuma durur ve dinlenir ("devam et" denirse kaldığı yerden sürer).
   bool get bargeIn => _p.getBool('bargeIn') ?? true;

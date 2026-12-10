@@ -12,12 +12,14 @@ import '../camera/uvc_camera_source.dart';
 import '../core/exam_timer.dart';
 import '../rag/answerer.dart';
 import '../rag/cloud_engines.dart';
+import '../rag/sure_vote.dart';
 import '../settings/settings_store.dart';
 import '../sinav/exam_flow.dart';
 import '../sinav/exam_say.dart';
 import 'camera_screen.dart';
 import 'engines_screen.dart';
 import 'library_section.dart';
+import 'model_test_screen.dart';
 import 'setup_screen.dart';
 import 'sources_screen.dart';
 import 'widgets.dart';
@@ -278,7 +280,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }
                   : null,
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Yalnız emin olduklarını cevapla'),
+              subtitle: Text('Test sorusu şıkların yerleri kaydırılarak ${st.localSureRuns} kez çözülür; en az ${st.localSureAgree} '
+                  'çözümde aynı şık çıkmazsa "Emin değilim" denir ve soru bırakılır. Küçük model yanlış cevapta da emin konuşur; '
+                  'bu ayar güveni dışarıdan ölçer. Cevap ${st.localSureRuns} kat geç gelir.'),
+              value: st.localSureOnly,
+              onChanged: st.aiAnswers
+                  ? (v) async {
+                      await st.setLocalSureOnly(v);
+                      if (mounted) setState(() {});
+                    }
+                  : null,
+            ),
+            if (st.localSureOnly)
+              DropdownButton<(int, int)>(
+                value: sureChoices.contains((st.localSureRuns, st.localSureAgree)) ? (st.localSureRuns, st.localSureAgree) : null,
+                hint: Text('${st.localSureRuns} kez çöz, en az ${st.localSureAgree} tanesi aynıysa cevapla'),
+                isExpanded: true,
+                items: [for (final c in sureChoices) DropdownMenuItem(value: c, child: Text(sureChoiceLabel(c)))],
+                onChanged: (c) async {
+                  if (c == null) return;
+                  await st.setLocalSure(c.$1, c.$2);
+                  if (mounted) setState(() {});
+                },
+              ),
             const SizedBox(height: 4),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Yerel yapay zekayı sına'),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ModelTestScreen(services: s)));
+                if (mounted) setState(() {});
+              },
+            ),
+            Text(
+              st.localTestSummary.isEmpty
+                  ? 'Cevabı bilinen sorularla (programın özgün soruları ve kendi soru dosyaların) kaçını doğru bildiğini ölçer; '
+                      '"Yalnız emin olduklarını cevapla" için uygun ayarı önerir.'
+                  : 'Son sınama: ${st.localTestSummary}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
             const Text('Cevap uzunluğu'),
             const SizedBox(height: 6),
             SegmentedButton<AnswerLength>(

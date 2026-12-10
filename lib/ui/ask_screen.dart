@@ -7,6 +7,7 @@ import '../app_services.dart';
 import '../audio/stt_service.dart';
 import '../audio/barge_in.dart';
 import '../audio/interrupt.dart';
+import '../core/turkish_text.dart' show forSpeech;
 import '../rag/answerer.dart';
 import '../rag/cloud_answerer.dart';
 import '../rag/cloud_engines.dart';
@@ -18,6 +19,7 @@ import '../rag/llm_engine.dart';
 import '../rag/mistakes.dart';
 import '../rag/question_parser.dart';
 import '../rag/solver.dart';
+import '../rag/sure_vote.dart';
 import 'camera_screen.dart';
 import 'widgets.dart';
 
@@ -246,8 +248,12 @@ class _AskScreenState extends State<AskScreen> {
 
   void _cancelAll() {
     s.answerer.cancel();
+    _voter?.stop();
     s.solver.cancel();
   }
+
+  /// "Yalnız emin olduklarını cevapla": süren yeniden çözümler.
+  SureVoter? _voter;
 
   Future<void> _ask(String question, {bool fromVoice = false, Uint8List? image}) async {
     final q = question.trim();
@@ -444,6 +450,10 @@ class _AskScreenState extends State<AskScreen> {
     void Function(Answer partial) onUpdate,
     void Function(String sentence)? onSpeak,
   ) {
+    if (parsed.isSolvable && s.settings.localSureOnly && s.settings.aiAnswers && parsed.kind != QuestionKind.dogruYanlis &&
+        parsed.options.length >= 2) {
+      return _sureAnswer(parsed, onUpdate, onSpeak);
+    }
     return parsed.isSolvable
         ? s.solver.solve(
             parsed,
@@ -462,6 +472,43 @@ class _AskScreenState extends State<AskScreen> {
             onUpdate: onUpdate,
             onSpeak: onSpeak,
           );
+  }
+
+  /// "Yalnız emin olduklarını cevapla" (yerel yapay zeka): soru önce asıl sırasıyla çözülür, sonra şıklar kaydırılarak ayardaki
+  /// sayıya tamamlanır. Yeterince çözümde aynı şık çıkmazsa cevap verilmez ("Emin değilim"); asıl çözüm azınlıkta kaldıysa
+  /// çoğunluğun şıkkı verilir.
+  Future<Answer> _sureAnswer(ParsedQuestion parsed, void Function(Answer partial) onUpdate, void Function(String sentence)? onSpeak) async {
+    final first = await s.solver.solve(parsed, useAi: true, deepThinking: s.settings.deepThinking, onUpdate: onUpdate);
+    final sol = first.solution;
+    if (sol == null || sol.answer == null || !sol.byAi || sol.fromNotes) {
+      onSpeak?.call(first.speechText);
+      return first;
+    }
+    final runs = s.settings.localSureRuns, agree = s.settings.localSureAgree;
+    final voter = SureVoter(s.solver);
+    _voter = voter;
+    final letters = await voter.letters(parsed, runs, first: sol.answer, deep: s.settings.deepThinking,
+        onProgress: (done, n) => onUpdate(first.copyWith(generating: true, note: 'Emin olmak için yeniden çözülüyor ($done/$n)…')));
+    if (identical(_voter, voter)) _voter = null;
+    final v = tally(letters);
+    if (letters.length < runs) return first.copyWith(generating: false); // durduruldu
+    if (v.sure(agree) && v.top == sol.answer) {
+      final a = first.copyWith(generating: false, note: sureConfirmed(v));
+      onSpeak?.call(a.speechText);
+      return a;
+    }
+    if (v.sure(agree)) {
+      final a = Answer(
+        mode: AnswerMode.cozum,
+        solution: Solution(question: parsed, answer: v.top, byAi: true),
+        note: 'İlk çözümde ${sol.answer} çıktı ama ${v.runs} çözümün ${v.agree} tanesinde ${v.top} çıktı; cevap ${v.top}.',
+      );
+      onSpeak?.call(forSpeech('${a.note}'));
+      return a;
+    }
+    final a = Answer(mode: AnswerMode.cozum, label: 'Emin değilim', note: sureNote(v), lowConfidence: true);
+    onSpeak?.call(forSpeech(sureNote(v)));
+    return a;
   }
 
   /// Kameradan en son sorulan sorunun metni (seri okumada aynı sayfa yeniden sorulmaz).
