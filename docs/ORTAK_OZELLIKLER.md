@@ -23,6 +23,7 @@ sınamalar), **G** = gerçek cihazda denenmesi gerekiyor (bu ortamda telefon, ka
 | Dört firma (Gemini, Claude, ChatGPT, Modal), firma başına 6 model, üstünlük sırası | ✔ | ✔ | ✔ | T |
 | Yerel yapay zeka listede; sırası seçilir: ilk sırada / son sırada / yalnız ötekilere ulaşılamazsa (varsayılan) / kapalı | ✔ | ✔ | ✔ | T (kurallar Windows'tan üretilir; dört yer iki tarafta da sınandı); G |
 | Yerel model resim görmez: kameradaki sorunun okunan yazısını, PDF yazısını ya da sesle okunan soruyu çözer | ✔ | ✔ | ✔ | T; G |
+| Yerel model düşünürken Sınav kamerası kapanır, bitince açılır (otomatik taramada açık kalır); küçük bellekte model ardından bırakılır; yerel istekler sırayla | — gerekmez (model ayrı programda) | ✔ | ✔ | T; G |
 | Yerel model: Windows'ta Samsung paketinin parçalarından kurulur (Qwen3.5 4B, llama.cpp b13141 paketin içinde); telefonda model paketiyle | ✔ | ✔ 4B | ✔ 2B | T (kurulum taklit paketle); G |
 | Yarış ayarları: değerlendirilecek cevap sayısı, üst model gelince değiştir / yeniden oku, bekleme | ✔ | ✔ | ✔ | T |
 | Bir modelin cevabı için bekleme süresi; yüksek düşünme düzeyi; yüksek çözünürlük (Gemini) | ✔ | ✔ | ✔ | T |
