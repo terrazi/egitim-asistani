@@ -387,6 +387,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          _SwitchRow('Cevabı Gemini sesiyle oku', 'Gemini anahtarı varsa cevaplar Gemini’nin sesiyle okunur; kısa anonslar telefonun sesiyle. '
+              'Gemini sesi alınamazsa telefonun sesine geçilir.', st.examGeminiVoice, (v) async => st.setExamGeminiVoice(v), () => setState(() {})),
           _IntChoice(
             label: 'Cevaplar arası bekleme (sn)',
             value: st.examAnswerGap,
@@ -424,6 +426,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          _SwitchRow('Çözüm kurallarını gönder', 'Her isteğe nasıl çözüleceğini anlatan kurallar da eklenir (genel dikkat, sayısal, sözel, İngilizce, '
+              'alan bilgisi). Cevap biçimi değişmez.', st.examSolveRules, (v) async => st.setExamSolveRules(v), () => setState(() {})),
           _IntChoice(
             label: 'PDF: istek başına sayfa',
             value: st.examPdfPages,
@@ -659,6 +663,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (mounted) setState(() {});
               },
             ),
+          _SwitchRow('Anında tespit', 'Sınav sürerken internet kopunca hemen söylenir, dönünce haber verilir (kısa kesintide “Hazır. Son soruyu '
+              'tekrar oku.”).', st.examInstantDetection, (v) async => st.setExamInstantDetection(v), () => setState(() {})),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Uyarıları sesli söyle'),
@@ -767,6 +773,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 password: cam.password,
                 cameraIp: cam.cameraIp,
                 highQuality: cam.highQuality,
+                streamOverride: cam.streamOverride,
               ));
               if (mounted) setState(() {});
             },
@@ -793,6 +800,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   password: cam.password,
                   cameraIp: cam.cameraIp,
                   highQuality: cam.highQuality,
+                  streamOverride: cam.streamOverride,
                 ));
                 if (mounted) setState(() {});
               },
@@ -859,6 +867,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: (v) async {
                 if (v == null) return;
                 await st.setCamera(st.camera.copyWith(highQuality: v));
+                if (mounted) setState(() {});
+              },
+            ),
+            _LabeledChoice<int>('Çekim akışı (deneme)', cam.streamOverride,
+                const {0: 'Otomatik (şimdiki gibi)', 1: 'Akış 1 – ana (1920×1080)', 2: 'Akış 2 – alt (640×360)', 3: 'Akış 3 – bilinmiyor, denenecek'},
+                (v) async {
+              await st.setCamera(st.camera.copyWith(streamOverride: v));
+              if (mounted) setState(() {});
+            }),
+            const Text('“Otomatik” bırakırsanız hiçbir şey değişmez. 1, 2 ya da 3 seçerseniz kamera o akışla açılır; görüntü ayarı o zaman yok sayılır. '
+                'Düşük çözünürlüklü akışlarda soru yazısı okunmayabilir: yalnız deneme içindir, deneme bitince “Otomatik”e dönün.'),
+            _IntChoice(
+              label: 'Kamera kapalıysa kontrol aralığı (dk)',
+              value: st.examCameraCheckMinutes,
+              values: const [1, 2, 3, 5, 10, 15, 30, 60],
+              onChanged: (v) async {
+                await st.setExamCameraCheckMinutes(v);
                 if (mounted) setState(() {});
               },
             ),

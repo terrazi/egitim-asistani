@@ -97,6 +97,17 @@ class TtsService {
     _phonemizerReady = true;
   }
 
+  /// Hazır 16 bit PCM sesi (Gemini sesi) öncekini keserek, ses düzeyi ve çıkış cihazına uyarak çalar; bitince tamamlanır.
+  Future<void> playPcm(Uint8List pcm, int sampleRate) async {
+    await stop();
+    speaking.value = true;
+    try {
+      await SystemChannel.playPcm(scalePcm16(pcm, volume?.call() ?? 100), sampleRate, await outputDeviceId());
+    } finally {
+      speaking.value = false;
+    }
+  }
+
   /// Öncekini keser ve [text]'i baştan okur; okuma bitince tamamlanır.
   Future<void> speak(String text) async {
     await stop();

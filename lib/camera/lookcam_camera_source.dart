@@ -342,7 +342,16 @@ bool startsKeyFrame(List<int> payload) {
 /// bağlantıdan `media_kit` oynatıcısına verilir; önizleme ve tek kare oradan gelir. Kamera
 /// koparsa kendiliğinden yeniden bağlanır.
 class LookcamCameraSource implements CameraSource {
-  LookcamCameraSource({required this.uid, this.password = '123456', this.manualIp = '', this.highQuality = true});
+  LookcamCameraSource({required this.uid, this.password = '123456', this.manualIp = '', this.highQuality = true, this.streamOverride = 0});
+
+  /// Çekim akışı (deneme): 0 otomatik, 1–3 o akış (bkz. [lookcamStreamChoice]).
+  final int streamOverride;
+
+  /// En son kare ne zaman geldi (nöbetçi: kamera kapalı mı).
+  DateTime? lastFrameAt;
+
+  /// Son 3 saniyede kare geldi mi.
+  bool get live => lastFrameAt != null && DateTime.now().difference(lastFrameAt!) < const Duration(seconds: 3);
 
   final String uid;
   final String password;
@@ -428,12 +437,13 @@ class LookcamCameraSource implements CameraSource {
         uid: parsed,
         password: password,
         manualIp: manualIp,
-        videoState: highQuality ? 1 : 2,
-        videoStream: highQuality ? 1 : 2,
+        videoState: lookcamStreamChoice(highQuality, streamOverride).$1,
+        videoStream: lookcamStreamChoice(highQuality, streamOverride).$2,
       );
       _client = client;
       client.onStatus = (text) => status.value = text;
       client.onFrame = (frame) {
+        lastFrameAt = DateTime.now();
         final level = battery.feed(frame.header, DateTime.now().millisecondsSinceEpoch / 1000.0);
         if (level != null) onBattery?.call(level);
         if (startsKeyFrame(frame.payload)) {
@@ -514,3 +524,12 @@ class LookcamCameraSource implements CameraSource {
     if (Platform.isAndroid) await SystemChannel.bindToWifi(false);
   }
 }
+
+/// İstenecek görüntü (seviye, akış) (Windows: protocol.stream_choice; eski streamChoice): "Çekim akışı (deneme)" seçiliyse o akış; değilse
+/// görüntü kalitesi: yüksek (1, 1), düşük (2, 2).
+(int, int) lookcamStreamChoice(bool highQuality, int override) => switch (override) {
+      1 => (1, 1),
+      2 => (2, 2),
+      3 => (2, 3),
+      _ => highQuality ? (1, 1) : (2, 2),
+    };

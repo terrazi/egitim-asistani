@@ -228,7 +228,8 @@ class ExamFlow extends ChangeNotifier {
   }
 
   /// Sesli söyler ve bitmesini bekler ("Cevapları sesli oku" kapalıysa ya da ses yoksa hiçbir şey yapmaz).
-  Future<void> _say(String text) async {
+  /// [answer]: cevap okuması; "Cevabı Gemini sesiyle oku" açıksa Gemini'nin sesiyle (alınamazsa telefonun sesiyle).
+  Future<void> _say(String text, {bool answer = false}) async {
     if (text.isEmpty || !s.settings.examReadAnswers || _cancel) return;
     lastSaid = text;
     onSay?.call(text);
@@ -236,6 +237,14 @@ class ExamFlow extends ChangeNotifier {
     if (tts == null) return;
     _speaking++;
     try {
+      if (answer && s.settings.examGeminiVoice) {
+        final key = (s.settings.engines.keys[AiFirm.gemini] ?? '').trim();
+        final pcm = key.isEmpty ? null : await s.geminiVoice.speakPcm(text, [key]);
+        if (pcm != null && !_cancel) {
+          await tts.playPcm(pcm.$1, pcm.$2);
+          return;
+        }
+      }
       await tts.speak(text);
     } catch (_) {
     } finally {
@@ -1572,7 +1581,7 @@ class ExamFlow extends ChangeNotifier {
     final gap = short ? repeatGap : s.settings.examAnswerGap.toDouble();
     for (var i = 0; i < rows.length; i++) {
       if (_cancel) break;
-      await _say(short ? rows[i].shortSpoken : rows[i].spoken);
+      await _say(short ? rows[i].shortSpoken : rows[i].spoken, answer: true);
       if (i + 1 < rows.length && gap > 0 && !_cancel && s.settings.examReadAnswers) {
         await Future<void>.delayed(Duration(milliseconds: (gap * 1000).round()));
       }
@@ -1590,7 +1599,9 @@ class ExamFlow extends ChangeNotifier {
     }).withAudio(audio).withVideo(video).freshUploads();
     return (m) async {
       try {
-        return await s.askModel(m, system: '$system\n\n$solveSection', text: text, jpegs: images, options: options);
+        // Çözüm kuralları (eski "Çözüm kurallarını gönder"; varsayılan açık)
+        final full = s.settings.examSolveRules ? '$system\n\n$solveSection' : system;
+        return await s.askModel(m, system: full, text: text, jpegs: images, options: options);
       } on EngineError catch (e) {
         if (e.timedOut && options.thinking == 'high') {
           final limit = options.timeout ?? usualLimit;

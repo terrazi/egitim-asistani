@@ -48,9 +48,13 @@ class CameraSourceConfig {
     this.password,
     this.cameraIp,
     this.highQuality = true,
+    this.streamOverride = 0,
   });
 
   final CameraKind kind;
+
+  /// [CameraKind.lookcam]: çekim akışı (deneme): 0 otomatik (görüntü kalitesine göre), 1 ana, 2 alt, 3 üçüncü akış.
+  final int streamOverride;
 
   /// [CameraKind.dahili] için `CameraDescription.name`; null = arka kamera.
   final String? phoneCameraName;
@@ -67,7 +71,7 @@ class CameraSourceConfig {
   final String? cameraIp;
   final bool highQuality;
 
-  CameraSourceConfig copyWith({String? url, String? uid, String? password, String? cameraIp, bool? highQuality}) =>
+  CameraSourceConfig copyWith({String? url, String? uid, String? password, String? cameraIp, bool? highQuality, int? streamOverride}) =>
       CameraSourceConfig(
         kind: kind,
         phoneCameraName: phoneCameraName,
@@ -76,6 +80,7 @@ class CameraSourceConfig {
         password: password ?? this.password,
         cameraIp: cameraIp ?? this.cameraIp,
         highQuality: highQuality ?? this.highQuality,
+        streamOverride: streamOverride ?? this.streamOverride,
       );
 
   Map<String, dynamic> toJson() => {
@@ -86,6 +91,7 @@ class CameraSourceConfig {
         'password': password,
         'cameraIp': cameraIp,
         'highQuality': highQuality,
+        'streamOverride': streamOverride,
       };
 
   factory CameraSourceConfig.fromJson(Map<String, dynamic> j) => CameraSourceConfig(
@@ -99,6 +105,7 @@ class CameraSourceConfig {
         password: j['password'] as String?,
         cameraIp: j['cameraIp'] as String?,
         highQuality: j['highQuality'] != false,
+        streamOverride: ((j['streamOverride'] as num?)?.toInt() ?? 0).clamp(0, 3).toInt(),
       );
 }
 
@@ -129,5 +136,6 @@ CameraSource createCameraSource(CameraSourceConfig c, {bool detailed = false}) =
           password: (c.password ?? '').isEmpty ? '123456' : c.password!,
           manualIp: c.cameraIp ?? '',
           highQuality: c.highQuality,
+          streamOverride: c.streamOverride,
         ),
     };

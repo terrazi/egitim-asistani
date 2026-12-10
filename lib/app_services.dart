@@ -296,10 +296,27 @@ class AppServices {
         onAnswer: onAnswer,
       );
     }
-    final answer = await chainModels(models, ask, valid: valid, cancelled: cancelled, pause: chainPause);
+    // Yakın zamanda cevap vermeyen modeller sona, en son cevap veren öne (Windows: file_order; eski lastAnsweredModel)
+    double now() => DateTime.now().millisecondsSinceEpoch / 1000.0;
+    final ordered = sinavChainOrder(models, _slowUntil, now(), settings.examLastAnswered);
+    final answer = await chainModels(ordered, ask, valid: valid, cancelled: cancelled, pause: chainPause, onError: (m, e) {
+      if (e is EngineError && (e.timedOut || e.status == 429)) _slowUntil['${m.firm.name}|${m.id}'] = now() + slowPenalty;
+    });
+    _slowUntil.remove('${answer.model.firm.name}|${answer.model.id}');
+    final tag = sinavOrderTag(answer.model);
+    if (tag != settings.examLastAnswered) unawaited(settings.setExamLastAnswered(tag));
     onAnswer?.call(answer, first: true, speak: true);
     return answer;
   }
+
+  /// Yakın zamanda süresinde cevap vermeyen ya da kotası dolan modeller (kimlik -> ne zamana kadar sona alınır, sn).
+  final Map<String, double> _slowUntil = {};
+
+  /// Cevap vermeyen model bu kadar süre sona alınır (sn; Windows: SLOW_PENALTY).
+  static const double slowPenalty = 300;
+
+  /// Cevapları Gemini sesiyle okuma (eski geminiVoice).
+  GeminiVoice geminiVoice = GeminiVoice();
 
   /// Tek firma sırasında iki tur arasındaki bekleme (sınamada kısaltılır).
   Duration chainPause = const Duration(seconds: 3);

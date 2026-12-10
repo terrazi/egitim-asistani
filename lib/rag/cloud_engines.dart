@@ -696,6 +696,122 @@ class CloudEngines {
   }
 }
 
+// ------------------------------------------------------------------ Gemini sesi (Windows: gemini.Voice; eski GeminiVoice)
+const List<String> geminiVoiceModels = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+const String geminiVoiceName = 'Kore';
+const int geminiVoiceRate = 24000;
+const Duration geminiVoiceModelLimit = Duration(seconds: 8);
+const double geminiVoiceBudget = 12; // sn
+const double geminiVoiceCooldown = 300; // sn
+
+/// Gemini 3.8 TTS isteği: metin parts[].text içinde, ses speechConfig.voiceConfig.voice altında.
+Map<String, dynamic> geminiVoiceBody(String text, [String voice = geminiVoiceName]) => {
+      'contents': [
+        {
+          'role': 'user',
+          'parts': [
+            {'text': text},
+          ],
+        },
+      ],
+      'generationConfig': {
+        'responseModalities': ['AUDIO'],
+        'speechConfig': {
+          'voiceConfig': {'voice': voice},
+        },
+      },
+    };
+
+/// Cevaptaki ses (candidates[0].content.parts[].inlineData.data, base64): (16 bit PCM, örnekleme hızı); yoksa null.
+(Uint8List, int)? geminiVoiceAudio(Map<String, dynamic> obj) {
+  final candidates = (obj['candidates'] as List?) ?? const [];
+  if (candidates.isEmpty) return null;
+  final parts = (((candidates.first as Map)['content'] as Map?)?['parts'] as List?) ?? const [];
+  for (final p in parts) {
+    if (p is! Map) continue;
+    final inline = (p['inlineData'] ?? p['inline_data']) as Map?;
+    final data = inline?['data'];
+    if (data is String && data.isNotEmpty) {
+      final raw = base64Decode(data);
+      if (raw.length > 44 && raw[0] == 0x52 && raw[1] == 0x49 && raw[2] == 0x46 && raw[3] == 0x46) {
+        final rate = raw[24] | (raw[25] << 8) | (raw[26] << 16) | (raw[27] << 24);
+        return (Uint8List.sublistView(raw, 44), rate > 0 ? rate : geminiVoiceRate);
+      }
+      return (raw, geminiVoiceRate);
+    }
+  }
+  return null;
+}
+
+/// Cevapları Gemini sesiyle okur. Hata olursa null (telefonun sesine dönülür); hepsi başarısızsa 5 dakika denenmez.
+class GeminiVoice {
+  GeminiVoice({HttpPost? post, double Function()? clock})
+      : _post = post ?? _ioPost,
+        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch / 1000.0);
+
+  final HttpPost _post;
+  final double Function() _clock;
+  double disabledUntil = 0;
+
+  Future<(Uint8List, int)?> speakPcm(String text, List<String> keys) async {
+    final usable = <String>[];
+    for (final k in keys) {
+      final key = k.trim();
+      if (key.isNotEmpty && !usable.contains(key)) usable.add(key);
+    }
+    if (usable.isEmpty || _clock() < disabledUntil) return null;
+    final body = jsonEncode(geminiVoiceBody(text));
+    final started = _clock();
+    var attempts = 0;
+    for (final key in usable) {
+      var over = false;
+      for (final model in geminiVoiceModels) {
+        if (attempts > 0 && _clock() - started >= geminiVoiceBudget) {
+          over = true;
+          break;
+        }
+        attempts++;
+        try {
+          final r = await _post(Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
+              {'x-goog-api-key': key}, body, geminiVoiceModelLimit);
+          if (r.status == 401 || r.status == 403) break; // anahtar geçersiz: bu anahtarla başka model denenmez
+          if (r.status < 200 || r.status >= 300) continue;
+          final decoded = jsonDecode(r.body);
+          final audio = decoded is Map ? geminiVoiceAudio(decoded.cast<String, dynamic>()) : null;
+          if (audio != null) {
+            disabledUntil = 0;
+            return audio;
+          }
+        } on TimeoutException {
+          continue;
+        } on EngineError catch (e) {
+          if (e.status == 0 && !e.timedOut) return null; // internet yok: başka anahtar da çalışmaz (süre tutulmaz)
+        } catch (_) {
+          continue;
+        }
+      }
+      if (over) break;
+    }
+    disabledUntil = _clock() + geminiVoiceCooldown;
+    return null;
+  }
+}
+
+/// Tek firma sırasında model sırası (Windows: answers.file_order; eski orderFor): yakın zamanda süresinde cevap vermeyen ya da 429 döndüren
+/// modeller sona alınır (hepsi öyleyse sıra değişmez); en son cevap veren model ([last]: "ad|model") öne alınır.
+List<AiModel> sinavChainOrder(List<AiModel> models, Map<String, double> slowUntil, double now, String last) {
+  String ident(AiModel m) => '${m.firm.name}|${m.id}';
+  final fine = [for (final m in models) if ((slowUntil[ident(m)] ?? 0) <= now) m];
+  final slow = [for (final m in models) if ((slowUntil[ident(m)] ?? 0) > now) m];
+  if (fine.isEmpty) return List.of(models);
+  final at = fine.indexWhere((m) => sinavOrderTag(m) == last);
+  if (at > 0) fine.insert(0, fine.removeAt(at));
+  return [...fine, ...slow];
+}
+
+/// Saklanan model etiketi: ad ve model (anahtar yazılmaz).
+String sinavOrderTag(AiModel m) => '${m.name}|${m.id}';
+
 /// Yarışta bir modelin cevabı.
 class RaceAnswer {
   const RaceAnswer(this.model, this.text);

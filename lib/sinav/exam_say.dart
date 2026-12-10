@@ -1446,3 +1446,21 @@ String continuePartial({required bool passage, int? number, required String sent
   text += number != null ? 'En son ${ordinalInQuestion(number)} şu cümleyi okudunuz: $sentence. ' : 'En son şu cümleyi okudunuz: $sentence. ';
   return '${text}Buradan devam edebilirsiniz.';
 }
+
+// ================= Nöbetçi: internet ve kamera (Windows: sk/say.py; eski Say.networkLost, recovered, cameraWatching, cameraBack) =================
+const String sayNetworkLost = 'İnternet bağlantısı yok. Bağlantı gelince haber vereceğim.';
+const String sayRecovered = 'Bağlantı sorunu giderildi ve sistem yeniden hazır. Lütfen en son kaldığın soruyu tekrar oku.';
+const String sayRecoveredShort = 'Hazır. Son soruyu tekrar oku.';
+const String sayCameraStillDown = 'Kamera hâlâ kapalı, sesle devam ediyoruz.';
+
+String cameraWatching([int minutes = 5]) =>
+    'Kameraya beş denemede ulaşılamadı; sesle devam ediyoruz. Kamerayı $minutes dakikada bir kontrol edeceğim, düzelirse haber vereceğim.';
+
+String cameraBack(int seconds) {
+  final minutes = seconds ~/ 60, rest = seconds % 60;
+  final parts = <String>[
+    if (minutes > 0) '$minutes dakika',
+    if (rest > 0 || minutes == 0) '$rest saniye',
+  ];
+  return 'Kameraya ${parts.join(' ')} boyunca ulaşılamıyordu. Şu an itibarıyla düzeldi ve kamera kullanılabiliyor.';
+}

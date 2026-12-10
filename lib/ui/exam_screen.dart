@@ -14,6 +14,7 @@ import '../sinav/exam_commands.dart';
 import '../sinav/exam_flow.dart';
 import '../sinav/exam_say.dart';
 import '../sinav/exam_system.dart';
+import '../sinav/exam_watch.dart';
 import '../sinav/jpeg_pdf.dart';
 import '../sinav/question_spotter.dart';
 import 'app_guard.dart';
@@ -64,6 +65,7 @@ class _ExamScreenState extends State<ExamScreen> {
     super.initState();
     // İngilizce dikte (eski englishDictation): okunan sorunun sesi telefondaki tanıyıcıdan İngilizce olarak da geçer
     _flow.englishOf ??= (wav) async => (await s.stt?.transcribeAs(wav, 'en')) ?? '';
+    _watchTimer = Timer.periodic(const Duration(seconds: 1), (_) => _watchTick());
     MainShell.active.addListener(_onTab);
     ExamScreen.autoScan.addListener(_onAutoScan);
     _seenAutoScan = ExamScreen.autoScan.value;
@@ -80,6 +82,7 @@ class _ExamScreenState extends State<ExamScreen> {
     MainShell.active.removeListener(_onTab);
     ExamScreen.autoScan.removeListener(_onAutoScan);
     _autoTimer?.cancel();
+    _watchTimer?.cancel();
     s.stt?.stopListening();
     unawaited(_closeCamera());
     if (widget.flow == null) _flow.dispose();
@@ -107,6 +110,43 @@ class _ExamScreenState extends State<ExamScreen> {
   }
 
   Timer? _autoTimer;
+
+  // ---- nöbetçi (eski "Anında tespit" ve "Kamera kapalıysa kontrol aralığı")
+  Timer? _watchTimer;
+  NetWatch _netWatch = NetWatch();
+  CameraWatch _cameraWatch = CameraWatch();
+  bool _netProbing = false;
+  final Stopwatch _watchClock = Stopwatch()..start();
+
+  /// Sınav sürerken: internet kopunca ve dönünce, Wi-Fi kameraya ulaşılamayınca, aralıkla ve dönünce söylenir. Sınav başlamamışsa susar.
+  void _watchTick() {
+    if (_disposed) return;
+    final now = _watchClock.elapsedMilliseconds / 1000.0;
+    final session = _flow.session;
+    if (!session.started || session.finished) {
+      _netWatch = NetWatch();
+      _cameraWatch = CameraWatch();
+      return;
+    }
+    if (s.settings.examInstantDetection && _netWatch.due(now) && !_netProbing) {
+      _netProbing = true;
+      unawaited(() async {
+        try {
+          final (network, reachable, _) = await (_flow.system ??= PhoneSystem(s, live: () => _source != null)).internet();
+          final text = _netWatch.update(network && reachable, _watchClock.elapsedMilliseconds / 1000.0);
+          if (text != null && !_disposed) _flow.notice(text);
+        } catch (_) {
+        } finally {
+          _netProbing = false;
+        }
+      }());
+    }
+    final source = _source;
+    if (s.settings.camera.kind == CameraKind.lookcam && source is LookcamCameraSource) {
+      final text = _cameraWatch.update(source.live, now, s.settings.examCameraCheckMinutes);
+      if (text != null) _flow.notice(text);
+    }
+  }
 
   /// Zamanlayıcı: kamera görüntüsü gelene kadar (en çok 90 sn) bekler, sonra taramayı başlatır.
   Future<void> _timedScan() async {

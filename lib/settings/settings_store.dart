@@ -320,6 +320,26 @@ class SettingsStore extends ChangeNotifier {
   int get examDictationSilence => (_p.getInt('examDictationSilence') ?? 15).clamp(3, 60).toInt();
   Future<void> setExamDictationSilence(int v) => _setInt('examDictationSilence', v.clamp(3, 60).toInt());
 
+  /// İsteğe çözüm kurallarını da ekle (eski "Çözüm kurallarını gönder"; varsayılan açık).
+  bool get examSolveRules => _p.getBool('examSolveRules') ?? true;
+  Future<void> setExamSolveRules(bool v) => _setBool('examSolveRules', v);
+
+  /// Tek firma sırasında en son cevap veren model ("ad|model"): sıradaki istekte ilk o denenir (eski lastAnsweredModel).
+  String get examLastAnswered => _p.getString('examLastAnswered') ?? '';
+  Future<void> setExamLastAnswered(String v) => _p.setString('examLastAnswered', v);
+
+  /// Sınav sürerken internet kopunca hemen söyle, dönünce haber ver (eski "Anında tespit"; varsayılan açık).
+  bool get examInstantDetection => _p.getBool('examInstantDetection') ?? true;
+  Future<void> setExamInstantDetection(bool v) => _setBool('examInstantDetection', v);
+
+  /// Kameraya ulaşılamıyorsa kaç dakikada bir bakılıp söylensin (eski cameraCheckMinutes; 1–60, varsayılan 5).
+  int get examCameraCheckMinutes => (_p.getInt('examCameraCheckMinutes') ?? 5).clamp(1, 60).toInt();
+  Future<void> setExamCameraCheckMinutes(int v) => _setInt('examCameraCheckMinutes', v.clamp(1, 60).toInt());
+
+  /// Cevapları Gemini sesiyle oku (Gemini anahtarı varsa; kısa anonslar telefonun sesiyle; eski geminiVoice; varsayılan açık).
+  bool get examGeminiVoice => _p.getBool('examGeminiVoice') ?? true;
+  Future<void> setExamGeminiVoice(bool v) => _setBool('examGeminiVoice', v);
+
   /// Okunan soruda numara yoksa numara sorulur (eski askMissingNumber; varsayılan açık).
   bool get examAskMissingNumber => _p.getBool('examAskMissingNumber') ?? true;
   Future<void> setExamAskMissingNumber(bool v) => _setBool('examAskMissingNumber', v);

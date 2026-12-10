@@ -79,10 +79,22 @@ import UniformTypeIdentifiers
       "charging": state == .charging || state == .full,
       "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
       "availRamMb": Int(os_proc_available_memory() / 1024 / 1024),
-      "usedRamMb": -1,
+      "usedRamMb": AppDelegate.footprintMb(),
       "thermal": thermal,
       "outputs": outputs,
     ]
+  }
+
+  /// Programın kullandığı bellek (MB; iOS'un "phys_footprint" ölçüsü, Ayarlar > Genel > iPhone Saklama Alanı'ndakiyle aynı ölçü). Okunamazsa -1.
+  static func footprintMb() -> Int {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let kr = withUnsafeMutablePointer(to: &info) {
+      $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+        task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+      }
+    }
+    return kr == KERN_SUCCESS ? Int(info.phys_footprint / 1024 / 1024) : -1
   }
 
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
