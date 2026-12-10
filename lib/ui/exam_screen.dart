@@ -272,14 +272,14 @@ class _ExamScreenState extends State<ExamScreen> {
     var ticks = 0;
     var checking = false;
     _autoTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      if (checking) return; // kamera açılıyor ya da onarılıyor: süre sayılmaz
       if (!mounted || _disposed || _flow.busy || ++ticks > 90) {
         timer.cancel();
         return;
       }
-      if (checking) return;
       checking = true;
       try {
-        if (_source == null) await _openCamera();
+        if (_source == null) await _openCamera(repair: true);
         final source = _source;
         if (source == null) return;
         final frame = await source.captureJpeg();
@@ -602,11 +602,13 @@ class _ExamScreenState extends State<ExamScreen> {
   /// Kamerayı açar. iPhone'da Wi-Fi kamerasına bağlanılamazsa kestirmelerle onarılır (eski repairLoop): Wi-Fi onarım kestirmesi,
   /// iki onarımdan sonra bir kez bağlantı sıfırlama; ilk deneme dahil en çok beş deneme. "Bağlantılar hep açık" kapalıysa ilk
   /// denemeden önce "Kameraya Geç" çalışır.
-  Future<void> _openCamera() async {
+  /// [repair]: kullanıcı kamerayla bir iş istedi (tarama, çekim, kadraj…): bağlanılamazsa kestirmelerle onarılır. Sekme açılınca
+  /// yapılan bağlanma onarım yapmaz (kamera kapalıyken boşuna kestirme ve uçak modu çalışmasın).
+  Future<void> _openCamera({bool repair = false}) async {
     if (_source != null || _opening) return;
     _opening = true;
     final st = s.settings;
-    final repairs = Platform.isIOS && st.camera.kind == CameraKind.lookcam;
+    final repairs = repair && Platform.isIOS && st.camera.kind == CameraKind.lookcam;
     final stay = st.examStayOnWifi;
     var repairMissing = false, resetDone = false;
     for (var attempt = 0; attempt <= (repairs ? cameraRepairs : 0) && !_disposed; attempt++) {
@@ -687,7 +689,7 @@ class _ExamScreenState extends State<ExamScreen> {
   }
 
   Future<void> _scan() async {
-    await _openCamera();
+    await _openCamera(repair: true);
     final source = _source;
     if (source == null) {
       _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
@@ -701,7 +703,7 @@ class _ExamScreenState extends State<ExamScreen> {
 
   /// "Soruyu çek": kameranın önündeki tek soru.
   Future<void> _capture() async {
-    await _openCamera();
+    await _openCamera(repair: true);
     final source = _source;
     if (source == null) {
       _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
@@ -712,7 +714,7 @@ class _ExamScreenState extends State<ExamScreen> {
 
   /// "Paragrafı çek": ortak paragraf kamerayla çekilir.
   Future<void> _capturePassage() async {
-    await _openCamera();
+    await _openCamera(repair: true);
     final source = _source;
     if (source == null) {
       _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
@@ -724,7 +726,7 @@ class _ExamScreenState extends State<ExamScreen> {
 
   /// "Deneme çekimi": bir tarama süresi çekilir; video, PDF ve rapor Deneme klasörüne yazılır (yapay zekaya gitmez).
   Future<void> _trial() async {
-    if (!_flow.busy) await _openCamera();
+    if (!_flow.busy) await _openCamera(repair: true);
     final source = _source;
     final started = await _flow.startTrial(source?.captureJpeg, sighter: source == null ? null : await _sighter(source));
     if (!started && _flow.busy) _snack('Önce süren işlem bitmeli ya da durdurulmalı.');
@@ -732,7 +734,7 @@ class _ExamScreenState extends State<ExamScreen> {
 
   /// "Kadraj kontrolü": kameranın o anki görüntüsüne bakılır ve durum sesle söylenir.
   Future<void> _viewCheck() async {
-    if (!_flow.busy) await _openCamera();
+    if (!_flow.busy) await _openCamera(repair: true);
     final source = _source;
     await _flow.viewCheck(grab: source?.captureJpeg, sighter: source == null ? null : await _sighter(source));
   }
@@ -752,7 +754,7 @@ class _ExamScreenState extends State<ExamScreen> {
 
   /// Otomatik tarama: karedeki soruyu görmek için telefondaki yazı tanıma kullanılır (yoksa tarama süreyle / "Başla" ile başlar).
   Future<void> _auto() async {
-    await _openCamera();
+    await _openCamera(repair: true);
     final source = _source;
     if (source == null) {
       _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
