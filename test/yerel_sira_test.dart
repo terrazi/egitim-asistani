@@ -240,7 +240,7 @@ void main() {
   });
 
   testWidgets('Sınav: PDF gönderiminde ötekiler cevap veremezse yerel model PDF yazısını çözer; anahtarsız da gönderilir', (tester) async {
-    final s = await services(tester, const {'examPdfPages': 0});
+    final s = await services(tester, const {'examPdfPages': 10});
     // Anahtar silinir: öteki model yok. Yerel model listede olduğu için gönderim yine yapılır.
     await tester.runAsync(() => s.settings.setEngines(EngineConfig.defaults()));
     final prompts = <String>[];
@@ -272,12 +272,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text(localName), findsOneWidget);
     await tester.tap(find.text(localName));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byKey(const Key('localMode')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('localMode')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text(localModeLabels['last']!).last);
-    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    final selector = find.byKey(const Key('localMode'));
+    expect(selector, findsOneWidget);
+    final dropdown = tester.widget<DropdownButton<String>>(selector);
+    expect(dropdown.items!.map((e) => e.value).toList(), ['fallback', 'first', 'last', 'off']);
+    expect(dropdown.value, 'fallback');
+    expect(find.textContaining('Yerel model resim göremez'), findsOneWidget);
+    await tester.runAsync(() async => dropdown.onChanged!('last'));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(s.settings.localMode, 'last');
+    expect(tester.widget<DropdownButton<String>>(selector).value, 'last');
   });
 }

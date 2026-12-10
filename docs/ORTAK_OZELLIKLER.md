@@ -1,6 +1,6 @@
 # Eğitim Asistanım — üç sürümün özellik karşılaştırması
 
-Sürümler: **W** = Windows 6.0, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
+Sürümler: **W** = Windows 6.1, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
 Ölçü: eski programlar (Sesli Kontrol Windows 4.12, Sesli Kontrol iPhone, Eğitim Asistanı). Son güncelleme: 10.12.2026.
 
 "Sınandı" sütunu: **T** = otomatik sınamayla doğrulandı (Windows: test_win takımları; telefon: derleme sunucusundaki
@@ -21,6 +21,9 @@ sınamalar), **G** = gerçek cihazda denenmesi gerekiyor (bu ortamda telefon, ka
 | PDF'i gönder (parçalı: istek başına sayfa, 3 parça aynı anda, belge sırasıyla) | ✔ | ✔ | ✔ | T |
 | Sınav sorularını kim çözsün: tek firma (modeller sırayla) / çoklu (yarış) | ✔ | ✔ | ✔ | T |
 | Dört firma (Gemini, Claude, ChatGPT, Modal), firma başına 6 model, üstünlük sırası | ✔ | ✔ | ✔ | T |
+| Yerel yapay zeka listede; sırası seçilir: ilk sırada / son sırada / yalnız ötekilere ulaşılamazsa (varsayılan) / kapalı | ✔ | ✔ | ✔ | T (kurallar Windows'tan üretilir; dört yer iki tarafta da sınandı); G |
+| Yerel model resim görmez: kameradaki sorunun okunan yazısını, PDF yazısını ya da sesle okunan soruyu çözer | ✔ | ✔ | ✔ | T; G |
+| Yerel model: Windows'ta Samsung paketinin parçalarından kurulur (Qwen3.5 4B, llama.cpp b13141 paketin içinde); telefonda model paketiyle | ✔ | ✔ 4B | ✔ 2B | T (kurulum taklit paketle); G |
 | Yarış ayarları: değerlendirilecek cevap sayısı, üst model gelince değiştir / yeniden oku, bekleme | ✔ | ✔ | ✔ | T |
 | Bir modelin cevabı için bekleme süresi; yüksek düşünme düzeyi; yüksek çözünürlük (Gemini) | ✔ | ✔ | ✔ | T |
 | Yüksek düşünmede süre dolunca kalan modeller olağan düzeyde sorulur | ✔ | ✔ | ✔ | T |
@@ -37,6 +40,8 @@ Farklar (bilerek):
 - Kaynak dosyaları Windows'ta "Kaynaklar" klasöründen eşitlenir; telefonda "Kaynakları yönet" ekranından tek tek yüklenir.
   Depo Google'da, Gemini anahtarına bağlıdır ve adı üç sürümde aynıdır: bir sürümden yüklenen kaynak ötekilerde de kullanılır.
 - Telefonda Gemini için tek anahtar vardır; Windows'ta ayrıca model başına özel anahtar ve "ortak anahtarlar" bulunur.
+- Yerel model telefonda yazıyı telefonun yazı tanımasıyla, Windows'ta Windows'un yazı tanımasıyla okur; iki taraf aynı
+  satırları aynı kuralla birleştirir. iPhone'daki model (2B) Samsung ve Windows'takinden (4B) küçüktür.
 
 ### 1b. Okuma komutları ve bölümler (eski iPhone Sesli Kontrol'den taşındı; 9.12.2026)
 
@@ -274,19 +279,20 @@ Gerçek kamerayla denenmedi; ilk denemede sorun çıkarsa günlükle birlikte bi
 | Mükerrer ayıklama: aynı ya da çok benzer (yüzde 90) soru bir kez tutulur; programla gelen sorularla da karşılaştırılır | ✔ | ✔ | ✔ |
 | Programla gelen özgün setler: ALES Sayısal 285, YDS–YÖKDİL Sosyal Bilimler 100, ALES Sözel 50, Türk Dili ve Edebiyatı 30 | ✔ | ✔ | ✔ |
 | Kişisel soru dosyası (kullanıcının verdiği dosyalardan 1914 soru; yalnız kullanıcının kendi kopyasında) | ✔ | ✔ | ✔ |
-| Yüklenen sorular telefondaki modelin örnek bankasını da besler; 200 çözümlü özgün örnek | ✖ Windows'ta telefon modeli yok | ✔ | ✔ |
+| Yüklenen sorular telefondaki modelin örnek bankasını da besler; 200 çözümlü özgün örnek | ✖ örnek bankası telefonun Soru Çöz ekranında | ✔ | ✔ |
 | Eğitim için işaretli modeller (firma başına en çok 3, üstünlük sırasıyla) | ✔ | ✔ | ✔ |
+| Öğretmen sırasında yerel model: ilk sırada ise önce, değilse en sonda (kapalıysa hiç) | ✔ | ✔ | ✔ |
 | Açıklamayı kendiliğinden getir | ✔ | ✔ | ✔ |
 | Soruyu sesli oku | ✔ ayar | ◐ sesli / görüntülü kipte | ◐ sesli / görüntülü kipte |
 | Kitaplarım, Bilgi Bankası (kitaptan arama), Alıştırma, Soru Çöz | ✖ | ✔ | ✔ |
-| İnternetsiz çalışma (telefondaki dil modeli, konuşma tanıma, seslendirme) | ✖ | ✔ model paketiyle | ✔ model paketiyle |
+| İnternetsiz çalışma (dil modeli, konuşma tanıma, seslendirme) | ◐ yerel model + Vosk + Windows sesi; Kitaplarım yok | ✔ model paketiyle | ✔ model paketiyle |
 
-| Yerel yapay zeka: "Yalnız emin olduklarını cevapla" (şıklar kaydırılarak 3 / 5 kez çözülür, yeterince uyuşmazsa soru bırakılır) | ✖ Windows'ta telefon modeli yok | ✔ | ✔ | T (kurallar Windows'tan üretilir); G |
-| "Yerel yapay zekayı sına": cevabı bilinen sorularla doğruluk, soru başına süre ve önerilen eşik | ✖ | ✔ | ✔ | T; G |
+| Yerel yapay zeka: "Yalnız emin olduklarını cevapla" (şıklar kaydırılarak 3 / 5 kez çözülür, yeterince uyuşmazsa soru bırakılır) | ✖ telefonun Soru Çöz ekranına bağlı | ✔ | ✔ | T (kurallar Windows'tan üretilir); G |
+| "Yerel yapay zekayı sına": cevabı bilinen sorularla doğruluk, soru başına süre ve önerilen eşik | ◐ yalnız "Dene" (çalışıyor mu) | ✔ | ✔ | T; G |
 | Programla gelen özgün sorular: ALES Sayısal 1562 (cevabı kodla hesaplanmış), YDS–YÖKDİL Sosyal Bilimler 140, ALES Sözel 50, TDE 30 | ✔ | ✔ | ✔ | T |
 
-Eğitim Asistanı'ndan gelen kitaplık özellikleri (Kitaplarım, Bilgi Bankası, telefondaki model) yalnız telefonlardadır;
-Windows'a taşınmadı.
+Eğitim Asistanı'ndan gelen kitaplık özellikleri (Kitaplarım, Bilgi Bankası, Soru Çöz) yalnız telefonlardadır; Windows'a
+taşınmadı. Yerel model ise artık üç sürümde de var (Sınav ve Eğitim'de, sırası seçilerek).
 
 ## 5. Eski iPhone Sesli Kontrol ile karşılaştırma
 
