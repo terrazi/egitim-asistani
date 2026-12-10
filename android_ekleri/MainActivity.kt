@@ -131,6 +131,23 @@ class MainActivity : FlutterActivity() {
                         result.success(deleteDocuments(uris))
                     }
                     "bindToWifi" -> result.success(bindToWifi(call.argument<Boolean>("bind") ?: false))
+                    "encodeMp4" -> {
+                        val frames = call.argument<List<ByteArray>>("frames")
+                        val paths = call.argument<List<String>>("paths")
+                        val fps = call.argument<Double>("fps") ?: 2.0
+                        val maxBitrate = call.argument<Int>("maxBitrate") ?: 1_500_000
+                        val maxSide = call.argument<Int>("maxSide") ?: 1920
+                        val out = call.argument<String>("out")
+                        if (out == null) result.error("ARG", "out eksik", null)
+                        else Thread {
+                            val n = try {
+                                VideoYazici.yaz(frames, paths, fps, maxBitrate, maxSide, out)
+                            } catch (e: Throwable) {
+                                0L
+                            }
+                            runOnUiThread { result.success(n) }
+                        }.start()
+                    }
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {

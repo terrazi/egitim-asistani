@@ -87,6 +87,8 @@ print("    expect(pageText(7, 3, %s, extra: 'Kısa yaz'), %s);" % (d(labels).rep
 print("    expect(pageText(1, 2, const []), %s);" % d(A.page_text(1, 2, [])))
 print("    expect(captureText(4, 9), %s);" % d(A.capture_text(4, 9)))
 print("    expect(captureText(1, 3, extra: ' Kısa yaz ', passage: 'Paragraf notu'), %s);" % d(A.capture_text(1, 3, " Kısa yaz ", "Paragraf notu")))
+print("    expect(captureText(4, 9, video: true), %s);" % d(A.capture_text(4, 9, video=True)))
+print("    expect(captureText(2, 5, extra: 'Not', passage: 'Paragraf', video: true), %s);" % d(A.capture_text(2, 5, "Not", "Paragraf", video=True)))
 print("    expect(docText(5, name: 'deneme.pdf', extra: 'not', pages: (3, 4, 10)), %s);" % d(A.doc_text(5, "deneme.pdf", "not", (3, 4, 10))))
 print("    expect(docText(null), %s);" % d(A.doc_text(None)))
 print("  });")

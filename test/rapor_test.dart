@@ -57,8 +57,13 @@ void main() {
     expect(sayHelpText, "Komutlar: Taramayı başlat. Otomatik başlat. Durdur. PDF gönder. Tekrar oku. Cevapları tekrarla. Son cevabı tekrarla. Beşinci sorunun cevabını tekrarla. Cevapsız soruları söyle. Bölümü tamamla. Testi bitir. Yeni test. Durum. Genel rapor. Sesi aç. Sesi kıs. Söylediğimi duymadıysanız bir daha söyle deyin.");
     expect(reportKinds, ["internet", "microphone", "headphones", "sound", "camera", "camera_battery", "battery", "thermal", "memory", "general"]);
     expect(reportCommands, {"report:internet": "internet raporu, internet durumu, internet var mı, bağlantı durumu, bağlantı raporu", "report:microphone": "mikrofon durumu, mikrofon raporu, mikrofon çalışıyor mu, beni duyuyor musun", "report:headphones": "kulaklık durumu, kulaklık raporu, kulaklık bağlı mı", "report:camera": "kamera durumu, kamera raporu, kamera ayarları", "report:camera_battery": "kamera pili, kamera şarjı, kameranın pili, kameranın şarjı", "report:battery": "şarj durumu, şarj raporu, şarj kaç, pil durumu, pil raporu, pil kaç", "report:thermal": "ısı durumu, ısı raporu, sıcaklık durumu, ısındı mı", "report:memory": "ram durumu, ram raporu, bellek durumu, bellek raporu, hafıza durumu, depolama durumu", "report:general": "genel rapor, sistem raporu, rapor ver, tüm raporlar, tüm raporları söyle", "report:sound": "ses seviyesi kaç, ses seviyesi, ses durumu, ses raporu"});
-    expect(settingCommands, {"set:quality:1": "görüntü kalitesini yüksek yap, kaliteyi yüksek yap, görüntü kalitesi yüksek olsun, kaliteyi yükselt", "set:quality:0": "görüntü kalitesini düşük yap, kaliteyi düşük yap, görüntü kalitesi düşük olsun, kaliteyi düşür", "set:series_guidance:1": "toplu çekimde konumlandırmayı aç, konumlandırma desteğini aç", "set:series_guidance:0": "toplu çekimde konumlandırmayı kapat, konumlandırma desteğini kapat", "set:preview:1": "canlı önizlemeyi aç, önizlemeyi aç", "set:preview:0": "canlı önizlemeyi kapat, önizlemeyi kapat", "set:guidance_frame:1": "kadrajı dikey yap, kadraj dikey olsun, kadrajı dikeye al", "set:guidance_frame:0": "kadrajı yatay yap, kadraj yatay olsun, kadrajı yataya al", "set:image_orientation:rotate180": "görüntüyü ters çevir, görüntüyü yüz seksen derece çevir, görüntü yönünü ters yap, görüntüyü ters yap, görüntüyü tersine çevir", "set:image_orientation:right90": "görüntüyü sağa çevir, görüntüyü sağa döndür, görüntü yönünü sağa çevir, görüntü yönünü sağa yap", "set:image_orientation:left90": "görüntüyü sola çevir, görüntüyü sola döndür, görüntü yönünü sola çevir, görüntü yönünü sola yap", "set:image_orientation:normal": "görüntüyü normal yap, görüntü yönünü normal yap, görüntüyü düz yap, görüntüyü düzelt", "set:enhancement:2": "iyileştirmeyi güçlü yap, iyileştirme güçlü olsun, güçlü iyileştirme", "set:enhancement:1": "iyileştirmeyi hafif yap, iyileştirme hafif olsun, iyileştirmeyi aç, hafif iyileştirme", "set:enhancement:0": "iyileştirmeyi kapat, iyileştirme kapalı olsun, iyileştirme olmasın"});
+    expect(settingCommands, {"set:quality:1": "görüntü kalitesini yüksek yap, kaliteyi yüksek yap, görüntü kalitesi yüksek olsun, kaliteyi yükselt", "set:quality:0": "görüntü kalitesini düşük yap, kaliteyi düşük yap, görüntü kalitesi düşük olsun, kaliteyi düşür", "set:series_guidance:1": "toplu çekimde konumlandırmayı aç, konumlandırma desteğini aç", "set:series_guidance:0": "toplu çekimde konumlandırmayı kapat, konumlandırma desteğini kapat", "set:preview:1": "canlı önizlemeyi aç, önizlemeyi aç", "set:preview:0": "canlı önizlemeyi kapat, önizlemeyi kapat", "set:guidance_frame:1": "kadrajı dikey yap, kadraj dikey olsun, kadrajı dikeye al", "set:guidance_frame:0": "kadrajı yatay yap, kadraj yatay olsun, kadrajı yataya al", "set:image_orientation:rotate180": "görüntüyü ters çevir, görüntüyü yüz seksen derece çevir, görüntü yönünü ters yap, görüntüyü ters yap, görüntüyü tersine çevir", "set:image_orientation:right90": "görüntüyü sağa çevir, görüntüyü sağa döndür, görüntü yönünü sağa çevir, görüntü yönünü sağa yap", "set:image_orientation:left90": "görüntüyü sola çevir, görüntüyü sola döndür, görüntü yönünü sola çevir, görüntü yönünü sola yap", "set:image_orientation:normal": "görüntüyü normal yap, görüntü yönünü normal yap, görüntüyü düz yap, görüntüyü düzelt", "set:enhancement:2": "iyileştirmeyi güçlü yap, iyileştirme güçlü olsun, güçlü iyileştirme", "set:enhancement:1": "iyileştirmeyi hafif yap, iyileştirme hafif olsun, iyileştirmeyi aç, hafif iyileştirme", "set:enhancement:0": "iyileştirmeyi kapat, iyileştirme kapalı olsun, iyileştirme olmasın", "set:video:1": "videoyu gönder, videoyu da gönder, video gönderilsin, videoyu aç, video açık olsun, videoyu kullan", "set:video:0": "videoyu gönderme, videoyu kapat, video gönderilmesin, video kapalı olsun, videoyu kullanma"});
     expect(volumeCommandPhrases(), {"volume:100": "sesi yüzde yüz yap, ses seviyesini yüzde yüz yap, ses yüzde yüz olsun, sesi sonuna kadar aç, sesi tamamen aç", "volume:90": "sesi yüzde doksan yap, ses seviyesini yüzde doksan yap, ses yüzde doksan olsun", "volume:80": "sesi yüzde seksen yap, ses seviyesini yüzde seksen yap, ses yüzde seksen olsun", "volume:70": "sesi yüzde yetmiş yap, ses seviyesini yüzde yetmiş yap, ses yüzde yetmiş olsun", "volume:60": "sesi yüzde altmış yap, ses seviyesini yüzde altmış yap, ses yüzde altmış olsun", "volume:50": "sesi yüzde elli yap, ses seviyesini yüzde elli yap, ses yüzde elli olsun", "volume:40": "sesi yüzde kırk yap, ses seviyesini yüzde kırk yap, ses yüzde kırk olsun", "volume:30": "sesi yüzde otuz yap, ses seviyesini yüzde otuz yap, ses yüzde otuz olsun", "volume:20": "sesi yüzde yirmi yap, ses seviyesini yüzde yirmi yap, ses yüzde yirmi olsun", "volume:10": "sesi yüzde on yap, ses seviyesini yüzde on yap, ses yüzde on olsun", "volume:up": "sesi aç, sesi artır, sesi yükselt", "volume:down": "sesi kıs, sesi azalt, sesi düşür"});
+    expect(videoSecondsPhrases(), {"set:video_seconds:15": "video süresini on beş saniye yap, video süresi on beş saniye olsun, çekim süresini on beş saniye yap", "set:video_seconds:14": "video süresini on dört saniye yap, video süresi on dört saniye olsun, çekim süresini on dört saniye yap", "set:video_seconds:13": "video süresini on üç saniye yap, video süresi on üç saniye olsun, çekim süresini on üç saniye yap", "set:video_seconds:12": "video süresini on iki saniye yap, video süresi on iki saniye olsun, çekim süresini on iki saniye yap", "set:video_seconds:11": "video süresini on bir saniye yap, video süresi on bir saniye olsun, çekim süresini on bir saniye yap", "set:video_seconds:10": "video süresini on saniye yap, video süresi on saniye olsun, çekim süresini on saniye yap", "set:video_seconds:9": "video süresini dokuz saniye yap, video süresi dokuz saniye olsun, çekim süresini dokuz saniye yap", "set:video_seconds:8": "video süresini sekiz saniye yap, video süresi sekiz saniye olsun, çekim süresini sekiz saniye yap", "set:video_seconds:7": "video süresini yedi saniye yap, video süresi yedi saniye olsun, çekim süresini yedi saniye yap", "set:video_seconds:6": "video süresini altı saniye yap, video süresi altı saniye olsun, çekim süresini altı saniye yap", "set:video_seconds:5": "video süresini beş saniye yap, video süresi beş saniye olsun, çekim süresini beş saniye yap", "set:video_seconds:4": "video süresini dört saniye yap, video süresi dört saniye olsun, çekim süresini dört saniye yap", "set:video_seconds:3": "video süresini üç saniye yap, video süresi üç saniye olsun, çekim süresini üç saniye yap"});
+    expect(trialCommands, {"trial": "deneme çekimi, deneme çekimi yap, deneme çekimini başlat, deneme çekimi başlat, deneme çekelim"});
+    expect(sayTrialNotReady, "Deneme çekimi için kamera hazır olmalı. Başlat'tan sonra kamera bağlanınca söyleyin.");
+    expect(sayTrialBusy, "Deneme çekimi zaten sürüyor.");
+    expect(sayTrialFailed, "Deneme çekimi yapılamadı.");
   });
 
   test('rapor ve ayar cümleleri aynı', () {
@@ -459,6 +464,17 @@ void main() {
       ("iyileştirmeyi kapat", "set:enhancement:0"),
       ("iyileştirme kapalı olsun", "set:enhancement:0"),
       ("iyileştirme olmasın", "set:enhancement:0"),
+      ("videoyu gönder", "set:video:1"),
+      ("videoyu da gönder", "set:video:1"),
+      ("video gönderilsin", "set:video:1"),
+      ("videoyu aç", "set:video:1"),
+      ("video açık olsun", "set:video:1"),
+      ("videoyu kullan", "set:video:1"),
+      ("videoyu gönderme", "set:video:0"),
+      ("videoyu kapat", "set:video:0"),
+      ("video gönderilmesin", "set:video:0"),
+      ("video kapalı olsun", "set:video:0"),
+      ("videoyu kullanma", "set:video:0"),
       ("sesi yüzde yüz yap", "volume:100"),
       ("ses seviyesini yüzde yüz yap", "volume:100"),
       ("ses yüzde yüz olsun", "volume:100"),
@@ -541,6 +557,50 @@ void main() {
       ("ses seviyesi", "report:sound"),
       ("ses durumu", "report:sound"),
       ("ses raporu", "report:sound"),
+      ("video süresini on beş saniye yap", "set:video_seconds:15"),
+      ("video süresi on beş saniye olsun", "set:video_seconds:15"),
+      ("çekim süresini on beş saniye yap", "set:video_seconds:15"),
+      ("video süresini on dört saniye yap", "set:video_seconds:14"),
+      ("video süresi on dört saniye olsun", "set:video_seconds:14"),
+      ("çekim süresini on dört saniye yap", "set:video_seconds:14"),
+      ("video süresini on üç saniye yap", "set:video_seconds:13"),
+      ("video süresi on üç saniye olsun", "set:video_seconds:13"),
+      ("çekim süresini on üç saniye yap", "set:video_seconds:13"),
+      ("video süresini on iki saniye yap", "set:video_seconds:12"),
+      ("video süresi on iki saniye olsun", "set:video_seconds:12"),
+      ("çekim süresini on iki saniye yap", "set:video_seconds:12"),
+      ("video süresini on bir saniye yap", "set:video_seconds:11"),
+      ("video süresi on bir saniye olsun", "set:video_seconds:11"),
+      ("çekim süresini on bir saniye yap", "set:video_seconds:11"),
+      ("video süresini on saniye yap", "set:video_seconds:10"),
+      ("video süresi on saniye olsun", "set:video_seconds:10"),
+      ("çekim süresini on saniye yap", "set:video_seconds:10"),
+      ("video süresini dokuz saniye yap", "set:video_seconds:9"),
+      ("video süresi dokuz saniye olsun", "set:video_seconds:9"),
+      ("çekim süresini dokuz saniye yap", "set:video_seconds:9"),
+      ("video süresini sekiz saniye yap", "set:video_seconds:8"),
+      ("video süresi sekiz saniye olsun", "set:video_seconds:8"),
+      ("çekim süresini sekiz saniye yap", "set:video_seconds:8"),
+      ("video süresini yedi saniye yap", "set:video_seconds:7"),
+      ("video süresi yedi saniye olsun", "set:video_seconds:7"),
+      ("çekim süresini yedi saniye yap", "set:video_seconds:7"),
+      ("video süresini altı saniye yap", "set:video_seconds:6"),
+      ("video süresi altı saniye olsun", "set:video_seconds:6"),
+      ("çekim süresini altı saniye yap", "set:video_seconds:6"),
+      ("video süresini beş saniye yap", "set:video_seconds:5"),
+      ("video süresi beş saniye olsun", "set:video_seconds:5"),
+      ("çekim süresini beş saniye yap", "set:video_seconds:5"),
+      ("video süresini dört saniye yap", "set:video_seconds:4"),
+      ("video süresi dört saniye olsun", "set:video_seconds:4"),
+      ("çekim süresini dört saniye yap", "set:video_seconds:4"),
+      ("video süresini üç saniye yap", "set:video_seconds:3"),
+      ("video süresi üç saniye olsun", "set:video_seconds:3"),
+      ("çekim süresini üç saniye yap", "set:video_seconds:3"),
+      ("deneme çekimi", "trial"),
+      ("deneme çekimi yap", "trial"),
+      ("deneme çekimini başlat", "trial"),
+      ("deneme çekimi başlat", "trial"),
+      ("deneme çekelim", "trial"),
     ];
     for (final (phrase, name) in cases) {
       expect(examNamedCommand(phrase), name, reason: phrase);

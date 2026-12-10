@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../app_services.dart';
+import '../core/system_channel.dart';
 import '../rag/cloud_engines.dart';
 import 'exam_answers.dart';
 import 'exam_frames.dart';
@@ -24,6 +25,7 @@ import 'imaging.dart' as imaging;
 import 'jpeg_pdf.dart';
 import 'pdf_pages.dart';
 import 'question_spotter.dart';
+import 'video.dart' as vid;
 
 enum ExamPhase { idle, scanning, preparing, sending, reading, asking, waiting, listening }
 
@@ -86,7 +88,9 @@ class ExamFlow extends ChangeNotifier {
     Future<FrameView?> Function(Uint8List jpeg, String orientation, bool edges)? view,
     Future<Uint8List> Function(Uint8List jpeg, imaging.EnhanceOptions options)? render,
     Future<Uint8List> Function(Uint8List jpeg, String orientation)? rotate,
-  })  : _measure = measure ?? ((jpeg) => Isolate.run(() => FrameMeasure.ofJpeg(jpeg))),
+    vid.Mp4Encoder? encodeMp4,
+  })  : _encodeMp4 = encodeMp4 ?? SystemChannel.encodeMp4,
+        _measure = measure ?? ((jpeg) => Isolate.run(() => FrameMeasure.ofJpeg(jpeg))),
         _view = view ?? ((jpeg, o, e) => Isolate.run(() => FrameView.ofJpeg(jpeg, orientation: o, edges: e))),
         _render = render ?? ((jpeg, o) => Isolate.run(() => imaging.renderJpeg(jpeg, o))),
         _rotate = rotate ?? ((jpeg, o) => Isolate.run(() => imaging.rotateJpeg(jpeg, o))),
@@ -101,6 +105,12 @@ class ExamFlow extends ChangeNotifier {
   final Future<FrameView?> Function(Uint8List jpeg, String orientation, bool edges) _view;
   final Future<Uint8List> Function(Uint8List jpeg, imaging.EnhanceOptions options) _render;
   final Future<Uint8List> Function(Uint8List jpeg, String orientation) _rotate;
+
+  /// JPEG karelerinden MP4 (soru videosu, deneme çekimi; telefonun kendi kodlayıcısı).
+  final vid.Mp4Encoder _encodeMp4;
+
+  /// Deneme çekimi sürüyor mu ("deneme çekimi zaten sürüyor").
+  bool _trialRunning = false;
 
   /// Oturum boyunca yazı yönü ("Yazının yönünü kendiliğinden bul" açıkken).
   final imaging.OrientationFinder finder = imaging.OrientationFinder();
@@ -532,6 +542,15 @@ class ExamFlow extends ChangeNotifier {
         final level = (int.tryParse(v) ?? 1).clamp(0, 2).toInt();
         text = cameraEnhancement(level, already: s.settings.examEnhancement == level);
         await s.settings.setExamEnhancement(level);
+      case 'video':
+        text = cameraVideoSend(on, already: s.settings.examVideoToGemini == on);
+        await s.settings.setExamVideoToGemini(on);
+      case 'video_seconds':
+        // Soru videosu tek soru çekimiyle aynı sürededir (eski videoSeconds = çekim süresi)
+        final asked = int.tryParse(v) ?? s.settings.examCaptureSeconds;
+        final seconds = asked.clamp(videoSecondsRange.$1, videoSecondsRange.$2).toInt();
+        text = cameraVideoSeconds(seconds, clamped: seconds != asked, already: s.settings.examCaptureSeconds == seconds);
+        await s.settings.setExamCaptureSeconds(seconds);
       default:
         return false;
     }
@@ -1489,10 +1508,10 @@ class ExamFlow extends ChangeNotifier {
   /// Bir isteğin soru fonksiyonu. Sistem talimatına çözüm kuralları eklenir (Windows ile aynı). Yüksek düşünme
   /// düzeyiyle bir model süresinde cevap vermediyse kalan modeller olağan düzeyde ve olağan süreyle sorulur;
   /// yoksa her model için aynı uzun süre yeniden beklenirdi.
-  Future<String> Function(AiModel) _asker(String system, String text, List<Uint8List> images, {Uint8List? audio}) {
+  Future<String> Function(AiModel) _asker(String system, String text, List<Uint8List> images, {Uint8List? audio, Uint8List? video}) {
     var options = s.examOptions.copyWith(onNote: (note) {
       if (!notes.contains(note)) notes.add(note);
-    }).withAudio(audio);
+    }).withAudio(audio).withVideo(video).freshUploads();
     return (m) async {
       try {
         return await s.askModel(m, system: '$system\n\n$solveSection', text: text, jpegs: images, options: options);
@@ -1544,6 +1563,25 @@ class ExamFlow extends ChangeNotifier {
     error = '';
     notes.clear();
     await _scan(grab, sighter: sighter, single: true);
+  }
+
+  /// "Deneme çekimi" (eski captureTrial): gerçek taramanın aynısı bir tarama süresi çekilir; ayrıca saniyede sekiz karelik video yazılır.
+  /// Hiçbir şey yapay zekaya gönderilmez: video, PDF ve rapor kayıt klasöründeki Deneme klasörüne yazılır, sonuç sesle söylenir.
+  /// [grab] null: kamera hazır değil.
+  Future<bool> startTrial(Future<Uint8List?> Function()? grab, {Future<QuestionSight?> Function(Uint8List jpeg)? sighter}) async {
+    if (grab == null) return _inform(() async => sayTrialNotReady);
+    if (_trialRunning) return _inform(() async => sayTrialBusy);
+    if (busy) return false;
+    _cancel = false;
+    error = '';
+    notes.clear();
+    _trialRunning = true;
+    try {
+      await _scan(grab, sighter: sighter, trial: true);
+    } finally {
+      _trialRunning = false;
+    }
+    return true;
   }
 
   /// "Paragrafı çek": ortak paragraf kamerayla çekilir, hangi sorulara ait olduğu sorulur; sonraki sorularla birlikte gider.
@@ -1708,8 +1746,9 @@ class ExamFlow extends ChangeNotifier {
     Future<QuestionSight?> Function(Uint8List jpeg)? sighter,
     bool single = false,
     bool passageShot = false,
+    bool trial = false,
   }) async {
-    await _beginExam();
+    if (!trial) await _beginExam();
     final seconds = single ? s.settings.examCaptureSeconds : s.settings.examScanSeconds, rate = s.settings.examScanRate;
     if (single && !await _guide(grab, passage: passageShot)) {
       _set(ExamPhase.idle, 'Durduruldu.');
@@ -1742,6 +1781,9 @@ class ExamFlow extends ChangeNotifier {
     } else if (single) {
       _set(ExamPhase.scanning, 'Soru çekiliyor: soruyu görüntünün ortasında tutun.');
       await _say(captureStarted(seconds));
+    } else if (trial) {
+      _set(ExamPhase.scanning, 'Deneme çekimi sürüyor: sayfaları gerçek çekimdeki gibi gösterin.');
+      await _say(trialIntro(seconds));
     } else {
       _set(ExamPhase.scanning, 'Tarama sürüyor: kamerayı sayfaların üzerinde yavaşça gezdirin.');
       await _say('Tarama başladı. $seconds saniye.');
@@ -1752,7 +1794,25 @@ class ExamFlow extends ChangeNotifier {
     final looks = <(double, double?)>[];
     final framesPieces = <List<fr.QuestionPiece>>[];
     var slowDownAt = -1000.0;
-    final targets = guidedScan ? _seriesTargets() : <int>{};
+    final targets = guidedScan && !trial ? _seriesTargets() : <int>{};
+    // Deneme çekimi: her bakışın harf sayısı ve görülen numaraları; videonun kareleri (saniyede sekiz) Deneme klasörüne yazılır
+    final trialLooks = <(int, Set<int>)>[];
+    Directory? trialDir;
+    final trialPaths = <String>[];
+    final trialWrites = <Future<void>>[];
+    var trialLast = -1000.0;
+    if (trial) {
+      final base = await _folder();
+      if (base != null) {
+        final n = DateTime.now();
+        trialDir = Directory('${base.path}/Deneme/${n.year}${_two(n.month)}${_two(n.day)}_${_clock('')}');
+        try {
+          await trialDir.create(recursive: true);
+        } catch (_) {
+          trialDir = null;
+        }
+      }
+    }
     final lookEvery = s.settings.examAccurateReading ? 0.5 : 1.0;
     final watch = Stopwatch()..start();
     double now() => watch.elapsedMicroseconds / 1e6;
@@ -1851,12 +1911,34 @@ class ExamFlow extends ChangeNotifier {
       final m = await _measure(jpeg);
       if (m == null) continue;
       lastFrame = taken;
+      if (trialDir != null && taken - trialLast >= 1 / vid.trialFps - 1e-6) {
+        trialLast = taken;
+        final path = '${trialDir.path}/kare_${trialPaths.length.toString().padLeft(5, '0')}.jpg';
+        trialPaths.add(path);
+        final shot = jpeg;
+        trialWrites.add(() async {
+          final upright = scanOrientation == 'normal' ? shot : await _rotate(shot, scanOrientation);
+          await File(path).writeAsBytes(upright);
+        }()
+            .catchError((Object _) {}));
+      }
+      if (trial && !guided && sighter != null && taken - looked >= lookEvery) {
+        looked = taken;
+        try {
+          final (sight, _) = await _sightOf(jpeg, sighter);
+          if (sight != null) {
+            trialLooks.add((sight.chars, {...sight.numbers}));
+            looks.add((collector.elapsed(taken), sight.tilt));
+          }
+        } catch (_) {}
+      }
       if (guided && sighter != null && taken - looked >= lookEvery) {
         // bakış (saniyede bir ya da iki): görülen soru numaraları, yazı eğimi, soru parçaları (erken bitirme ve kapsam)
         looked = taken;
         try {
           final (sight, _) = await _sightOf(jpeg, sighter);
           if (sight != null) {
+            if (trial) trialLooks.add((sight.chars, {...sight.numbers}));
             for (final n in sight.numbers) {
               counts[n] = (counts[n] ?? 0) + 1;
             }
@@ -1872,12 +1954,18 @@ class ExamFlow extends ChangeNotifier {
       if (!collector.add(jpeg, m, taken)) break; // süre doldu
     }
     scanLeft = 0;
+    await Future.wait(trialWrites);
     if (_cancel) {
+      await _dropFiles(trialPaths);
       _set(ExamPhase.idle, 'Tarama durduruldu.');
       return;
     }
     final shots = collector.finish();
     await collector.settle(); // iyileştirilen fotoğraflar yerine geçer
+    if (trial) {
+      await _finishTrial(shots, collector, rate, looks, trialLooks, trialDir, trialPaths);
+      return;
+    }
     _scanIncomplete = framesPieces.isEmpty ? [] : fr.makeCoverage(framesPieces).incomplete;
     if (shots.isEmpty) {
       await _fail('Taramada hiç kare alınamadı. Kamera görüntüsünü denetleyin.');
@@ -1934,11 +2022,16 @@ class ExamFlow extends ChangeNotifier {
           : lead.isNotEmpty
               ? passagePagesForCapture(lead.length, session.passageAll)
               : (session.passageText.isEmpty ? '' : passageForCapture(session.passageText, session.passageAll));
+      // Soru videosu (eski videoToGemini): her yarım saniyenin en net karesinden saniyede iki karelik video; sığarsa fotoğraflarla gider
+      Uint8List? clip;
+      if (s.settings.examVideoToGemini) clip = await _questionVideo(shots, [...lead, ...images]);
       final sentOk = await _sendScan(
         [...lead, ...images],
         'capture',
-        captureText(session.expected, sel.labels.length, extra: s.settings.examExtraInstruction, passage: passage),
+        captureText(session.expected, sel.labels.length, extra: s.settings.examExtraInstruction, passage: passage, video: clip != null),
         'soru',
+        video: clip,
+        plain: clip == null ? null : captureText(session.expected, sel.labels.length, extra: s.settings.examExtraInstruction, passage: passage),
       );
       session.passageAnswered(_lastNumbers);
       await _saveAnswersState();
@@ -2082,7 +2175,7 @@ class ExamFlow extends ChangeNotifier {
   /// üstünlük sırası daha yüksek model sonradan cevap verirse (ayara göre) cevap yenilenir ve yeniden okunur.
   /// Dönüş: gönderim başarısızsa hata cümlesi, değilse null. [quietFail]: hata söylenmez, çağıran ele alır (tarama saklanır).
   Future<String?> _ask(List<Uint8List> images, String system, String text, String origin,
-      {Uint8List? audio, bool quietFail = false}) async {
+      {Uint8List? audio, bool quietFail = false, Uint8List? video}) async {
     final models = s.activeModels(AiScope.sinav);
     final megabytes = images.isEmpty ? 'okunan soru' : '${(images.fold<int>(0, (a, b) => a + b.length) / 1e6).toStringAsFixed(1)} MB';
     _lastNumbers = [];
@@ -2099,7 +2192,7 @@ class ExamFlow extends ChangeNotifier {
     var saving = Future<void>.value();
     try {
       await s.solveSinav(
-        _asker(system, text, images, audio: audio),
+        _asker(system, text, images, audio: audio, video: video),
         valid: _validReply,
         cancelled: () => _cancel,
         onAnswer: (answer, {required bool first, required bool speak}) {
@@ -2150,8 +2243,10 @@ class ExamFlow extends ChangeNotifier {
 
   /// Taramayı gönderir. Gönderilemezse (internet yok, model cevap vermedi) kareleri saklanır ve hata, saklandığı bilgisiyle söylenir.
   /// Dönüş: gönderim başarılı mı.
-  Future<bool> _sendScan(List<Uint8List> images, String kind, String text, String origin) async {
-    final failure = await _ask(images, kind == 'capture' ? captureSystem : pageSystem, text, origin, quietFail: true);
+  /// [video]: soru videosu (yalnız bu gönderimde; saklanan tarama videosuz [plain] metniyle yeniden gönderilir).
+  Future<bool> _sendScan(List<Uint8List> images, String kind, String text, String origin, {Uint8List? video, String? plain}) async {
+    final failure = await _ask(images, kind == 'capture' ? captureSystem : pageSystem, text, origin, quietFail: true, video: video);
+    if (failure != null && plain != null) text = plain;
     if (failure == null) return !_cancel;
     final stamp = _clock('');
     final paths = <String>[];
@@ -2170,6 +2265,85 @@ class ExamFlow extends ChangeNotifier {
     await _saveAnswersState();
     await _fail('${failure.trimRight()} ${scanSaved(session.pending.length)}');
     return false;
+  }
+
+  /// Soru videosu: çekimin kareleri saniyede iki kareyle MP4 olur, kayıt klasörüne de yazılır. İsteğe sığmazsa ya da yazılamazsa null.
+  Future<Uint8List?> _questionVideo(List<Shot> shots, List<Uint8List> visuals) async {
+    final dir = await _folder();
+    if (dir == null || shots.isEmpty) return null;
+    final path = '${dir.path}/soru_${_clock('')}.mp4';
+    final size = await _encodeMp4(
+        frames: [for (final x in shots) x.jpeg], fps: vid.videoFps, maxBitrate: vid.maxBitrate, maxSide: vid.videoMaxSide, out: path);
+    if (size <= 0) {
+      debugPrint('[sinav] soru videosu yazılamadı; yalnız fotoğraf gidecek');
+      return null;
+    }
+    try {
+      final clip = await File(path).readAsBytes();
+      if (vid.fitsInline(clip, visuals)) return clip;
+      debugPrint('[sinav] video isteğe sığmıyor (${(clip.length / 1e6).toStringAsFixed(1)} MB); yalnız fotoğraf gidecek');
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _dropFiles(List<String> paths) async {
+    for (final p in paths) {
+      try {
+        await File(p).delete();
+      } catch (_) {}
+    }
+  }
+
+  /// Deneme çekiminin sonu (eski SessionViewModel+Trial): video, PDF ve rapor Deneme klasörüne yazılır, teşhis sesle söylenir. Gönderim yok.
+  Future<void> _finishTrial(List<Shot> shots, ScanCollector collector, int rate, List<(double, double?)> looks,
+      List<(int, Set<int>)> trialLooks, Directory? folder, List<String> framePaths) async {
+    _set(ExamPhase.preparing, 'Deneme çekimi hazırlanıyor…');
+    if (shots.isEmpty || folder == null) {
+      await _dropFiles(framePaths);
+      await _say(sayTrialFailed);
+      _set(ExamPhase.idle, sayTrialFailed);
+      return;
+    }
+    final sel = selectShots(shots, rate, thinFrames: s.settings.examThinFrames, sent: s.settings.examSentPerSecond);
+    final pdf = jpegsToPdf([for (final x in sel.shots) x.jpeg], title: 'Deneme');
+    final q = pageReport(shots, 0, collector.seconds + 1, looks: looks);
+    final counts = <int, int>{};
+    for (final (_, numbers) in trialLooks) {
+      for (final n in numbers) {
+        counts[n] = (counts[n] ?? 0) + 1;
+      }
+    }
+    final readable = trialLooks.where((l) => l.$1 >= fr.readableChars).length;
+    final diag = gd.CaptureDiagnosis(
+      windows: trialLooks.length,
+      readableWindows: readable,
+      medianSharpness: gd.median([for (final x in shots) x.sharp]),
+      numbers: confirmedNumbers(counts),
+      damagedWindows: shots.where((x) => !x.valid).length,
+      issues: q.issues,
+      judgedFrames: q.judged,
+      validFrames: q.valid,
+    );
+    var text = diag.report(collector.seconds.round(), collector.seen, sel.report.pages, readable);
+    _set(ExamPhase.preparing, 'Deneme videosu yazılıyor…');
+    final videoBytes = framePaths.isEmpty
+        ? 0
+        : await _encodeMp4(
+            paths: framePaths, fps: vid.trialFps, maxBitrate: vid.trialMaxBitrate, maxSide: vid.trialMaxSide, out: '${folder.path}/deneme.mp4');
+    await _dropFiles(framePaths);
+    if (videoBytes > 0) text += '\nVideo: deneme.mp4 (${(videoBytes / 1e6).toStringAsFixed(1)} MB, saniyede ${vid.trialFps.toInt()} kare)';
+    try {
+      if (pdf != null) await File('${folder.path}/deneme.pdf').writeAsBytes(pdf, flush: true);
+      await File('${folder.path}/rapor.txt').writeAsString('$text\n', flush: true);
+    } catch (_) {
+      await _say(sayTrialFailed);
+      _set(ExamPhase.idle, sayTrialFailed);
+      return;
+    }
+    scanReport = 'Deneme çekimi: ${folder.path.split('/').last}';
+    debugPrint('[sinav] deneme çekimi: ${text.replaceAll('\n', ' | ')}');
+    await _say(trialDone(diag.spoken));
+    _set(ExamPhase.idle, 'Deneme bitti. Dosyalar: ${folder.path}');
   }
 
   /// Kendiliğinden yeniden gönderilebilecek ilk tarama: bu açılışta denenmemiş ve sınırı dolmamış.

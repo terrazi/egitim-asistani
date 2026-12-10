@@ -308,30 +308,60 @@ class AskOptions {
     this.sourceInstruction = '',
     this.onNote,
     this.audio,
+    this.video,
+    this.largeUpload = false,
+    this.uploader,
+    this.uploads,
   });
 
   /// Sesle okunan sorunun ses kaydı (WAV). Yalnız Gemini'ye gider; diğer firmalar yok sayar.
   final Uint8List? audio;
 
-  AskOptions withAudio(Uint8List? wav) => AskOptions(
-        thinking: thinking,
-        highResolution: highResolution,
-        timeout: timeout,
-        sourceStores: sourceStores,
-        sourceInstruction: sourceInstruction,
-        onNote: onNote,
-        audio: wav,
-      );
+  /// Kamerayla çekilen sorunun kısa videosu (MP4, saniyede iki kare; eski "Video Gemini'ye de gönderilir"). Yalnız Gemini'ye gider.
+  final Uint8List? video;
 
-  AskOptions copyWith({String? thinking, Duration? timeout, void Function(String note)? onNote}) => AskOptions(
+  /// Gemini'de görüntüler 3 MB'tan büyükse PDF olarak bir kez yüklenip adresiyle gider (eski "Büyük PDF'i dosya olarak yükle").
+  final bool largeUpload;
+
+  /// Görüntülerden PDF yapıp Gemini'ye yükler; dönüş: dosya adresi (yüklenemezse null: görüntüler isteğin içinde gider).
+  final Future<String?> Function(List<Uint8List> images, String key)? uploader;
+
+  /// Bu isteğin yüklemeleri (anahtar başına bir kez; aynı anda sorulan modeller aynı dosyayı kullanır).
+  final Map<String, Future<String?>>? uploads;
+
+  AskOptions _with({
+    String? thinking,
+    Duration? timeout,
+    void Function(String note)? onNote,
+    Uint8List? audio,
+    bool keepAudio = true,
+    Uint8List? video,
+    bool keepVideo = true,
+    Map<String, Future<String?>>? uploads,
+  }) =>
+      AskOptions(
         thinking: thinking ?? this.thinking,
         highResolution: highResolution,
         timeout: timeout ?? this.timeout,
         sourceStores: sourceStores,
         sourceInstruction: sourceInstruction,
         onNote: onNote ?? this.onNote,
-        audio: audio,
+        audio: keepAudio ? this.audio : audio,
+        video: keepVideo ? this.video : video,
+        largeUpload: largeUpload,
+        uploader: uploader,
+        uploads: uploads ?? this.uploads,
       );
+
+  AskOptions withAudio(Uint8List? wav) => _with(audio: wav, keepAudio: false);
+
+  AskOptions withVideo(Uint8List? clip) => _with(video: clip, keepVideo: false);
+
+  /// Yeni istek: yüklemeler bu istek için yeniden yapılır.
+  AskOptions freshUploads() => _with(uploads: <String, Future<String?>>{});
+
+  AskOptions copyWith({String? thinking, Duration? timeout, void Function(String note)? onNote}) =>
+      _with(thinking: thinking, timeout: timeout, onNote: onNote);
 
   /// Gemini dosya arama depoları (kaynaklara göre cevaplama); boşsa kaynaksız sorulur.
   final List<String> sourceStores;
@@ -351,6 +381,12 @@ class AskOptions {
   /// Bir modelin cevabı için beklenen süre; null: istemcinin varsayılanı.
   final Duration? timeout;
 }
+
+/// Gemini'de görüntüler bundan büyükse (bayt) "Büyük dosyayı yükle" açıkken PDF olarak yüklenir (Windows: GEMINI_UPLOAD_THRESHOLD).
+const int geminiUploadThreshold = 3000000;
+
+/// Soru videosunun Gemini'ye bildirilen kare hızı (Windows: VIDEO_FPS).
+const double geminiVideoFps = 2.0;
 
 /// Cevabın dayandığı kaynak parçalarının özeti (Windows: source_use + source_use_text ile aynı metin).
 String sourceUseText(Map<String, dynamic> reply) {
@@ -428,6 +464,15 @@ class CloudEngines {
     final name = m.id.trim();
     final level = options == null || _noThinking.contains(name) ? null : geminiThinkingLevel(name, options.thinking);
     final stores = options?.sourceStores ?? const <String>[];
+    // Büyük görüntüler: PDF olarak bir kez yüklenir, adresiyle gider; yüklenemezse görüntüler isteğin içinde gider
+    String? fileUri;
+    final total = images.fold<int>(0, (a, b) => a + b.length);
+    if (options != null && options.largeUpload && options.uploader != null && images.isNotEmpty && total > geminiUploadThreshold) {
+      final cache = options.uploads ?? <String, Future<String?>>{};
+      fileUri = await cache.putIfAbsent(key, () => options.uploader!(images, key).catchError((Object _) => null));
+    }
+    final video = options?.video;
+    var videoFps = true;
     Map<String, dynamic> build({required bool thinking, required bool sources}) {
       final config = <String, dynamic>{
         if (options != null && options.highResolution && images.isNotEmpty) 'mediaResolution': 'MEDIA_RESOLUTION_HIGH',
@@ -451,9 +496,19 @@ class CloudEngines {
           {
             'role': 'user',
             'parts': [
-              for (final jpeg in images)
+              if (fileUri != null)
                 {
-                  'inlineData': {'mimeType': 'image/jpeg', 'data': base64Encode(jpeg)},
+                  'fileData': {'mimeType': 'application/pdf', 'fileUri': fileUri},
+                }
+              else
+                for (final jpeg in images)
+                  {
+                    'inlineData': {'mimeType': 'image/jpeg', 'data': base64Encode(jpeg)},
+                  },
+              if (video != null)
+                {
+                  'inlineData': {'mimeType': 'video/mp4', 'data': base64Encode(video)},
+                  if (videoFps) 'videoMetadata': {'fps': geminiVideoFps},
                 },
               if (options?.audio != null)
                 {
@@ -478,6 +533,11 @@ class CloudEngines {
         if (thinking && e.status == 400 && e.message.toLowerCase().contains('thinking')) {
           _noThinking.add(name);
           thinking = false;
+          continue;
+        }
+        // Eski programdaki gibi: kare hızı bildirilen video isteği reddedildiyse kare hızı bildirilmeden yeniden denenir
+        if (video != null && videoFps && e.status == 400) {
+          videoFps = false;
           continue;
         }
         // Kaynak depolu istek reddedildiyse aynı istek kaynaksız denenir (reddin nedeni depo olabilir).

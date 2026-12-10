@@ -17,6 +17,7 @@ import 'package:egitim_asistani/sinav/guidance.dart' as gd;
 import 'package:egitim_asistani/sinav/question_spotter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -1050,6 +1051,97 @@ void main() {
     level = 'charging';
     await tester.runAsync(() => flow.report('camera_battery'));
     expect(said.last, 'Kamera şarjda.');
+    flow.dispose();
+  });
+
+  testWidgets('soru videosu Gemini isteğine girer; sesle video ayarı; deneme çekimi video, PDF ve rapor yazar, hiçbir şey göndermez', (tester) async {
+    final replies = <String>['Soru 1, Adana, x'];
+    final bodies = <Map<String, dynamic>>[];
+    final s = await services(tester, replies, bodies, prefs: const {'examScanSeconds': 10});
+    final dir = (await tester.runAsync(() => Directory.systemTemp.createTemp('ea_video')))!;
+    final encoded = <(int, double, int, int)>[]; // (kare sayısı, kare hızı, bit sınırı, uzun kenar)
+    Future<int> encode(
+        {List<Uint8List>? frames, List<String>? paths, required double fps, required int maxBitrate, required int maxSide, required String out}) async {
+      final n = frames?.length ?? paths!.where((p) => File(p).existsSync()).length;
+      encoded.add((n, fps, maxBitrate, maxSide));
+      final data = Uint8List.fromList([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, ...List.filled(200, 7)]);
+      await File(out).writeAsBytes(data);
+      return data.length;
+    }
+
+    final jpeg = Uint8List.fromList(img.encodeJpg(img.Image(width: 64, height: 48)));
+    Future<Uint8List?> grabReal() async {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      return jpeg;
+    }
+
+    final flow = ExamFlow(s, measure: measure, root: () async => dir, encodeMp4: encode);
+    final said = <String>[];
+    flow.onSay = said.add;
+    await tester.runAsync(() => flow.startCapture(grabReal));
+    expect(encoded.single.$2, 2.0);
+    expect(encoded.single.$3, 1500000);
+    expect(encoded.single.$4, 1920);
+    final parts = ((bodies.last['contents'] as List).first as Map)['parts'] as List;
+    final clip = parts.whereType<Map>().where((p) => (p['inlineData'] as Map?)?['mimeType'] == 'video/mp4').toList();
+    expect(clip, hasLength(1));
+    expect(clip.single['videoMetadata'], {'fps': 2.0});
+    expect(parts.indexOf(clip.single), parts.length - 2, reason: 'video görüntülerden sonra, metinden önce');
+    expect(textOf(bodies.last), contains('ve aynı sürenin kısa videosu var.'));
+    expect(dir.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.mp4')), isNotEmpty);
+
+    // Sesle ayar
+    await tester.runAsync(() => flow.named('set:video:0'));
+    expect(s.settings.examVideoToGemini, isFalse);
+    expect(said.last, "Video Gemini'ye gönderilmeyecek; yalnız fotoğraf gider.");
+    await tester.runAsync(() => flow.named('set:video:0'));
+    expect(said.last, "Video zaten Gemini'ye gönderilmiyor.");
+    replies.add('Soru 2, Bursa, x');
+    await tester.runAsync(() => flow.startCapture(grabReal));
+    expect(textOf(bodies.last), isNot(contains('videosu')));
+    expect(encoded, hasLength(1));
+    await tester.runAsync(() => flow.named('set:video:1'));
+    expect(said.last, "Video Gemini'ye de gönderilecek.");
+    await tester.runAsync(() => flow.named('set:video_seconds:8'));
+    expect(s.settings.examCaptureSeconds, 8);
+    expect(said.last, 'Soru videosu sayfa başına 8 saniye yapıldı.');
+    await tester.runAsync(() => flow.named('set:video_seconds:20'));
+    expect(s.settings.examCaptureSeconds, 15);
+    expect(said.last, 'Süre 3 ile 15 saniye arasında olabilir. Soru videosu sayfa başına 15 saniye yapıldı.');
+    await tester.runAsync(() => s.settings.setExamCaptureSeconds(3));
+    expect(examNamedCommand('videoyu gönderme'), 'set:video:0');
+    expect(examNamedCommand('video süresini sekiz saniye yap'), 'set:video_seconds:8');
+    expect(examNamedCommand('deneme çekimini başlat'), 'trial');
+
+    // Video kodlanamazsa (0 bayt) yalnız fotoğraf gider
+    final plain = ExamFlow(s, measure: measure, root: () async => dir, encodeMp4: (
+            {List<Uint8List>? frames, List<String>? paths, required double fps, required int maxBitrate, required int maxSide, required String out}) async =>
+        0);
+    replies.add('Soru 3, Bursa, x');
+    await tester.runAsync(() => plain.startCapture(grabReal));
+    expect(textOf(bodies.last), isNot(contains('videosu')));
+    plain.dispose();
+
+    // Deneme çekimi: gönderim yok; saniyede sekiz karelik video, PDF ve rapor Deneme klasörüne
+    final sent = bodies.length;
+    await tester.runAsync(() => flow.startTrial(grabReal, sighter: (j) async => sight(numbers: {1, 2}, chars: 120)));
+    expect(bodies.length, sent);
+    expect(said, contains(trialIntro(10)));
+    expect(said.last, startsWith('Deneme bitti.'));
+    expect(said.last, endsWith('Video, PDF ve rapor telefonda kayıt klasöründeki Deneme klasörüne yazıldı.'));
+    expect(encoded.last.$2, 8.0);
+    expect(encoded.last.$3, 2500000);
+    expect(encoded.last.$4, 1280);
+    expect(encoded.last.$1, greaterThan(40), reason: 'on saniyede saniyede sekiz kare');
+    final files = dir.listSync(recursive: true).whereType<File>().where((f) => f.path.contains('/Deneme/')).toList();
+    expect([for (final f in files) f.path.split('/').last]..sort(), ['deneme.mp4', 'deneme.pdf', 'rapor.txt'], reason: 'kareler silinir');
+    final report = files.firstWhere((f) => f.path.endsWith('rapor.txt')).readAsStringSync();
+    expect(report, startsWith('Deneme çekimi raporu'));
+    expect(report, contains('Görülen soru numaraları: 1, 2'));
+    expect(report, contains('Video: deneme.mp4'));
+    expect(flow.phase, ExamPhase.idle);
+    await tester.runAsync(() => flow.startTrial(null));
+    expect(said.last, sayTrialNotReady);
     flow.dispose();
   });
 }

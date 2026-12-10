@@ -383,6 +383,8 @@ class _ExamScreenState extends State<ExamScreen> {
             }
           case 'view_check':
             unawaited(_viewCheck());
+          case 'trial':
+            unawaited(_trial());
           case 'cancel_passage':
             if (_flow.busy) {
               why = busyText;
@@ -505,6 +507,14 @@ class _ExamScreenState extends State<ExamScreen> {
     }
     _flow.listener ??= s.stt == null ? null : _listenQuestion;
     await _flow.startPassageCapture(source.captureJpeg);
+  }
+
+  /// "Deneme çekimi": bir tarama süresi çekilir; video, PDF ve rapor Deneme klasörüne yazılır (yapay zekaya gitmez).
+  Future<void> _trial() async {
+    if (!_flow.busy) await _openCamera();
+    final source = _source;
+    final started = await _flow.startTrial(source?.captureJpeg, sighter: source == null ? null : await _sighter(source));
+    if (!started && _flow.busy) _snack('Önce süren işlem bitmeli ya da durdurulmalı.');
   }
 
   /// "Kadraj kontrolü": kameranın o anki görüntüsüne bakılır ve durum sesle söylenir.
@@ -747,6 +757,10 @@ class _ExamScreenState extends State<ExamScreen> {
                   OutlinedButton(
                     onPressed: () => runCommand(ExamCommand.named, name: 'view_check'),
                     child: const Text('Kadraj kontrolü'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.named, name: 'trial'),
+                    child: const Text('Deneme çekimi'),
                   ),
                   if (_flow.session.pending.isNotEmpty)
                     OutlinedButton(

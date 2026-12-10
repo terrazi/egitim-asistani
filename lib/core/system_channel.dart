@@ -71,6 +71,31 @@ class SystemChannel {
     return raw.whereType<Map>().map((m) => m.cast<String, Object?>()).toList();
   }
 
+  /// JPEG karelerinden H.264 MP4 yazar (soru videosu ve deneme çekimi; Android MediaCodec, iPhone AVAssetWriter). [frames] ya da
+  /// [paths] verilir. Dönüş: yazılan bayt sayısı; yazılamazsa (kodlayıcı yok, hata) 0.
+  static Future<int> encodeMp4({
+    List<Uint8List>? frames,
+    List<String>? paths,
+    required double fps,
+    required int maxBitrate,
+    required int maxSide,
+    required String out,
+  }) async {
+    try {
+      return (await _ch.invokeMethod<int>('encodeMp4', {
+            if (frames != null) 'frames': frames,
+            if (paths != null) 'paths': paths,
+            'fps': fps,
+            'maxBitrate': maxBitrate,
+            'maxSide': maxSide,
+            'out': out,
+          })) ??
+          0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   /// 16 bit mono PCM sesi çalar; ses bitince (true) veya durdurulunca
   /// (false) tamamlanır. [deviceId] verilirse ses o cihaza yönlendirilir.
   static Future<bool> playPcm(Uint8List pcm16, int sampleRate, int? deviceId) async =>

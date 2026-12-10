@@ -44,6 +44,10 @@ eq("reportKinds", list(S.REPORT_KINDS))
 eq("reportCommands", S.REPORT_COMMANDS)
 eq("settingCommands", S.SETTING_COMMANDS)
 eq("volumeCommandPhrases()", S.volume_command_phrases())
+eq("videoSecondsPhrases()", S.video_seconds_phrases())
+eq("trialCommands", S.TRIAL_COMMANDS)
+for dart, py in (("sayTrialNotReady", "TRIAL_NOT_READY"), ("sayTrialBusy", "TRIAL_BUSY"), ("sayTrialFailed", "TRIAL_FAILED")):
+    eq(dart, getattr(S, py))
 consts = take()
 
 # ---- cümleler
@@ -97,7 +101,7 @@ def command_of(text):
 
 
 named = []
-for table in (S.SETTING_COMMANDS, S.volume_command_phrases(), S.REPORT_COMMANDS):
+for table in (S.SETTING_COMMANDS, S.volume_command_phrases(), S.REPORT_COMMANDS, S.video_seconds_phrases(), S.TRIAL_COMMANDS):
     for name, phrases in table.items():
         for phrase in phrases.split(","):
             phrase = phrase.strip()

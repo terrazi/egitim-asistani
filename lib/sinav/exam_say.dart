@@ -771,7 +771,51 @@ const Map<String, String> settingCommands = {
   'set:enhancement:2': 'iyileştirmeyi güçlü yap, iyileştirme güçlü olsun, güçlü iyileştirme',
   'set:enhancement:1': 'iyileştirmeyi hafif yap, iyileştirme hafif olsun, iyileştirmeyi aç, hafif iyileştirme',
   'set:enhancement:0': 'iyileştirmeyi kapat, iyileştirme kapalı olsun, iyileştirme olmasın',
+  'set:video:1': 'videoyu gönder, videoyu da gönder, video gönderilsin, videoyu aç, video açık olsun, videoyu kullan',
+  'set:video:0': 'videoyu gönderme, videoyu kapat, video gönderilmesin, video kapalı olsun, videoyu kullanma',
 };
+
+/// Sesle söylenebilen soru videosu / tek soru çekim süresi (Windows: VIDEO_SECONDS).
+const (int, int) videoSecondsRange = (3, 15);
+
+/// {"set:video_seconds:8": "video süresini sekiz saniye yap, …"} (eski: "video süresini beş saniye yap").
+Map<String, String> videoSecondsPhrases() {
+  final out = <String, String>{};
+  for (var n = videoSecondsRange.$2; n >= videoSecondsRange.$1; n--) {
+    final name = cardinal(n);
+    out['set:video_seconds:$n'] =
+        ['video süresini $name saniye yap', 'video süresi $name saniye olsun', 'çekim süresini $name saniye yap'].join(', ');
+  }
+  return out;
+}
+
+String cameraVideoSend(bool on, {required bool already}) {
+  if (already) return on ? "Video zaten Gemini'ye gönderiliyor." : "Video zaten Gemini'ye gönderilmiyor.";
+  return on ? "Video Gemini'ye de gönderilecek." : "Video Gemini'ye gönderilmeyecek; yalnız fotoğraf gider.";
+}
+
+String cameraVideoSeconds(int seconds, {required bool clamped, required bool already}) {
+  if (already) return 'Soru videosu zaten sayfa başına $seconds saniye.';
+  final note = clamped ? 'Süre ${videoSecondsRange.$1} ile ${videoSecondsRange.$2} saniye arasında olabilir. ' : '';
+  return '${note}Soru videosu sayfa başına $seconds saniye yapıldı.';
+}
+
+// Deneme çekimi (eski CaptureSay.trial*): bir tarama süresi çekilir; video, PDF ve rapor Deneme klasörüne yazılır, yapay zekaya GİTMEZ
+const String sayTrialNotReady = "Deneme çekimi için kamera hazır olmalı. Başlat'tan sonra kamera bağlanınca söyleyin.";
+const String sayTrialBusy = 'Deneme çekimi zaten sürüyor.';
+const String sayTrialFailed = 'Deneme çekimi yapılamadı.';
+const Map<String, String> trialCommands = {
+  'trial': 'deneme çekimi, deneme çekimi yap, deneme çekimini başlat, deneme çekimi başlat, deneme çekelim',
+};
+
+String trialIntro(int seconds) =>
+    "Deneme çekimi başlıyor: $seconds saniye. Hiçbir şey Gemini'ye gönderilmeyecek. Sayfaları gerçek çekimdeki gibi gösterin.";
+
+/// Deneme sonu. [place]: dosyaların yeri (Windows: "bilgisayarda kayıt klasöründeki"; telefon: "telefonda kayıt klasöründeki").
+String trialDone(String diagnosis, {String place = 'telefonda kayıt klasöründeki'}) {
+  final tail = diagnosis.isEmpty ? 'Yazı yeterince okundu; bu kadrajla çekim yapılabilir.' : diagnosis;
+  return 'Deneme bitti. $tail Video, PDF ve rapor $place Deneme klasörüne yazıldı.';
+}
 const Map<String, String> orientationSpoken = {
   'normal': 'normal',
   'right90': 'doksan derece sağa',

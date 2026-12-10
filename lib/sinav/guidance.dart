@@ -1568,6 +1568,14 @@ String numberList(List<int> numbers) {
   return '${t.sublist(0, t.length - 1).join(', ')} ve ${t.last}';
 }
 
+/// Ortanca (çift sayıda değerde ortadaki ikisinin ortalaması; Windows: guidance.median).
+double median(List<double> values) {
+  if (values.isEmpty) return 0.0;
+  final s = [...values]..sort();
+  final mid = s.length ~/ 2;
+  return s.length.isOdd ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
 class CaptureDiagnosis {
   CaptureDiagnosis({this.windows = 0, this.readableWindows = 0, this.medianSharpness = 0, Iterable<int> numbers = const [], this.damagedWindows = 0,
       Map<String, int>? issues, this.judgedFrames = 0, this.validFrames = 0})

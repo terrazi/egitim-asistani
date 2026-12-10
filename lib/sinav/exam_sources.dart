@@ -242,6 +242,51 @@ class SourceApi {
     return parseOperation(_checked(done.status, done.body, prefix: 'Dosya yüklenemedi: '));
   }
 
+  /// Dosyayı Gemini'ye yükler (Files API; Google 48 saat saklar; Windows: gemini.upload_file). Dönüş: isteğe yazılacak dosya adresi.
+  Future<String> uploadFile(List<int> data, String mime, String name, String key,
+      {Duration pause = const Duration(seconds: 2)}) async {
+    final start = await _call(
+      'POST',
+      '$uploadBase/files',
+      key,
+      body: utf8.encode(jsonEncode({
+        'file': {'displayName': name},
+      })),
+      headers: {
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': '${data.length}',
+        'X-Goog-Upload-Header-Content-Type': mime,
+        'Content-Type': 'application/json',
+      },
+    );
+    _checked(start.status, start.body, prefix: 'Yükleme başlatılamadı: ');
+    final target = (start.headers.value('x-goog-upload-url') ?? '').trim();
+    if (target.isEmpty) throw SourceError('Yükleme adresi gelmedi.', status: start.status);
+    final limit = Duration(seconds: 120 + (data.length / 1000000 * 10).ceil());
+    final done = await _call(
+      'POST',
+      target,
+      key,
+      body: data,
+      headers: {'Content-Type': mime, 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize'},
+      timeout: limit,
+    );
+    var info = (_checked(done.status, done.body, prefix: 'Dosya yüklenemedi: ')['file'] as Map?)?.cast<String, dynamic>() ?? {};
+    var uri = (info['uri'] ?? '').toString();
+    var state = (info['state'] ?? 'ACTIVE').toString().toUpperCase();
+    final ident = (info['name'] ?? '').toString();
+    // Büyük PDF'i Google bir süre işler
+    for (var tries = 0; state == 'PROCESSING' && ident.isNotEmpty && tries < 30; tries++) {
+      await Future<void>.delayed(pause);
+      info = await _source('GET', ident, key);
+      uri = (info['uri'] ?? uri).toString();
+      state = (info['state'] ?? 'ACTIVE').toString().toUpperCase();
+    }
+    if (uri.isEmpty || state == 'FAILED') throw const SourceError('Gemini yüklenen dosyayı işleyemedi.');
+    return uri;
+  }
+
   /// İşlem bitene kadar sorar. null: bitti ya da öğrenilemedi (son durum belge listesinden okunur); metin: Google'ın hatası.
   Future<String?> waitOperation(String name, String key, Duration limit, {Duration pause = const Duration(seconds: 3)}) async {
     if (name.isEmpty) return null;

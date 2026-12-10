@@ -29,6 +29,7 @@ import 'rag/solver.dart';
 import 'settings/settings_store.dart';
 import 'sinav/exam_prompts.dart' show sourceInstruction;
 import 'sinav/exam_sources.dart';
+import 'sinav/jpeg_pdf.dart' show jpegsToPdf;
 
 /// Uygulamanın tüm servisleri. Sunucu yok; her şey telefonda.
 class AppServices {
@@ -322,7 +323,21 @@ class AppServices {
         timeout: Duration(seconds: settings.examWaitLimit),
         sourceStores: settings.examUseSources ? sources.requestStores : const <String>[],
         sourceInstruction: sourceInstruction,
+        largeUpload: settings.examLargeUpload,
+        uploader: _uploadPdf,
       );
+
+  /// "Büyük dosyayı yükle": görüntülerden PDF yapılıp Gemini'ye dosya olarak yüklenir (Google 48 saat saklar). Dönüş: dosya adresi.
+  Future<String?> _uploadPdf(List<Uint8List> images, String key) async {
+    final pdf = jpegsToPdf(images, title: 'Tarama');
+    if (pdf == null) return null;
+    try {
+      return await sources.api.uploadFile(pdf, 'application/pdf', 'tarama.pdf', key);
+    } catch (e) {
+      debugPrint('[sinav] PDF dosya olarak yüklenemedi ($e); görüntüler isteğin içinde gidiyor');
+      return null;
+    }
+  }
 
   /// Kaynaklara göre cevaplama: Gemini dosya deposundaki kitaplar ve notlar.
   late final ExamSources sources = ExamSources(

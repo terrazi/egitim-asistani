@@ -4,6 +4,7 @@
 // didInitializeImplicitFlutterEngine içinde kaydedilir.
 import AppIntents
 import AVFoundation
+import ImageIO
 import os
 import Flutter
 import UIKit
@@ -171,6 +172,21 @@ import UniformTypeIdentifiers
       case "bindToWifi":
         result(true)
 
+      case "encodeMp4":
+        let frames = (args["frames"] as? [FlutterStandardTypedData])?.map { $0.data }
+        let paths = args["paths"] as? [String]
+        let fps = (args["fps"] as? NSNumber)?.doubleValue ?? 2.0
+        let maxBitrate = (args["maxBitrate"] as? NSNumber)?.intValue ?? 1_500_000
+        let maxSide = (args["maxSide"] as? NSNumber)?.intValue ?? 1920
+        guard let out = args["out"] as? String else {
+          result(FlutterError(code: "ARG", message: "out eksik", details: nil))
+          return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+          let n = Mp4Writer.write(frames: frames, paths: paths, fps: fps, maxBitrate: maxBitrate, maxSide: maxSide, out: out)
+          DispatchQueue.main.async { result(n) }
+        }
+
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -309,5 +325,100 @@ struct ReopenQuestionIntent: AppIntent {
     let guardOn = defaults.object(forKey: "flutter.closeGuard") as? Bool ?? true
     let allowed = defaults.object(forKey: "flutter.reopenAllowed") as? Bool ?? false
     return .result(value: guardOn && allowed)
+  }
+}
+
+/// JPEG karelerinden H.264 MP4 (soru videosu: saniyede iki kare; deneme çekimi: saniyede sekiz kare). Eski Sesli Kontrol'deki
+/// VideoRecorder ve Windows'taki sk/video.py ile aynı bit hızı formülü: genişlik x yükseklik x kare hızı x 0,28 (250 kbit/sn ile üst
+/// sınır arasında). Kareler sırayla açılır (bellekte birikmez). Dönüş: yazılan bayt sayısı (0: yazılamadı).
+enum Mp4Writer {
+  static func write(frames: [Data]?, paths: [String]?, fps: Double, maxBitrate: Int, maxSide: Int, out: String) -> Int {
+    let count = frames?.count ?? paths?.count ?? 0
+    guard count > 0, fps > 0 else { return 0 }
+    var index = 0
+    func next() -> CGImage? {
+      while index < count {
+        let i = index
+        index += 1
+        let data: Data? = frames != nil ? frames![i] : FileManager.default.contents(atPath: paths![i])
+        guard let d = data, let source = CGImageSourceCreateWithData(d as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
+        return image
+      }
+      return nil
+    }
+    guard let first = next() else { return 0 }
+    let scale = min(1.0, Double(maxSide) / Double(max(first.width, first.height)))
+    let w = max(2, Int(Double(first.width) * scale) / 2 * 2)
+    let h = max(2, Int(Double(first.height) * scale) / 2 * 2)
+    let bitrate = Int(min(max(Double(w * h) * fps * 0.28, 250_000), Double(max(250_000, maxBitrate))))
+    let url = URL(fileURLWithPath: out)
+    try? FileManager.default.removeItem(at: url)
+    guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return 0 }
+    let settings: [String: Any] = [
+      AVVideoCodecKey: AVVideoCodecType.h264,
+      AVVideoWidthKey: w,
+      AVVideoHeightKey: h,
+      AVVideoCompressionPropertiesKey: [
+        AVVideoAverageBitRateKey: bitrate,
+        AVVideoMaxKeyFrameIntervalKey: max(1, Int(fps.rounded())),
+      ],
+    ]
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+    input.expectsMediaDataInRealTime = false
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+      assetWriterInput: input,
+      sourcePixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey as String: w,
+        kCVPixelBufferHeightKey as String: h,
+      ])
+    guard writer.canAdd(input) else { return 0 }
+    writer.add(input)
+    guard writer.startWriting() else { return 0 }
+    writer.startSession(atSourceTime: .zero)
+    var written: Int64 = 0
+    var current: CGImage? = first
+    let space = CGColorSpaceCreateDeviceRGB()
+    while let image = current {
+      autoreleasepool {
+        var waited = 0
+        while !input.isReadyForMoreMediaData && waited < 4000 {
+          Thread.sleep(forTimeInterval: 0.005)
+          waited += 1
+        }
+        var buffer: CVPixelBuffer?
+        if let pool = adaptor.pixelBufferPool {
+          CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+        } else {
+          CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, nil, &buffer)
+        }
+        if let pb = buffer, input.isReadyForMoreMediaData {
+          CVPixelBufferLockBaseAddress(pb, [])
+          if let context = CGContext(
+            data: CVPixelBufferGetBaseAddress(pb), width: w, height: h, bitsPerComponent: 8,
+            bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+          {
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+          }
+          CVPixelBufferUnlockBaseAddress(pb, [])
+          let time = CMTime(value: CMTimeValue((Double(written) * 600.0 / fps).rounded()), timescale: 600)
+          if adaptor.append(pb, withPresentationTime: time) { written += 1 }
+        }
+      }
+      current = next()
+    }
+    input.markAsFinished()
+    let done = DispatchSemaphore(value: 0)
+    writer.finishWriting { done.signal() }
+    done.wait()
+    guard writer.status == .completed, written > 0 else {
+      try? FileManager.default.removeItem(at: url)
+      return 0
+    }
+    let size = (try? FileManager.default.attributesOfItem(atPath: out))?[.size] as? NSNumber
+    return size?.intValue ?? 0
   }
 }

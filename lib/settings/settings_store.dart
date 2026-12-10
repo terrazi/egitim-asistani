@@ -362,6 +362,14 @@ class SettingsStore extends ChangeNotifier {
   bool get examAccurateReading => _p.getBool('examAccurateReading') ?? true;
   Future<void> setExamAccurateReading(bool v) => _setBool('examAccurateReading', v);
 
+  /// Tek soru çekiminde saniyede iki karelik kısa video da Gemini'ye gider (eski videoToGemini; varsayılan açık).
+  bool get examVideoToGemini => _p.getBool('examVideoToGemini') ?? true;
+  Future<void> setExamVideoToGemini(bool v) => _setBool('examVideoToGemini', v);
+
+  /// Gemini'de 3 MB'tan büyük görüntüler PDF olarak dosya yüklenir (eski largeUpload; varsayılan açık).
+  bool get examLargeUpload => _p.getBool('examLargeUpload') ?? true;
+  Future<void> setExamLargeUpload(bool v) => _setBool('examLargeUpload', v);
+
   // ---- görüntü (eski iPhone Sesli Kontrol: Ayarlar > Görüntü)
   static const List<String> imageOrientations = ['normal', 'right90', 'left90', 'rotate180'];
 

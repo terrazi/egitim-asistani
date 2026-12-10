@@ -413,7 +413,7 @@ for text in TEXTS:
     eq("fr.words(%s)" % d(text), FR.words(text))
     near("fr.plausibleRatio(%s)" % d(text), FR.plausible_ratio(text))
     eq("imaging.textSense(%s)" % d(text), I.text_sense(text))
-    eq("fr.rowWords(%s)" % d(text), sorted(FR.row_words(text)))
+    eq("(fr.rowWords(%s).toList()..sort())" % d(text), sorted(FR.row_words(text)))
 pieces_frames = []
 METS = [(0.2, 0.8, 0.2, 0.85, None), (0.2, 0.8, 0.2, 0.85, 1), (0.0, 0.6, 0.2, 0.8, None), (0.3, 0.6, 0.55, 0.8, 2), (0.2, 0.8, 0.1, 0.5, 2),
         (0.2, 0.8, 0.2, 0.85, 2)]
@@ -521,6 +521,16 @@ for vf in (False, True):
     eq("cameraOrientationRefused(%s)" % d(vf), S.camera_orientation_refused(vf))
 for level, already in itertools.product((0, 1, 2), (False, True)):
     eq("cameraEnhancement(%d, already: %s)" % (level, d(already)), S.camera_enhancement(level, already))
+for on, already in itertools.product((True, False), (True, False)):
+    eq("cameraVideoSend(%s, already: %s)" % (d(on), d(already)), S.camera_video_send(on, already))
+for seconds, clamped, already in itertools.product((3, 8, 15), (True, False), (True, False)):
+    eq("cameraVideoSeconds(%d, clamped: %s, already: %s)" % (seconds, d(clamped), d(already)), S.camera_video_seconds(seconds, clamped, already))
+for seconds in (10, 60, 120):
+    eq("trialIntro(%d)" % seconds, S.trial_intro(seconds))
+for diag in ("", "Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın."):
+    for place in ("telefonda kayıt klasöründeki", "bilgisayarda kayıt klasöründeki"):
+        eq("trialDone(%s, place: %s)" % (d(diag), d(place)), S.trial_done(diag, place))
+eq("trialDone('')", S.trial_done("", "telefonda kayıt klasöründeki"))
 for dart, py in (("saySlowDown", "SLOW_DOWN"), ("sayHoldStill", "HOLD_STILL"), ("slowDownEvery", "SLOW_DOWN_EVERY"), ("earlyFinishAfter", "EARLY_FINISH_AFTER"),
                  ("minRoughFrames", "MIN_ROUGH_FRAMES"), ("roughShare", "ROUGH_SHARE"), ("sayManyMissing", "MANY_MISSING"),
                  ("maxListedMissing", "MAX_LISTED_MISSING")):

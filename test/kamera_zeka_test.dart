@@ -373,7 +373,7 @@ void main() {
     expect(m.columns[0].y1, closeTo(0.8622754491017964, 1e-09));
     expect(m.columns[0].cells, 339);
     expect(m.columns[0].sharp, closeTo(1.4229488830968147, 1.4229488830968145e-07));
-    expect(m.summary, "yazı x %18–82 · y %0–86 · netlik 1.42 · bölüm 1");
+    expect(m.summary, "yazı x %18–83 · y %0–86 · netlik 1.42 · bölüm 1");
     expect(gd.documentVerdict(m), "document");
       {
         final (c, _) = gd.configFor(glare: true, sharpness: 1, orientation: 'rotate180');
@@ -937,7 +937,7 @@ void main() {
     expect(m.columns[0].y1, closeTo(0.6666666666666666, 1e-09));
     expect(m.columns[0].cells, 53);
     expect(m.columns[0].sharp, closeTo(1.3943158560573734, 1.3943158560573733e-07));
-    expect(m.summary, "yazı x %40–62 · y %40–67 · netlik 1.39 · bölüm 1");
+    expect(m.summary, "yazı x %40–63 · y %40–67 · netlik 1.39 · bölüm 1");
     expect(gd.documentVerdict(m), "document");
       {
         final (c, _) = gd.configFor(glare: true, sharpness: 1, orientation: 'normal');
@@ -1037,7 +1037,7 @@ void main() {
     expect(m.columns[1].y1, closeTo(0.8888888888888888, 1e-09));
     expect(m.columns[1].cells, 225);
     expect(m.columns[1].sharp, closeTo(1.4974355569950821, 1.497435556995082e-07));
-    expect(m.summary, "yazı x %8–92 · y %22–89 · netlik 1.49 · bölüm 2");
+    expect(m.summary, "yazı x %8–93 · y %22–89 · netlik 1.49 · bölüm 2");
     expect(gd.documentVerdict(m), "document");
       {
         final (c, _) = gd.configFor(glare: true, sharpness: 1, orientation: 'normal');
@@ -1131,7 +1131,7 @@ void main() {
     expect(m.columns[0].y1, closeTo(0.925, 1e-09));
     expect(m.columns[0].cells, 510);
     expect(m.columns[0].sharp, closeTo(1.4143256757734626, 1.4143256757734624e-07));
-    expect(m.summary, "yazı x %0–86 · y %8–92 · netlik 1.41 · bölüm 1");
+    expect(m.summary, "yazı x %0–86 · y %8–93 · netlik 1.41 · bölüm 1");
     expect(gd.documentVerdict(m), "document");
       {
         final (c, _) = gd.configFor(glare: true, sharpness: 1, orientation: 'right90');
@@ -1225,7 +1225,7 @@ void main() {
     expect(m.columns[0].y1, closeTo(0.925, 1e-09));
     expect(m.columns[0].cells, 538);
     expect(m.columns[0].sharp, closeTo(1.409550650884554, 1.409550650884554e-07));
-    expect(m.summary, "yazı x %0–91 · y %8–92 · netlik 1.41 · bölüm 1");
+    expect(m.summary, "yazı x %0–91 · y %8–93 · netlik 1.41 · bölüm 1");
     expect(gd.documentVerdict(m), "document");
       {
         final (c, _) = gd.configFor(glare: true, sharpness: 1, orientation: 'left90');
@@ -1325,7 +1325,7 @@ void main() {
     expect(m.columns[1].y1, closeTo(0.8622754491017964, 1e-09));
     expect(m.columns[1].cells, 255);
     expect(m.columns[1].sharp, closeTo(1.4251699815815817, 1.4251699815815817e-07));
-    expect(m.summary, "yazı x %2–98 · y %0–86 · netlik 1.36 · bölüm 2");
+    expect(m.summary, "yazı x %3–98 · y %0–86 · netlik 1.36 · bölüm 2");
     expect(gd.documentVerdict(m), "document");
       {
         final (c, _) = gd.configFor(glare: true, sharpness: 1, orientation: 'rotate180');
@@ -1419,7 +1419,7 @@ void main() {
     expect(m.columns[0].y1, closeTo(0.8888888888888888, 1e-09));
     expect(m.columns[0].cells, 310);
     expect(m.columns[0].sharp, closeTo(1.4758385922391781, 1.4758385922391782e-07));
-    expect(m.summary, "yazı x %20–82 · y %22–89 · netlik 1.48 · bölüm 1");
+    expect(m.summary, "yazı x %20–83 · y %22–89 · netlik 1.48 · bölüm 1");
     expect(gd.documentVerdict(m), "document");
       {
         final (c, _) = gd.configFor(glare: true, sharpness: 1, orientation: 'normal');
@@ -4728,67 +4728,67 @@ void main() {
     expect(fr.words("12. Aşağıdakilerden hangisi doğrudur bir soru"), ["12", "Aşağıdakilerden", "hangisi", "doğrudur", "bir", "soru"]);
     expect(fr.plausibleRatio("12. Aşağıdakilerden hangisi doğrudur bir soru"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("12. Aşağıdakilerden hangisi doğrudur bir soru"), 1);
-    expect(fr.rowWords("12. Aşağıdakilerden hangisi doğrudur bir soru"), ["aşağıdakilerden", "bir", "doğrudur", "hangisi", "soru"]);
+    expect((fr.rowWords("12. Aşağıdakilerden hangisi doğrudur bir soru").toList()..sort()), ["aşağıdakilerden", "bir", "doğrudur", "hangisi", "soru"]);
     expect(fr.words("metni devam ediyor burada uzun bir satır"), ["metni", "devam", "ediyor", "burada", "uzun", "bir", "satır"]);
     expect(fr.plausibleRatio("metni devam ediyor burada uzun bir satır"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("metni devam ediyor burada uzun bir satır"), 1);
-    expect(fr.rowWords("metni devam ediyor burada uzun bir satır"), ["bir", "burada", "devam", "ediyor", "metni", "satır", "uzun"]);
+    expect((fr.rowWords("metni devam ediyor burada uzun bir satır").toList()..sort()), ["bir", "burada", "devam", "ediyor", "metni", "satır", "uzun"]);
     expect(fr.words("A) birinci seçenek metni"), ["A", "birinci", "seçenek", "metni"]);
     expect(fr.plausibleRatio("A) birinci seçenek metni"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("A) birinci seçenek metni"), 0);
-    expect(fr.rowWords("A) birinci seçenek metni"), ["birinci", "metni", "seçenek"]);
+    expect((fr.rowWords("A) birinci seçenek metni").toList()..sort()), ["birinci", "metni", "seçenek"]);
     expect(fr.words("B) ikinci seçenek metni"), ["B", "ikinci", "seçenek", "metni"]);
     expect(fr.plausibleRatio("B) ikinci seçenek metni"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("B) ikinci seçenek metni"), 0);
-    expect(fr.rowWords("B) ikinci seçenek metni"), ["ikinci", "metni", "seçenek"]);
+    expect((fr.rowWords("B) ikinci seçenek metni").toList()..sort()), ["ikinci", "metni", "seçenek"]);
     expect(fr.words("C) üçüncü seçenek metni"), ["C", "üçüncü", "seçenek", "metni"]);
     expect(fr.plausibleRatio("C) üçüncü seçenek metni"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("C) üçüncü seçenek metni"), 0);
-    expect(fr.rowWords("C) üçüncü seçenek metni"), ["metni", "seçenek", "üçüncü"]);
+    expect((fr.rowWords("C) üçüncü seçenek metni").toList()..sort()), ["metni", "seçenek", "üçüncü"]);
     expect(fr.words("D) dördüncü seçenek metni"), ["D", "dördüncü", "seçenek", "metni"]);
     expect(fr.plausibleRatio("D) dördüncü seçenek metni"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("D) dördüncü seçenek metni"), 0);
-    expect(fr.rowWords("D) dördüncü seçenek metni"), ["dördüncü", "metni", "seçenek"]);
+    expect((fr.rowWords("D) dördüncü seçenek metni").toList()..sort()), ["dördüncü", "metni", "seçenek"]);
     expect(fr.words("E) beşinci seçenek metni"), ["E", "beşinci", "seçenek", "metni"]);
     expect(fr.plausibleRatio("E) beşinci seçenek metni"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("E) beşinci seçenek metni"), 0);
-    expect(fr.rowWords("E) beşinci seçenek metni"), ["beşinci", "metni", "seçenek"]);
+    expect((fr.rowWords("E) beşinci seçenek metni").toList()..sort()), ["beşinci", "metni", "seçenek"]);
     expect(fr.words("13. Bir sonraki soru başlıyor ama"), ["13", "Bir", "sonraki", "soru", "başlıyor", "ama"]);
     expect(fr.plausibleRatio("13. Bir sonraki soru başlıyor ama"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("13. Bir sonraki soru başlıyor ama"), 2);
-    expect(fr.rowWords("13. Bir sonraki soru başlıyor ama"), ["ama", "başlıyor", "bir", "sonraki", "soru"]);
+    expect((fr.rowWords("13. Bir sonraki soru başlıyor ama").toList()..sort()), ["ama", "başlıyor", "bir", "sonraki", "soru"]);
     expect(fr.words("devamında küçük harfle süren satır"), ["devamında", "küçük", "harfle", "süren", "satır"]);
     expect(fr.plausibleRatio("devamında küçük harfle süren satır"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("devamında küçük harfle süren satır"), 0);
-    expect(fr.rowWords("devamında küçük harfle süren satır"), ["devamında", "harfle", "küçük", "satır", "süren"]);
+    expect((fr.rowWords("devamında küçük harfle süren satır").toList()..sort()), ["devamında", "harfle", "küçük", "satır", "süren"]);
     expect(fr.words("Paragraf metni burada sürüyor ve bitmiyor"), ["Paragraf", "metni", "burada", "sürüyor", "ve", "bitmiyor"]);
     expect(fr.plausibleRatio("Paragraf metni burada sürüyor ve bitmiyor"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("Paragraf metni burada sürüyor ve bitmiyor"), 1);
-    expect(fr.rowWords("Paragraf metni burada sürüyor ve bitmiyor"), ["bitmiyor", "burada", "metni", "paragraf", "sürüyor"]);
+    expect((fr.rowWords("Paragraf metni burada sürüyor ve bitmiyor").toList()..sort()), ["bitmiyor", "burada", "metni", "paragraf", "sürüyor"]);
     expect(fr.words("Cümle burada bitiyor."), ["Cümle", "burada", "bitiyor"]);
     expect(fr.plausibleRatio("Cümle burada bitiyor."), closeTo(1.0, 1e-09));
     expect(imaging.textSense("Cümle burada bitiyor."), 0);
-    expect(fr.rowWords("Cümle burada bitiyor."), ["bitiyor", "burada", "cümle"]);
+    expect((fr.rowWords("Cümle burada bitiyor.").toList()..sort()), ["bitiyor", "burada", "cümle"]);
     expect(fr.words("A) The first option"), ["A", "The", "first", "option"]);
     expect(fr.plausibleRatio("A) The first option"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("A) The first option"), 1);
-    expect(fr.rowWords("A) The first option"), ["first", "option", "the"]);
+    expect((fr.rowWords("A) The first option").toList()..sort()), ["first", "option", "the"]);
     expect(fr.words("E in which stage"), ["E", "in", "which", "stage"]);
     expect(fr.plausibleRatio("E in which stage"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("E in which stage"), 2);
-    expect(fr.rowWords("E in which stage"), ["stage", "which"]);
+    expect((fr.rowWords("E in which stage").toList()..sort()), ["stage", "which"]);
     expect(fr.words("xyz qwrt"), ["xyz", "qwrt"]);
     expect(fr.plausibleRatio("xyz qwrt"), closeTo(0.0, 1e-09));
     expect(imaging.textSense("xyz qwrt"), 0);
-    expect(fr.rowWords("xyz qwrt"), ["qwrt", "xyz"]);
+    expect((fr.rowWords("xyz qwrt").toList()..sort()), ["qwrt", "xyz"]);
     expect(fr.words("24"), ["24"]);
     expect(fr.plausibleRatio("24"), closeTo(0.0, 1e-09));
     expect(imaging.textSense("24"), 0);
-    expect(fr.rowWords("24"), []);
+    expect((fr.rowWords("24").toList()..sort()), []);
     expect(fr.words("(E) son şık"), ["E", "son", "şık"]);
     expect(fr.plausibleRatio("(E) son şık"), closeTo(1.0, 1e-09));
     expect(imaging.textSense("(E) son şık"), 0);
-    expect(fr.rowWords("(E) son şık"), ["son", "şık"]);
+    expect((fr.rowWords("(E) son şık").toList()..sort()), ["son", "şık"]);
     {
       final v = fr.makeViewLines(<fr.FullLine>[("Paragraf metni burada sürüyor ve bitmiyor", 0.0, 0.08, 0.3, 0.12), ("12. Aşağıdakilerden hangisi doğrudur bir soru", 0.0, 0.12, 0.3, 0.16), ("(E) son şık", 0.1, 0.22, 0.6, 0.25)], skipTop: 0.075, aspect: 1.7777777777777777);
     expect(v.chars, 82);
@@ -7797,6 +7797,30 @@ void main() {
     expect(cameraEnhancement(1, already: true), "Fotoğraf iyileştirme zaten hafif.");
     expect(cameraEnhancement(2, already: false), "Fotoğraf iyileştirme güçlü yapıldı.");
     expect(cameraEnhancement(2, already: true), "Fotoğraf iyileştirme zaten güçlü.");
+    expect(cameraVideoSend(true, already: true), "Video zaten Gemini'ye gönderiliyor.");
+    expect(cameraVideoSend(true, already: false), "Video Gemini'ye de gönderilecek.");
+    expect(cameraVideoSend(false, already: true), "Video zaten Gemini'ye gönderilmiyor.");
+    expect(cameraVideoSend(false, already: false), "Video Gemini'ye gönderilmeyecek; yalnız fotoğraf gider.");
+    expect(cameraVideoSeconds(3, clamped: true, already: true), "Soru videosu zaten sayfa başına 3 saniye.");
+    expect(cameraVideoSeconds(3, clamped: true, already: false), "Süre 3 ile 15 saniye arasında olabilir. Soru videosu sayfa başına 3 saniye yapıldı.");
+    expect(cameraVideoSeconds(3, clamped: false, already: true), "Soru videosu zaten sayfa başına 3 saniye.");
+    expect(cameraVideoSeconds(3, clamped: false, already: false), "Soru videosu sayfa başına 3 saniye yapıldı.");
+    expect(cameraVideoSeconds(8, clamped: true, already: true), "Soru videosu zaten sayfa başına 8 saniye.");
+    expect(cameraVideoSeconds(8, clamped: true, already: false), "Süre 3 ile 15 saniye arasında olabilir. Soru videosu sayfa başına 8 saniye yapıldı.");
+    expect(cameraVideoSeconds(8, clamped: false, already: true), "Soru videosu zaten sayfa başına 8 saniye.");
+    expect(cameraVideoSeconds(8, clamped: false, already: false), "Soru videosu sayfa başına 8 saniye yapıldı.");
+    expect(cameraVideoSeconds(15, clamped: true, already: true), "Soru videosu zaten sayfa başına 15 saniye.");
+    expect(cameraVideoSeconds(15, clamped: true, already: false), "Süre 3 ile 15 saniye arasında olabilir. Soru videosu sayfa başına 15 saniye yapıldı.");
+    expect(cameraVideoSeconds(15, clamped: false, already: true), "Soru videosu zaten sayfa başına 15 saniye.");
+    expect(cameraVideoSeconds(15, clamped: false, already: false), "Soru videosu sayfa başına 15 saniye yapıldı.");
+    expect(trialIntro(10), "Deneme çekimi başlıyor: 10 saniye. Hiçbir şey Gemini'ye gönderilmeyecek. Sayfaları gerçek çekimdeki gibi gösterin.");
+    expect(trialIntro(60), "Deneme çekimi başlıyor: 60 saniye. Hiçbir şey Gemini'ye gönderilmeyecek. Sayfaları gerçek çekimdeki gibi gösterin.");
+    expect(trialIntro(120), "Deneme çekimi başlıyor: 120 saniye. Hiçbir şey Gemini'ye gönderilmeyecek. Sayfaları gerçek çekimdeki gibi gösterin.");
+    expect(trialDone("", place: "telefonda kayıt klasöründeki"), "Deneme bitti. Yazı yeterince okundu; bu kadrajla çekim yapılabilir. Video, PDF ve rapor telefonda kayıt klasöründeki Deneme klasörüne yazıldı.");
+    expect(trialDone("", place: "bilgisayarda kayıt klasöründeki"), "Deneme bitti. Yazı yeterince okundu; bu kadrajla çekim yapılabilir. Video, PDF ve rapor bilgisayarda kayıt klasöründeki Deneme klasörüne yazıldı.");
+    expect(trialDone("Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın.", place: "telefonda kayıt klasöründeki"), "Deneme bitti. Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın. Video, PDF ve rapor telefonda kayıt klasöründeki Deneme klasörüne yazıldı.");
+    expect(trialDone("Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın.", place: "bilgisayarda kayıt klasöründeki"), "Deneme bitti. Yazı kadraja sığmıyor, iki yandan taşıyor. Kamerayı sayfadan biraz uzaklaştırın. Video, PDF ve rapor bilgisayarda kayıt klasöründeki Deneme klasörüne yazıldı.");
+    expect(trialDone(''), "Deneme bitti. Yazı yeterince okundu; bu kadrajla çekim yapılabilir. Video, PDF ve rapor telefonda kayıt klasöründeki Deneme klasörüne yazıldı.");
     expect(saySlowDown, "Görüntüde blok bozulmaları var; kamerayı daha yavaş kaydırın.");
     expect(sayHoldStill, "Görüntüde blok bozulmaları var; kamerayı her yerde bir iki saniye sabit tutun.");
     expect(slowDownEvery, 20);

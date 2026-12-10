@@ -53,10 +53,15 @@ String pageText(int expected, int pages, List<String> labels, {String extra = ''
 }
 
 /// Kamerayla çekilen tek soru için kullanıcı mesajı (Windows: capture_text).
-String captureText(int expected, int pages, {String extra = '', String passage = ''}) {
+String captureText(int expected, int pages, {String extra = '', String passage = '', bool video = false}) {
   var text = 'İpucu: soru numarası görüntüden okunamazsa bu soruyu Soru $expected say. Numara okunuyorsa sıraya değil okunan numaraya uy.';
-  text += "\n\nBu mesajda sorunun $pages sayfalık PDF'i (saniyede bir çekilmiş ardışık fotoğraflar) var. Görüntülerin ortasındaki soruyu cevapla; "
-      'kenarlardan yarım görünen diğer soruları dikkate alma.';
+  if (video) {
+    text += "\n\nBu mesajda sorunun $pages sayfalık PDF'i (saniyede bir çekilmiş ardışık fotoğraflar) ve aynı sürenin kısa videosu var. "
+        'Görüntülerin ortasındaki soruyu cevapla; kenarlardan yarım görünen diğer soruları dikkate alma.';
+  } else {
+    text += "\n\nBu mesajda sorunun $pages sayfalık PDF'i (saniyede bir çekilmiş ardışık fotoğraflar) var. Görüntülerin ortasındaki soruyu cevapla; "
+        'kenarlardan yarım görünen diğer soruları dikkate alma.';
+  }
   if (extra.trim().isNotEmpty) text += '\n\nKullanıcının ek talimatı: ${extra.trim()}';
   if (passage.trim().isNotEmpty) text += '\n\n${passage.trim()}';
   return text;

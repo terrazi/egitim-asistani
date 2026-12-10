@@ -484,6 +484,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _SwitchRow('Kâğıdın kenarlarını da algıla', 'Tarife “kenarlarıyla birlikte tam sığıyor”, “sayfanın alt kenarı kadrajın dışında” eklenir.',
               st.examGuidancePageEdges, (v) async => st.setExamGuidancePageEdges(v), () => setState(() {})),
           _SwitchRow('Tek soru çekiminde saniyeleri sesli say', null, st.examCountdown, (v) async => st.setExamCountdown(v), () => setState(() {})),
+          _SwitchRow('Soru videosunu da gönder', 'Tek soru çekiminde saniyede iki karelik kısa video da Gemini\'ye gider (sığarsa). Sesle: “videoyu gönder / gönderme”, “video süresini sekiz saniye yap”.',
+              st.examVideoToGemini, (v) async => st.setExamVideoToGemini(v), () => setState(() {})),
+          _SwitchRow('Büyük dosyayı Gemini\'ye yükle', '3 MB\'tan büyük görüntüler PDF olarak yüklenir (kapalıyken isteğin içinde gider).', st.examLargeUpload,
+              (v) async => st.setExamLargeUpload(v), () => setState(() {})),
           _SwitchRow('Taramada hareket takibi', '“Kamera hızlı kaydırıldı”, “kamera az kaydırıldı” uyarıları.', st.examMotionTracking,
               (v) async => st.setExamMotionTracking(v), () => setState(() {})),
           _SwitchRow('Taramada sık yazı okuma', 'Sayfa denetimi açıkken yazı tanıma saniyede iki kez çalışır (kapalıyken bir kez).',
@@ -507,7 +511,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }),
           _SwitchRow('Eğik sayfayı düzelt', 'Kâğıt güvenle bulunursa dikdörtgene çevrilir.', st.examDeskew, (v) async => st.setExamDeskew(v),
               () => setState(() {})),
-          _LabeledChoice<double>('Büyütme', st.examUpscale, const {1.0: 'Yok', 1.5: '1,5 kat', 2.0: '2 kat'}, (v) async {
+          _LabeledChoice<double>('Büyütme', st.examUpscale, {1.0: 'Yok', 1.5: '1,5 kat', 2.0: '2 kat'}, (v) async {
             await st.setExamUpscale(v);
             if (mounted) setState(() {});
           }),
@@ -516,7 +520,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             await st.setExamTimestampMode(v);
             if (mounted) setState(() {});
           }),
-          _LabeledChoice<double>('JPEG kalitesi', st.examJpegQuality, const {0.5: '0,50', 0.7: '0,70', 0.85: '0,85', 0.92: '0,92', 0.95: '0,95'},
+          _LabeledChoice<double>('JPEG kalitesi', st.examJpegQuality, {0.5: '0,50', 0.7: '0,70', 0.85: '0,85', 0.92: '0,92', 0.95: '0,95'},
               (v) async {
             await st.setExamJpegQuality(v);
             if (mounted) setState(() {});
