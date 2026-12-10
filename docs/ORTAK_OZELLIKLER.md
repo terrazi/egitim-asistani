@@ -298,11 +298,11 @@ model önce, numara sorma, sonraki soruyu isteme, "son cümleyi sil", akıllı d
 
 **Kalan farklar:**
 
-- **Sesle ses seviyesi:** eski iPhone telefonun sistem sesini değiştiriyordu; yeni sürümler programın konuşma sesini değiştirir
-  ("sesi yüzde elli yap"). Daha yükseği için cihazın ses tuşları kullanılır.
 - **Kestirmeler yalnız iPhone'dadır** (1p): Samsung'da gerekmez, Windows'ta kamera Wi-Fi'sine yeniden bağlanma vardır.
 
 **Yeni sürümlerde başka biçimde var:**
+
+- Sesle ses seviyesi ("sesi yüzde elli yap"): tasarım gereği programın kendi konuşma sesini değiştirir.
 
 - "En iyi model denetçi olsun": çoklu (yarış) modunda üst sıradaki model sonradan cevap verirse cevap yenilenir ve yeniden okunur.
 - Kesintiden sonra devam: cevaplar, bölüm, ortak paragraf ve bekleyen taramalar saklanır; program açılınca kaldığı yerden sürer.
