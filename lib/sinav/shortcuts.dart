@@ -224,3 +224,33 @@ class ShortcutRunner {
     return ('hata', '');
   }
 }
+
+/// Kulaklık yolu (eski "Anında tespit" ses yolu nabzı): kulaklık yoldan çıkınca 1 sn sonra çıkış kestirmesi, düzelmezse Bluetooth
+/// yenileme, o da olmazsa bağlantı sıfırlama. Her adım bir kez; kulaklık dönünce sıfırlanır. Hiç kulaklık görülmediyse bir şey yapılmaz.
+const List<(double, String)> headsetSteps = [(1.0, 'output'), (6.0, 'bluetooth'), (16.0, 'reset')];
+const String sayHeadsetBack = 'Kulaklık yeniden bağlandı.';
+
+class HeadsetWatch {
+  bool had = false;
+  double? lostSince;
+  int step = 0;
+
+  /// Dönüş: ('run', adım) / ('back', cümle) / null.
+  (String, String)? update(bool hasHeadset, double now) {
+    if (hasHeadset) {
+      final wasLost = lostSince != null && step > 0;
+      had = true;
+      lostSince = null;
+      step = 0;
+      return wasLost ? ('back', sayHeadsetBack) : null;
+    }
+    if (!had) return null;
+    lostSince ??= now;
+    if (step < headsetSteps.length && now - lostSince! >= headsetSteps[step].$1) {
+      final s = headsetSteps[step].$2;
+      step++;
+      return ('run', s);
+    }
+    return null;
+  }
+}

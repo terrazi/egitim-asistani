@@ -162,6 +162,31 @@ class _ExamScreenState extends State<ExamScreen> {
     }
   }
 
+  HeadsetWatch _headsetWatch = HeadsetWatch();
+  bool _routeProbing = false;
+  double _lastRouteCheck = -100;
+
+  Future<void> _checkHeadset() async {
+    try {
+      final status = await SystemChannel.deviceStatus();
+      final outputs = (status['outputs'] as List?) ?? const [];
+      final has = outputs.any((o) => o is Map && const {'wired', 'bluetooth', 'usb'}.contains(o['type']));
+      final r = _headsetWatch.update(has, _watchClock.elapsedMilliseconds / 1000.0);
+      if (r == null || _disposed) return;
+      if (r.$1 == 'back') {
+        _flow.notice(r.$2);
+        return;
+      }
+      final name = s.settings.shortcutName(r.$2);
+      if (name.isEmpty) return;
+      if (r.$2 == 'output') _flow.notice(sayHardwareRepairing);
+      await _shortcuts.run(name);
+    } catch (_) {
+    } finally {
+      _routeProbing = false;
+    }
+  }
+
   bool _wifiRepairing = false;
   Future<void> _repairCameraWifi() async {
     final name = s.settings.shortcutName('wifi');
@@ -207,7 +232,14 @@ class _ExamScreenState extends State<ExamScreen> {
     if (!session.started || session.finished) {
       _netWatch = NetWatch();
       _cameraWatch = CameraWatch();
+      _headsetWatch = HeadsetWatch();
       return;
+    }
+    // Kulaklık yolu (iPhone; eski ses yolu nabzı): kulaklık yoldan çıkınca çıkış kestirmesi, sonra Bluetooth, sonra sıfırlama
+    if (Platform.isIOS && !_routeProbing && now - _lastRouteCheck >= 2) {
+      _lastRouteCheck = now;
+      _routeProbing = true;
+      unawaited(_checkHeadset());
     }
     if (s.settings.examInstantDetection && _netWatch.due(now) && !_netProbing) {
       _netProbing = true;

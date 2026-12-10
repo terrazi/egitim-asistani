@@ -1,6 +1,6 @@
 # Eğitim Asistanım — üç sürümün özellik karşılaştırması
 
-Sürümler: **W** = Windows 5.9, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
+Sürümler: **W** = Windows 6.0, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
 Ölçü: eski programlar (Sesli Kontrol Windows 4.12, Sesli Kontrol iPhone, Eğitim Asistanı). Son güncelleme: 10.12.2026.
 
 "Sınandı" sütunu: **T** = otomatik sınamayla doğrulandı (Windows: test_win takımları; telefon: derleme sunucusundaki
@@ -105,10 +105,14 @@ Henüz taşınmayan parçalar: cevapsız kalan taramayı yeniden gönderme pence
 | "Numarayı düzelt": bir kaydın numarası sesle değiştirilir (eski ve yeni numara sorulur, onay alınır) | ✔ | ✔ | ✔ | T |
 | "Soru sil": numarası söylenen kayıt onay alınarak silinir | ✔ | ✔ | ✔ | T |
 
-Eski programdan farklar (bilerek sadeleştirildi): mikrofon sürekli açık durmaz, her soru için "soru oku" denir (ya da düğmeye basılır);
-numarası okunmayan soruya ayrıca "numarasını söyleyin" diye sorulmaz, sıradaki numara verilir; "son cümleyi sil" yoktur;
-İngilizce için ikinci tanıyıcı yoktur (ses kaydı gider). Windows'ta yazıya dökme programın içindeki Vosk modeliyle, telefonlarda
-Whisper modeliyle yapılır.
+| Numarası okunmayan soruya numara sorulur (en çok 3 kez); "sıradaki" denirse sıradaki numara verilir | ✔ | ✔ | ✔ | T |
+| Cevap okununca "Lütfen sonraki soruyu okuyun." denir ve hemen dinlenir (eski programdaki sürekli dinleme gibi) | ✔ | ✔ | ✔ | T |
+| "Son cümleyi sil": okurken son söylenen cümle silinir | ✔ | ✔ | ✔ | T |
+| Kesintiden sonra akıllı devam: son cümle söylenir, oradan sürdürülür, metinler birleştirilir | ✔ | ✔ | ✔ | T |
+| İngilizce dikte: okunan soru İngilizce tanıyıcıdan da geçer, iki metin birlikte gider | ✔ Vosk İngilizce modeli (ilk kullanımda iner) | ✔ Whisper | ✔ Whisper | T; G |
+
+Windows'ta yazıya dökme programın içindeki Vosk modeliyle, telefonlarda Whisper modeliyle yapılır (eski iPhone: Apple'ın dikte
+tanıyıcısı). Bu dört ayar (Ayarlar → Soruyu sesle okuma) eski programdaki gibi açık gelir.
 
 ### 1f. Tek soru çekimi (eski iPhone Sesli Kontrol'ün "kamera ile çekilen soru"su; 9.12.2026)
 
@@ -195,6 +199,49 @@ Yalnız LookCam / tcam Wi-Fi kamerasında çalışır (öteki kameralar pil bilg
 | Ayarlar > "Eski kayıtları sil": son 1 saat / 6 saat / 24 saat / tüm kayıtlar; önce kaç klasör silineceği sorulur | ✔ | ✔ | ✔ | T |
 | Test sürerken silinmez | ✔ | ✔ | ✔ | T |
 
+### 1m. Soru videosu, büyük dosya yükleme ve deneme çekimi (eski iPhone Sesli Kontrol; 10.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| Tek soru çekiminde saniyede iki karelik video da Gemini'ye gider (sığarsa); sesle "videoyu gönder / gönderme", "video süresi" | ✔ | ✔ | ✔ | T |
+| Büyük görüntüyü Gemini'ye ayrı dosya olarak yükleme (3 MB üstü) | ✔ | ✔ | ✔ | T |
+| Deneme çekimi: video (saniyede 8 kare), PDF ve rapor Deneme klasörüne; yapay zekaya hiçbir şey gitmez | ✔ | ✔ | ✔ | T |
+
+### 1n. Nöbetçi ve sistem ayarları (eski iPhone Sesli Kontrol; 10.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| Anında tespit: internet kopunca hemen söylenir, dönünce haber verilir (kısa kesintide kısa cümle) | ✔ | ✔ | ✔ | T |
+| Kamera kapalıysa kontrol aralığı: 30 sn görüntü gelmezse söylenir, aralıkla yeniden bakılır, dönünce süresi söylenir | ✔ | ✔ | ✔ | T |
+| Cevabı Gemini sesiyle oku (anahtar gerekir; olmazsa cihazın sesi) | ✔ | ✔ | ✔ | T; G |
+| Çözüm kurallarını gönder (açılıp kapatılır) | ✔ | ✔ | ✔ | T |
+| En son cevap veren model önce denenir; yavaşlayan model 5 dakika sona alınır | ✔ | ✔ | ✔ | T |
+| Akış seçimi elle (ana / alt akış) ve ısıya göre düşürme | ✔ | ✔ | ✔ | T |
+
+### 1o. Son fotoğraf (eski iPhone Sesli Kontrol; 10.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| Her çekimden sonra Sınav ekranında son çekilen sayfanın küçük resmi (480 piksel) ve bilgisi (saat, boyut, kare sayısı, video) | ✔ | ✔ | ✔ | T |
+| "Son fotoğrafı ana ekranda gösterme" ayarı (açılınca eskisi de silinir) | ✔ | ✔ | ✔ | T |
+
+### 1p. Kestirmeler ve bağlantı onarımı (eski iPhone Sesli Kontrol; 10.12.2026)
+
+| Özellik | W | S | i | Sınandı |
+|---|---|---|---|---|
+| Kestirmeler uygulamasındaki kestirmeyi adıyla çalıştırma ve dönüşü bekleme (x-callback-url) | — | — | ✔ | T (kurallar); G |
+| Hazır adlar: Kamera Bağlantısını Onar, Hücresel Veri, Sistemi Sıfırla, Bluetooth, Kulaklık Düzeltme, Kameraya Geç | — | — | ✔ | T |
+| "Bağlantılar hep açık" (varsayılan açık) ve eski düzen (her çekimden önce Kameraya Geç, sonra Hücresel Veri) | — | — | ✔ | T (kurallar) |
+| Kameraya bağlanılamazsa onarım: Wi-Fi onarımı, iki onarımdan sonra bir kez sıfırlama, en çok 5 deneme | ✔ kameranın Wi-Fi ağına yeniden bağlanır | ✔ ağı program ayarlar, kestirme gerekmez | ✔ | T; G |
+| İnternet koparsa hücresel veri, gelmezse sıfırlama | — kablo / USB paylaşımı | — gerekmez | ✔ | T (kurallar); G |
+| Sesle: "kamera bağlantısını onar", "interneti onar", "bağlantıları sıfırla", "bluetooth'u yenile", "kulaklığı düzelt" | ◐ yalnız ilki | ◐ "yalnız iPhone'da" der | ✔ | T |
+| Kulaklık yoldan çıkınca: 1 sn sonra Kulaklık Düzeltme, düzelmezse Bluetooth, sonra Sistemi Sıfırla; dönünce söylenir | — işletim sistemi yönetir | — | ✔ | T (kurallar); G |
+| Ayarlarda her kestirme için "Dene" düğmesi | — | — | ✔ | G |
+
+Kestirmeler iPhone'un Kestirmeler uygulamasına özgüdür. Samsung'da kamera Wi-Fi'ye bağlıyken internet hücreselden gelir (program
+ağı kendisi ayarlar); Windows'ta internet kablodan ya da USB paylaşımıyla gelir, kamera Wi-Fi'si düşerse program aynı ağa
+`netsh` ile yeniden bağlanır.
+
 ## 2. Kamera
 
 | Kaynak | W | S | i | Sınandı |
@@ -234,34 +281,26 @@ Gerçek kamerayla denenmedi; ilk denemede sorun çıkarsa günlükle birlikte bi
 | Kitaplarım, Bilgi Bankası (kitaptan arama), Alıştırma, Soru Çöz | ✖ | ✔ | ✔ |
 | İnternetsiz çalışma (telefondaki dil modeli, konuşma tanıma, seslendirme) | ✖ | ✔ model paketiyle | ✔ model paketiyle |
 
+| Yerel yapay zeka: "Yalnız emin olduklarını cevapla" (şıklar kaydırılarak 3 / 5 kez çözülür, yeterince uyuşmazsa soru bırakılır) | ✖ Windows'ta telefon modeli yok | ✔ | ✔ | T (kurallar Windows'tan üretilir); G |
+| "Yerel yapay zekayı sına": cevabı bilinen sorularla doğruluk, soru başına süre ve önerilen eşik | ✖ | ✔ | ✔ | T; G |
+| Programla gelen özgün sorular: ALES Sayısal 1562 (cevabı kodla hesaplanmış), YDS–YÖKDİL Sosyal Bilimler 100, ALES Sözel 50, TDE 30 | ✔ | ✔ | ✔ | T |
+
 Eğitim Asistanı'ndan gelen kitaplık özellikleri (Kitaplarım, Bilgi Bankası, telefondaki model) yalnız telefonlardadır;
 Windows'a taşınmadı.
 
-## 5. Eski iPhone Sesli Kontrol'de olup üç yeni sürümde olmayan ya da değişen özellikler
+## 5. Eski iPhone Sesli Kontrol ile karşılaştırma
 
-Taşınanlar yukarıda (1b–1l, Koruma).
+Eski iPhone Sesli Kontrol'ün özellikleri üç yeni sürüme taşındı (1b–1p, Koruma). Önceki pakette "taşınmadı" ya da "sadeleştirildi"
+denen özellikler bu sürümde eklendi: soru videosu ve video süresi, büyük dosya yükleme, deneme çekimi, görüntü ve kadraj yönü,
+fotoğraf iyileştirme, tarih/saat damgasını gizleme, eğiklik / parlama / "çok yakın" / sayfa kenarı / hareket takibi, yazının
+yönünü bulma, eğik sayfayı düzeltme, anında tespit, kamera kontrol aralığı, Gemini sesi, çözüm kuralları anahtarı, son cevap veren
+model önce, numara sorma, sonraki soruyu isteme, "son cümleyi sil", akıllı devam, İngilizce dikte, son fotoğraf ve kestirmeler.
 
-**Sadeleştirilerek taşındı (eskisiyle aynı değil):**
+**Kalan farklar:**
 
-- Sesle konumlandırma ve "soru neden görülmüyor" anonsları: piksel çözümlemesi yerine yazı tanıma satırlarıyla (bkz. 1i). Eğiklik, ışık
-  parlaması, blok bozulması, "çok yakın", sayfa kenarı algılama, belgeyi otomatik düzeltip kırpma, yazının yönünü bulma, birkaç net kareyi
-  birleştirme ve hareket takibi YOKTUR.
-- Sesle ses seviyesi: sistem sesi yerine programın konuşma sesi (bkz. 1g).
-- Sesle soru okuma: mikrofon sürekli açık değildir; "son cümleyi sil", eksik numarayı sorma ve İngilizce için ikinci tanıyıcı
-  yoktur (bkz. 1e).
-
-**Taşınmadı:**
-
-- Videoyu yapay zekaya gönderme ve video süresi ayarı: telefon sürümlerinde video kodlayıcı yoktur ve video yalnız Gemini'ye gidebilir;
-  yeni sürümler zaten saniyede 1–2 net kareyi gönderir.
-- Deneme çekimi ("deneme çekimi" komutu): yerine "kadraj kontrolü" ve tek soru çekimi vardır.
-- Görüntü yönü, kadraj yönü (dikey / yatay) ve fotoğraf iyileştirme ayarları.
-- Anında tespit (mikrofon ve internet nabzı), kamera denetim aralığı.
-- Gemini sesi (cevapları Gemini'nin seslendirmesiyle okuma): Windows'ta Windows'un Türkçe sesi, telefonlarda telefondaki ses kullanılır.
-- Kameranın görüntüye işlediği tarih / saati bulanıklaştırma ya da kesme; büyük PDF'i Gemini'ye ayrı dosya olarak yükleme
-  (yeni sürümlerde kareler isteğin içinde gider).
-- Bağlantı onarma kestirmeleri (kamera Wi-Fi'si, hücresel veri, Bluetooth, sistemi sıfırla, kulaklık düzeltme): iPhone'un Kestirmeler
-  uygulamasına özgüdür; Windows ve Samsung'da karşılığı yoktur.
+- **Sesle ses seviyesi:** eski iPhone telefonun sistem sesini değiştiriyordu; yeni sürümler programın konuşma sesini değiştirir
+  ("sesi yüzde elli yap"). Daha yükseği için cihazın ses tuşları kullanılır.
+- **Kestirmeler yalnız iPhone'dadır** (1p): Samsung'da gerekmez, Windows'ta kamera Wi-Fi'sine yeniden bağlanma vardır.
 
 **Yeni sürümlerde başka biçimde var:**
 
@@ -269,8 +308,7 @@ Taşınanlar yukarıda (1b–1l, Koruma).
 - Kesintiden sonra devam: cevaplar, bölüm, ortak paragraf ve bekleyen taramalar saklanır; program açılınca kaldığı yerden sürer.
 - "Yapay zeka 3 dakikada cevap vermezse beklemeyi bırak": model başına bekleme süresi ayarı vardır.
 - "Kamera: soru mu, ortak paragraf mı çekeceksiniz?" sorusu: yerine ayrı "Soruyu çek" ve "Paragrafı çek" düğmeleri / komutları vardır.
-- Çözüm kuralları (genel, sayısal, sözel, İngilizce, açıköğretim): yeni sürümlerde her istekte kendiliğinden gider (ayar değildir).
+- "Başlatınca kameraya hemen bağlan": kamera Sınav ekranı açılınca bağlanır.
 
-**Bilerek taşınmadı:**
-
-- "Son fotoğrafı ana ekranda gösterme": çekilen soruyu ekrandan gizlemekten başka işlevi yoktur (pil etkisi yok).
+**Eski programda olup kullanılmayan (ölü) kod, taşınmadı:** çerçeve koçu zamanlayıcısı (FramingCoachTimer), çekim motorunun çok
+kareli / yalnız belge / seri çekim kipleri (eski programda hiçbir yerden çağrılmıyordu).

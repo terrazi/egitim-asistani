@@ -160,19 +160,37 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
 - **Kadraj kontrolü** (düğme; sesle "kadraj kontrolü"): kameranın o anki görüntüsüne bakılır ve durum söylenir ("Kadraj iyi…",
   "Yazı sol kenarda kesiliyor. Kamerayı biraz sola kaydırın."). Ayarlar → Sınav → Tarama → *Tek soru çekiminde sesle
   konumlandırma* açıkken "Soruyu çek"ten önce kadraj sesle tarif edilir, uygun olunca "Uygun." denir ve çekilir (en çok 20 sn).
-  Otomatik taramada beklenen soru görülmüyorsa nedeni söylenir. Bu, eski iPhone programındaki konumlandırmanın sadeleştirilmiş
-  hâlidir: eğiklik, parlama ve "çok yakın" ayrımı yapılmaz.
+  Otomatik taramada beklenen soru görülmüyorsa nedeni söylenir. Eski iPhone programındaki gibi eğiklik, parlama, "çok yakın",
+  kâğıdın kenarları ve kameranın hızlı kaydırılması da söylenir (Ayarlar → Sınav → *Sesle konumlandırmanın ayrıntıları*);
+  *Eğik sayfayı düzelt* ve *Yazının yönünü kendiliğinden bul* ayarları sayfayı PDF'e düz ve dik koyar.
 - **Gönderilemeyen tarama:** internet yokken ya da yapay zeka cevap vermediğinde tarama saklanır; sonraki başarılı gönderimden
   sonra kendiliğinden, ya da **Bekleyenleri gönder** düğmesiyle (sesle "bekleyenleri gönder") yeniden gönderilir.
 - **Sesli raporlar:** "internet raporu", "mikrofon durumu", "kulaklık durumu", "ses seviyesi", "kamera durumu", "kamera pili",
   "şarj durumu", "ısı durumu", "ram durumu", "genel rapor" (ekranda **Genel rapor** düğmesi). **Ses:** "sesi aç", "sesi kıs",
   "sesi yüzde elli yap" (programın konuşma sesi; Ayarlar → Ses → *Konuşma sesi*; daha yükseği için telefonun ses tuşları).
   **Kamera ayarı:** "görüntü kalitesini yüksek / düşük yap", "önizlemeyi aç / kapat", "konumlandırmayı aç / kapat".
+- **Soru videosu ve deneme çekimi:** *Soru videosunu da gönder* açıkken (varsayılan) tek soru çekiminde saniyede iki karelik
+  kısa video da Gemini'ye gider (sığarsa; sesle "videoyu gönder / gönderme", "video süresini sekiz saniye yap"). **Deneme
+  çekimi** (düğme; sesle "deneme çekimi") bir tarama süresi çeker, hiçbir şeyi yapay zekaya göndermez; video, PDF ve "yazı
+  okundu mu, kadraj nasıldı" raporu telefondaki kayıt klasörünün *Deneme* klasörüne yazılır.
+- **Son fotoğraf:** her çekimden sonra Sınav ekranında kameranın son çektiği sayfanın küçük resmi ve bilgisi (saat, boyut,
+  kare sayısı, video) görünür. Gizlemek için Ayarlar → Sınav → *Son fotoğrafı ana ekranda gösterme*.
+- **Soruyu sesle okurken:** numarası okunmayan soruya numara sorulur ("sıradaki" derseniz sıradaki numara verilir), cevaptan
+  sonra "Lütfen sonraki soruyu okuyun." denir ve hemen dinlenir, "son cümleyi sil" son söylediğinizi siler, okuma yarıda
+  kesilirse son cümleniz söylenir ve oradan devam edersiniz; soru İngilizce tanıyıcıdan da geçer (İngilizce sorularda daha
+  doğru). Hepsi Ayarlar → Sınav → *Soruyu sesle okuma*'da açılıp kapatılır.
+- **Nöbetçi:** *Anında tespit* açıkken (varsayılan) sınavda internet kopunca hemen söylenir, dönünce haber verilir; Wi-Fi
+  kameraya ulaşılamazsa söylenir ve *Kamera kapalıysa kontrol aralığı* (5 dk) ile yeniden bakılır. *Cevabı Gemini sesiyle
+  oku* açıksa cevaplar Gemini'nin sesiyle okunur (anahtar gerekir). *Çözüm kurallarını gönder* kapatılabilir. En son
+  cevap veren model sonraki istekte önce denenir; yavaşlayan model beş dakika sona alınır.
+- **Kestirmeler (iPhone):** program, Kestirmeler uygulamasındaki kestirmeleri adıyla çalıştırarak kopan bağlantıyı onarır
+  (aşağıda *iPhone kestirmeleri*). Samsung'da gerekmez: kamera Wi-Fi'ye bağlıyken internet hücreselden gelir, program ağı
+  kendisi ayarlar.
 - **Wi-Fi kameranın pili:** kamera pil kademesini görüntüyle birlikte gönderir; tarama sürerken şarj düşünce bir kez uyarılır.
 - **Eski kayıtları sil:** Ayarlar → *Eski kayıtları sil* (son 1 saat, 6 saat, 24 saat ya da tümü).
-- **Programla gelen sorular** (Eğitim → Öğrenme): özgün setler (ALES Sayısal 285, YDS–YÖKDİL Sosyal Bilimler 100, ALES Sözel 50,
-  Türk Dili ve Edebiyatı 30) ve senin verdiğin dosyalardan hazırlanan kişisel sorular (8 Açıköğretim dersi ve YDS çıkmış
-  soruları; 1914 soru). Açıköğretim sınav PDF'lerini telefondan da doğrudan yükleyebilirsin; aynı ya da çok benzer soru bir kez
+- **Programla gelen sorular** (Eğitim → Öğrenme): özgün setler (ALES Sayısal 1562, YDS–YÖKDİL Sosyal Bilimler 100, ALES Sözel 50,
+  Türk Dili ve Edebiyatı 30; ALES Sayısal soruların cevabı kodla hesaplanmıştır) ve senin verdiğin dosyalardan hazırlanan kişisel
+  sorular (8 Açıköğretim dersi, YDS çıkmış soruları, YDS 2026-2 ve ALES 2026; 2087 soru). Açıköğretim sınav PDF'lerini telefondan da doğrudan yükleyebilirsin; aynı ya da çok benzer soru bir kez
   tutulur. Yüklediğin sorular telefondaki modelin örnek bankasını da besler.
 - **Pil tasarrufu:** Ayarlar → Koruma → *Canlı ön izlemeyi kapat* açıkken kamera görüntüsü ekrana çizilmez; tarama, çekim ve
   cevaplama aynen çalışır (pili çabuk biten iPhone 12 mini için uygundur). *Ekran kilitliyken ekranı karart* da aynı yerdedir.
@@ -239,6 +257,16 @@ Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Sor
     2B modelde hızlı çözüm zaten açıktır (denemede 27/40, sayısal ve mantıkta
     zayıf). **Soru çözerken derin düşün** daha da yavaştır; çok zor sorularda
     dene.
+- **Yalnız emin olduklarını cevapla** (Ayarlar → Yapay zeka → *Telefondaki model*): küçük model yanlış cevapta da emin
+  konuşur; bu ayar güveni dışarıdan ölçer. Test sorusu şıkların yerleri kaydırılarak 3 (ya da 5) kez çözülür; ayardaki kadar
+  çözümde aynı şık çıkmazsa *"Emin değilim: 3 çözümün 2 tanesinde B çıktı. Bu soruyu bırakıyorum."* denir. Cevap çözüm sayısı
+  kadar geç gelir.
+- **Yerel yapay zekayı sına** (aynı yerde): telefondaki model, cevabı bilinen soruları (programın özgün soruları, kişisel
+  soruların ve yüklediğin dosyalar) internetsiz çözer; set ve soru sayısı (10 / 20 / 50) seçilir, sonuçta "50 sorudan 31 doğru
+  (%62), soru başına 12 sn" gibi bir satır ve soru soru ✓ / ✗ görünür. *Güveni de ölç* açıksa her soru 5 kez çözülür ve
+  "Yalnız emin olduklarını cevapla" ayarlarının her biri için kaç soruya cevap verdiği ve kaçını doğru bildiği hesaplanır;
+  cevap verdiklerinin en az %90'ını doğru bilen en geniş ayar önerilir (**Önerilen ayarı kullan**). Sınama Hata defterine bir
+  şey yazmaz. Uzun sürer: telefon şarjdayken çalıştır.
 - **Kelime anlamı:** *"precipitate ne demek?"* → sözlükteki Türkçe anlamlar,
   İngilizce tanım ve eş anlamlılar (Türkçe anlamı sesli okunur). İngilizce
   cümleler İngilizce sesle okunur.
@@ -277,6 +305,28 @@ zeka**, **· kitaptan tahmin** (yapay zeka yokken) veya **· öğrettiğin cevap
 **Yapay zeka · belgeye dayalı** (cümleler belgeyle karşılaştırıldı; belgede
 doğrulanamayan cümle soluk görünür ve okunmaz), **Belgeden alıntı**,
 **Genel bilgi · belgede yok** (ayarlardan kapatılabilir), **Belgelerde yok**.
+
+## iPhone kestirmeleri (bir kez)
+
+Program bu adları Ayarlar → Sınav → *Kestirmeler (iPhone)* alanlarına kendiliğinden yazar; Kestirmeler uygulamasındaki
+kestirmelerin adı bunlarla birebir aynı olmalıdır (başka ad kullanacaksan alanı değiştir; boş bırakılan adım kapalıdır).
+Her alanın yanındaki **Dene** düğmesi kestirmeyi çalıştırır ve sonucu söyler ("✓ Kestirme çalıştı ve uygulamaya döndü."
+ya da "… kestirmesi bulunamadı").
+
+| Ad | Ne yapmalı | Ne zaman çalışır |
+|---|---|---|
+| `Kamera Bağlantısını Onar` | Wi-Fi'yi kapat, 2 sn bekle, Wi-Fi'yi aç (telefon kameranın ağına kendiliğinden döner: kameranın ağında **Otomatik Bağlan** açık olmalı) | Wi-Fi kameraya bağlanılamazsa ya da sınavda kamera düşerse |
+| `Hücresel Veri` | Hücresel veriyi aç (Bağlantılar hep açık düzeninde Wi-Fi'ye dokunmasın) | İnternet koparsa; çekimden sonra internet yoksa |
+| `Sistemi Sıfırla` | Uçak modunu aç, 3 sn bekle, uçak modunu kapat | Kameraya iki onarımda bağlanılamazsa (bir kez); internet hücreselle de gelmezse; kulaklık Bluetooth yenilemesiyle de dönmezse |
+| `Kulaklık Düzeltme` | Sesi kulaklığa yönlendir (Çalma Hedefini Ayarla) | Sınavda kulaklık yoldan çıkınca (1 sn sonra); sesle "kulaklığı düzelt" |
+| `Bluetooth` | Bluetooth'u kapat, 2 sn bekle, aç | Kulaklık Düzeltme işe yaramazsa (6 sn); sesle "bluetooth'u yenile" |
+| `Kameraya Geç` | Hücresel veriyi kapat, Wi-Fi'yi aç | Yalnız *Bağlantılar hep açık* kapalıyken, her çekimden önce |
+
+*Bağlantılar hep açık* (varsayılan açık): telefon kameranın Wi-Fi'sinde kalır, internet hücreselden gelir; kestirmeler yalnız
+kopan bağlantıyı onarır. Kapalıyken eski düzen geçerlidir: her çekimden önce `Kameraya Geç`, sonra `Hücresel Veri`.
+Kestirme çalışırken Kestirmeler uygulaması öne gelip geri döner; bunun için ekran açık ve kilitsiz olmalıdır. Sesle de
+çalıştırılır: "kamera bağlantısını onar", "interneti onar", "bağlantıları sıfırla", "bluetooth'u yenile", "kulaklığı düzelt".
+Kestirmeler bu ortamda gerçek iPhone'da sınanmadı; adların uyuşması ve kestirmelerin işi telefonunda bir kez denenmelidir.
 
 ## Güncelleme
 

@@ -71,6 +71,22 @@ for reason in ("network", "hardware", "recognition", "x"):
 for stay, online, internet, cellular in itertools.product((True, False), (True, False), ("Hücresel Veri", " ", ""), ("Hücresel aç", "")):
     eq("internetAfterCapture(%s, %s, %s, %s)" % (d(stay), d(online), d(internet), d(cellular)), SC.internet_after_capture(stay, online, internet, cellular))
 
+eq("headsetSteps", list(SC.HEADSET_STEPS))
+eq("sayHeadsetBack", SC.HEADSET_BACK)
+import random  # noqa: E402
+rng = random.Random(5)
+for case in range(12):
+    w = SC.HeadsetWatch()
+    t, seq = 0.0, []
+    for _ in range(rng.randint(5, 40)):
+        t = round(t + rng.choice([0.5, 1.0, 1.0, 2.0, 5.0]), 1)
+        has = rng.random() < (0.7 if case % 2 else 0.4)
+        seq.append((has, t, w.update(has, t)))
+    out.append("    {")
+    out.append("      final w = HeadsetWatch();")
+    for has, t, res in seq:
+        out.append("      expect(w.update(%s, %r), %s);" % (d(has), t, d(res)))
+    out.append("    }")
 print("// ÜRETİLMİŞ DOSYA: tools/kestirme_uret.py <Windows klasörü> > test/kestirme_test.dart")
 print("// Beklenen değerleri Windows programı (sk/shortcuts.py) üretir; elle değiştirmeyin.")
 print("import 'package:egitim_asistani/sinav/shortcuts.dart';")
