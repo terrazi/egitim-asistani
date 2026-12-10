@@ -152,6 +152,44 @@ void main() {
     expect(out.localSay, 'Yerel model 1. soruda B dedi.');
   });
 
+  testWidgets('yerel model çalışırken "meşgul" bildirilir (Sınav ekranı kamerayı kapatır); iş bitince kalkar', (tester) async {
+    final s = await services(tester, const {'localMode': 'last'});
+    cloud(s, option: 'A');
+    final busy = <bool>[];
+    s.localBusy.addListener(() => busy.add(s.localBusy.value));
+    var during = false;
+    s.localChat = (system, prompt) async {
+      during = s.localBusy.value;
+      return 'Soru 1, B';
+    };
+    await solve(tester, s);
+    expect(during, isTrue, reason: 'model düşünürken meşgul');
+    expect(busy, [true, false]);
+    expect(s.localBusy.value, isFalse);
+  });
+
+  testWidgets('yerel model sırayla çalışır: aynı anda iki istek gelirse ikincisi birincinin bitmesini bekler', (tester) async {
+    final s = await services(tester, const {});
+    cloud(s, fail: true);
+    var running = 0, peak = 0;
+    s.localChat = (system, prompt) async {
+      running++;
+      if (running > peak) peak = running;
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      running--;
+      return 'Soru 1, C';
+    };
+    await tester.runAsync(() async {
+      final results = await Future.wait([
+        for (var i = 0; i < 3; i++)
+          s.solveSinav((m) => ask(s, m), localText: () async => 'Soru metni $i'),
+      ]);
+      expect(results.map((r) => r.text).toSet(), {'Soru 1, C'});
+    });
+    expect(peak, 1);
+    expect(s.localBusy.value, isFalse);
+  });
+
   testWidgets('son sırada: yerel model de aynı derse yalnız not düşülür, söylenmez', (tester) async {
     final s = await services(tester, const {'localMode': 'last'});
     cloud(s, option: 'B');

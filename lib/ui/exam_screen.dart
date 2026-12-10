@@ -82,6 +82,7 @@ class _ExamScreenState extends State<ExamScreen> {
       _flow.afterCamera ??= _internetAfterCamera;
     }
     _watchTimer = Timer.periodic(const Duration(seconds: 1), (_) => _watchTick());
+    s.localBusy.addListener(_onLocalBusy);
     MainShell.active.addListener(_onTab);
     ExamScreen.autoScan.addListener(_onAutoScan);
     _seenAutoScan = ExamScreen.autoScan.value;
@@ -95,6 +96,7 @@ class _ExamScreenState extends State<ExamScreen> {
   @override
   void dispose() {
     _disposed = true;
+    s.localBusy.removeListener(_onLocalBusy);
     MainShell.active.removeListener(_onTab);
     ExamScreen.autoScan.removeListener(_onAutoScan);
     _autoTimer?.cancel();
@@ -115,6 +117,25 @@ class _ExamScreenState extends State<ExamScreen> {
       if (_voiceRunning) s.stt?.stopListening(); // başka sekmenin mikrofonuyla çakışmasın
       if (!_flow.busy) unawaited(_closeCamera());
     }
+  }
+
+  /// Kamera, yerel model çalıştığı için kapatıldı (bitince yeniden açılır).
+  bool _closedForLocal = false;
+
+  /// Yerel model Sınav sorusu üzerinde çalışırken kamera kapatılır: tarama bitmiş, kareler alınmıştır; model düşünürken kamera
+  /// görüntüsü bellek ve işlemci harcamasın (küçük bellekli telefonda kapanmaya karşı). Otomatik taramada kamera açık kalır.
+  void _onLocalBusy() {
+    if (_disposed) return;
+    if (s.localBusy.value) {
+      if (_source != null && !_flow.auto) {
+        _closedForLocal = true;
+        unawaited(_closeCamera());
+      }
+      return;
+    }
+    if (!_closedForLocal) return;
+    _closedForLocal = false;
+    if (widget.openCamera && MainShell.active.value == 'sinav') unawaited(_openCamera());
   }
 
   int _seenAutoScan = 0;

@@ -287,6 +287,44 @@ class AppServices {
   /// Sınama için yerel modelin yerine geçen işlev (sistem talimatı, istem) -> ham cevap.
   Future<String> Function(String system, String prompt)? localChat;
 
+  /// Yerel model Sınav sorusu üzerinde çalışırken true. Sınav ekranı bu sırada kamerayı kapatır (bellek ve işlemci yalnız modele
+  /// kalsın; otomatik taramada kamera açık kalır), bitince yeniden açar.
+  final ValueNotifier<bool> localBusy = ValueNotifier<bool>(false);
+
+  int _localRuns = 0;
+  Future<void> _localQueue = Future<void>.value();
+
+  /// Yerel modele sırayla sorar (aynı anda tek üretim: PDF parçaları da sıraya girer). Küçük bellekli telefonda (iPhone 12 mini gibi)
+  /// iş bitince model bellekten bırakılır; sonraki taramada kamera ile model aynı anda bellekte durmaz (gerekince yeniden yüklenir).
+  Future<String> _runLocal(Future<String> Function() work) {
+    final done = Completer<String>();
+    final previous = _localQueue;
+    _localQueue = done.future.then<void>((_) {}, onError: (Object _) {});
+    () async {
+      try {
+        await previous;
+      } catch (_) {}
+      _localRuns++;
+      localBusy.value = true;
+      try {
+        done.complete(await work());
+      } catch (e, st) {
+        done.completeError(e, st);
+      } finally {
+        _localRuns--;
+        if (_localRuns == 0) {
+          if (profile.lowMemory && localChat == null) {
+            try {
+              await llm?.release();
+            } catch (_) {}
+          }
+          localBusy.value = false;
+        }
+      }
+    }();
+    return done.future;
+  }
+
   static String _errorText(Object e) => e is EngineError ? e.message : '$e';
 
   /// Yerel modelin cevabı (Windows: _local_reply). Soru yazısı yoksa ya da model cevap veremezse EngineError (status -2).
@@ -306,15 +344,12 @@ class AppServices {
     try {
       final fake = localChat;
       final engine = llm;
-      if (fake != null) {
-        raw = await fake(localExamSystem, prompt);
-      } else if (engine == null) {
-        throw const EngineError('model kurulu değil');
-      } else {
-        raw = await engine
-            .chat([ChatTurn(TurnRole.system, localExamSystem), ChatTurn(TurnRole.user, prompt)], maxTokens: 160, temperature: 0.1)
-            .join();
-      }
+      if (fake == null && engine == null) throw const EngineError('model kurulu değil');
+      raw = await _runLocal(() => fake != null
+          ? fake(localExamSystem, prompt)
+          : engine!
+              .chat([ChatTurn(TurnRole.system, localExamSystem), ChatTurn(TurnRole.user, prompt)], maxTokens: 160, temperature: 0.1)
+              .join());
     } catch (e) {
       throw EngineError(localFmt(localNoteFailed, _errorText(e)), status: -2);
     }
