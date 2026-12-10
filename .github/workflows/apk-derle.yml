@@ -83,14 +83,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=$(gh release view -R ggml-org/llama.cpp --json tagName --jq .tagName)
-          echo "llama.cpp sürümü: $TAG"
-          gh release download "$TAG" -R ggml-org/llama.cpp --pattern "llama-*-bin-win-cpu-x64.zip" --clobber
-          f=$(ls llama-*-bin-win-cpu-x64.zip | head -1)
-          unzip -l "$f" | grep -E "llama-server.exe|ggml" | head -20
-          unzip -l "$f" | grep -q "llama-server.exe"
-          cp "$f" llama-win-cpu-x64.zip
-          echo "$TAG" > llama-win-cpu-x64.surum.txt
+          # Son yayınlardan Windows / x64 / CPU zip'i olan ilkini seç (dosya adları sürümden sürüme değişebilir)
+          gh release list -R ggml-org/llama.cpp --limit 30 --json tagName --jq '.[].tagName' > etiketler.txt
+          TAG=""; NAME=""
+          while read -r t; do
+            gh release view "$t" -R ggml-org/llama.cpp --json assets --jq '.assets[].name' > adlar.txt || continue
+            n=$(grep -iE 'win' adlar.txt | grep -iE 'x64' | grep -iE 'cpu' | grep -iE '\.zip$' | head -1 || true)
+            if [ -n "$n" ]; then TAG="$t"; NAME="$n"; break; fi
+          done < etiketler.txt
+          echo "seçilen: $TAG / $NAME"
+          if [ -z "$NAME" ]; then echo "son yayınların adları:"; head -5 etiketler.txt; cat adlar.txt | head -40; exit 1; fi
+          gh release download "$TAG" -R ggml-org/llama.cpp --pattern "$NAME" --clobber
+          unzip -l "$NAME" | grep -iE "llama-server|ggml" | head -20
+          unzip -l "$NAME" | grep -q "llama-server.exe"
+          cp "$NAME" llama-win-cpu-x64.zip
+          echo "$TAG $NAME" > llama-win-cpu-x64.surum.txt
           sha256sum llama-win-cpu-x64.zip | tee -a llama-win-cpu-x64.surum.txt
           gh release upload veri-kaynaklari llama-win-cpu-x64.zip llama-win-cpu-x64.surum.txt --clobber
 
