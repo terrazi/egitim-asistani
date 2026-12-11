@@ -52,7 +52,28 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    /** Yakalanmamış Java/Kotlin hatası: nedeni programın günlüğüne (app_flutter/gunluk.txt) yazılır, sonra Android'e bırakılır. */
+    private fun installCrashLog() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        if (previous is CrashLogger) return
+        Thread.setDefaultUncaughtExceptionHandler(CrashLogger(getDir("flutter", Context.MODE_PRIVATE), previous))
+    }
+
+    private class CrashLogger(val dir: File, val previous: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
+        override fun uncaughtException(t: Thread, e: Throwable) {
+            try {
+                val stamp = java.text.SimpleDateFormat("dd.MM HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+                val frames = e.stackTrace.take(6).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+                val cause = e.cause?.let { " | neden: ${it.javaClass.simpleName}: ${it.message}" } ?: ""
+                File(dir, "gunluk.txt").appendText("$stamp [çöküş] ${t.name}: ${e.javaClass.simpleName}: ${e.message}$cause | $frames\n")
+            } catch (_: Throwable) {
+            }
+            previous?.uncaughtException(t, e)
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        installCrashLog()
         super.configureFlutterEngine(flutterEngine)
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "egitim/system")
         channel = ch
@@ -98,6 +119,11 @@ class MainActivity : FlutterActivity() {
                             } catch (e: Exception) {
                             }
                             finishAndRemoveTask()
+                            // iPhone'daki gibi program gerçekten kapanır: süreç arkada kalırsa kamera ve dil modeli eklentileri
+                            // motor kapanırken çöküyordu (Android bunu "ÇÖKTÜ" diye kaydediyordu).
+                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                kotlin.system.exitProcess(0)
+                            }, 300)
                         }
                     }
                     "thermalLoad" -> result.success(thermalLoad())

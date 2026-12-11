@@ -396,6 +396,12 @@ class AppServices {
       return cleanLocalAnswers(raw, exp);
     }
 
+    // Android'de bellek sınırdaysa model küçük bağlamla açılır: parçalar açık modelin bağlamına göre bölünür.
+    final engine = llm;
+    if (engine is LlamaLlmEngine) {
+      await engine.warmUp();
+      localContext = engine.context;
+    }
     final chunks = localChunks(text, localBudget(localContext));
     if (chunks.length > 1) {
       debugPrint('[yerel] soru yazisi ${text.length} harf: ${chunks.length} parcada soruluyor (baglam $localContext)');

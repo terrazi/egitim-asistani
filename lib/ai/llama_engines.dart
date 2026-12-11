@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -5,6 +6,8 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:llamadart/llamadart.dart' as llama;
 
 import '../core/load_guard.dart';
+import '../core/system_channel.dart';
+import '../rag/cloud_engines.dart' show EngineError;
 import '../rag/embedder.dart';
 import '../rag/llm_engine.dart';
 
@@ -75,21 +78,53 @@ class LlamaLlmEngine implements LlmEngine {
     return _openOn(llama.ComputeDevice.cpu);
   }
 
+  /// Açık modelin bağlamı (Android'de bellek sınırdaysa [contextSize]'dan küçük olabilir).
+  int get context => _context > 0 ? _context : contextSize;
+  int _context = 0;
+
+  /// Android: model açılmadan önce boş belleğe bakılır. Bellek sınırdaysa bağlam 2048'e iner (yarı bellek); çok azsa model hiç
+  /// açılmaz — yoksa Android programı cevabın ortasında kapatıyordu ("BELLEK YETMEDİ").
+  Future<int> _fitContext() async {
+    if (!Platform.isAndroid) return contextSize;
+    int? free;
+    try {
+      final st = await SystemChannel.deviceStatus().timeout(const Duration(seconds: 2));
+      final v = st['availRamMb'];
+      if (v is num && v > 0) free = v.toInt();
+    } catch (_) {}
+    if (free == null) return contextSize;
+    var modelMb = 0;
+    try {
+      modelMb = File(modelPath).lengthSync() ~/ (1024 * 1024);
+    } catch (_) {}
+    debugPrint('[bellek] bos bellek $free MB, dil modeli $modelMb MB');
+    if (modelMb > 0 && free < modelMb ~/ 2) {
+      throw EngineError('Telefonun boş belleği yerel model için yetmiyor ($free MB). Açık uygulamaları kapatıp yeniden deneyin.');
+    }
+    if (contextSize > 2048 && free < modelMb + 1500) {
+      debugPrint('[bellek] bellek sinirda: baglam $contextSize yerine 2048');
+      return 2048;
+    }
+    return contextSize;
+  }
+
   Future<llama.LlamaEngine> _openOn(llama.ComputeDevice device) async {
     final engine = llama.LlamaEngine(llama.LlamaBackend());
     final began = DateTime.now();
-    debugPrint('[bellek] dil modeli yukleniyor: $displayName ($device, $threads is parcacigi, baglam $contextSize)');
+    final ctx = await _fitContext();
+    debugPrint('[bellek] dil modeli yukleniyor: $displayName ($device, $threads is parcacigi, baglam $ctx)');
     try {
       await engine.setModel(
         llama.LlamaModel(llama.ModelSource.path(modelPath)),
         params: llama.ModelParams(
-          contextSize: contextSize,
+          contextSize: ctx,
           device: device,
           numberOfThreads: threads,
           numberOfThreadsBatch: threads,
         ),
       );
       _engine = engine;
+      _context = ctx;
       debugPrint('[bellek] dil modeli yuklendi (${DateTime.now().difference(began).inMilliseconds} ms)');
       return engine;
     } catch (e) {
