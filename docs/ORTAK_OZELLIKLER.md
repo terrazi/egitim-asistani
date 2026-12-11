@@ -1,6 +1,6 @@
 # Eğitim Asistanım — üç sürümün özellik karşılaştırması
 
-Sürümler: **W** = Windows 6.1, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
+Sürümler: **W** = Windows 6.2, **S** = Samsung (Android), **i** = iPhone. Durum: ✔ var, ✖ yok, ◐ kısmen.
 Ölçü: eski programlar (Sesli Kontrol Windows 4.12, Sesli Kontrol iPhone, Eğitim Asistanı). Son güncelleme: 10.12.2026.
 
 "Sınandı" sütunu: **T** = otomatik sınamayla doğrulandı (Windows: test_win takımları; telefon: derleme sunucusundaki
@@ -22,6 +22,9 @@ sınamalar), **G** = gerçek cihazda denenmesi gerekiyor (bu ortamda telefon, ka
 | Sınav sorularını kim çözsün: tek firma (modeller sırayla) / çoklu (yarış) | ✔ | ✔ | ✔ | T |
 | Dört firma (Gemini, Claude, ChatGPT, Modal), firma başına 6 model, üstünlük sırası | ✔ | ✔ | ✔ | T |
 | Üç sürüm: tam, yalnız Sınav (eski Sesli Kontrol + Soru Çöz), yalnız Eğitim (eski Eğitim Asistanı + Öğrenme); öteki bölüm pakette yok | ✔ üç paket, tam pakette üç başlatıcı | ✔ üç apk | ✔ üç ipa | T (Windows: üç paket gerçek programla ve sayfayla; telefon: üç sürümle ayrı sınama) |
+| Sürüm adları: Eğitim Asistanım, Eğitim Asistanım (Sınav Modülü), Eğitim Asistanım (Eğitim Modülü); kısayolda ve telefonun ana ekranında yalnız modülün adı | ✔ | ✔ | ✔ | T |
+| Her sürümün kendi simgesi (tam: lacivert açık kitap ve yıldız; Sınav: kırmızı zeminde kalem; Eğitim: yeşil zeminde açık kitap) | ✔ pencere, kısayollar | ✔ | ✔ | T (Windows) |
+| Görünüm eski Sesli Kontrol gibi: telefonda iPhone Sesli Kontrol (gruplu liste, alt menü yok, sağ üstte Ayarlar, tek açılan ayar bölümü); Windows'ta Windows Sesli Kontrol (koyu üst şerit, iki sütun, Ayarlar sağ sütunda) | ✔ | ✔ | ✔ | T (ekran görüntüleriyle) |
 | Yerel yapay zeka listede; sırası seçilir: ilk sırada / son sırada / yalnız ötekilere ulaşılamazsa (varsayılan) / yalnız yerel model (ötekiler hiç sorulmaz) / kapalı | ✔ | ✔ | ✔ | T (kurallar Windows'tan üretilir; dört yer iki tarafta da sınandı); G |
 | Yerel model resim görmez: kameradaki sorunun okunan yazısını, PDF yazısını ya da sesle okunan soruyu çözer | ✔ | ✔ | ✔ | T; G |
 | Yerel model düşünürken Sınav kamerası kapanır, bitince açılır (otomatik taramada açık kalır); küçük bellekte model ardından bırakılır; yerel istekler sırayla | — gerekmez (model ayrı programda) | ✔ | ✔ | T; G |
