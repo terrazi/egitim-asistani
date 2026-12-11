@@ -29,6 +29,7 @@ import 'model_test_screen.dart';
 import 'setup_screen.dart';
 import 'sources_screen.dart';
 import 'widgets.dart';
+import 'app_guard.dart';
 import 'shell_nav.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -1244,8 +1245,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Kapanma engeli (yalnız “Programı kapat” ile kapanır)'),
-            subtitle: const Text('Açıkken geri tuşu programdan çıkmaz. Program başka bir yolla kapanırsa telefonun '
-                'otomasyonu yeniden açar (kurulumu KURULUM.md\'de: iPhone\'da Kestirmeler, Samsung\'da Modlar ve Rutinler).'),
+            subtitle: const Text('Açıkken geri tuşu programdan çıkmaz; program yalnız “Programı kapat”taki yuvarlak düğmeye 3 saniye '
+                'basılı tutulunca kapanır. Program başka bir yolla kapanırsa telefonun otomasyonu yeniden açar (kurulumu '
+                'KURULUM.md\'de: iPhone\'da Kestirmeler, Samsung\'da Modlar ve Rutinler). Tam sürüm, Sınav Modülü ve Eğitim '
+                'Modülü ayrı uygulamalardır: otomasyon her biri için ayrı kurulur. Program bir kestirme çalıştırmak ya da '
+                'kopyalanan günlüğü yapıştırmak için ayrılınca yeniden açılmaz.'),
             value: st.closeGuard,
             onChanged: (v) async {
               await st.setCloseGuard(v);
@@ -1256,8 +1260,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Ekran kilitliyken ekranı karart'),
-            subtitle: const Text('Ekran kilidi ana ekrandaki ve Sınav ekranındaki kilit düğmesiyle açılır; '
-                'kilidi kaldırmak için düğmeye 3 saniye basılı tutulur.'),
+            subtitle: const Text('Ekran kilidi ana ekrandaki yuvarlak kilit düğmesiyle ve Sınav ekranının sağ üstündeki kilitle açılır; '
+                'kilidi kaldırmak için kilit ekranındaki yuvarlak düğmeye 3 saniye basılı tutulur (halka dolar).'),
             value: st.dimOnLock,
             onChanged: (v) async {
               await st.setDimOnLock(v);
@@ -1310,6 +1314,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onPressed: () async {
                 final text = await AppLog.report(device: s.profile.summary);
                 await Clipboard.setData(ClipboardData(text: text));
+                // günlüğü yapıştırmak için programdan çıkılacak: "kapanınca yeniden aç" otomasyonu programı hemen geri açmasın
+                // (eski Sesli Kontrol: GÜNLÜK-YAPIŞTIRMA); program öne gelince bayrak kalkar
+                await AppGuard.leaving();
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('Kapanma kayıtları ve günlük kopyalandı; mesaja yapıştırabilirsin.')));

@@ -31,26 +31,96 @@ class EgitimHome extends StatelessWidget {
   }
 }
 
-/// "Ekranı kilitle" ve "Programı kapat" (tek bölümlü sürümün ana ekranında; tam sürümde bölüm seçimi ekranında).
+/// "Ekranı kilitle" ve "Programı kapat" (tek bölümlü sürümün ana ekranında; tam sürümde bölüm seçimi ekranında): eski Sesli
+/// Kontrol'deki gibi yuvarlak düğmeler. Kilit hemen kilitler (açmak için kilit ekranındaki yuvarlak düğmeye 3 sn basılı tutulur);
+/// "Programı kapat" yuvarlak kırmızı düğmeyi açar, ona 3 saniye basılı tutulunca (halka dolar, geri sayılır) program kapanır.
 class GuardGroup extends StatelessWidget {
   const GuardGroup({super.key, required this.services});
   final AppServices services;
 
   @override
-  Widget build(BuildContext context) => IosGroup(
-        header: 'Koruma',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final red = theme.colorScheme.error;
+    final blue = theme.colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 18),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          IosRow(key: const Key('b-lock'), title: 'Ekranı kilitle', icon: Icons.lock_outline, chevron: false, onTap: AppGuard.lock),
-          IosRow(
+          _RoundAction(
+            key: const Key('b-lock'),
+            icon: Icons.lock,
+            label: 'Ekranı kilitle',
+            color: Colors.white,
+            fill: blue,
+            onTap: AppGuard.lock,
+          ),
+          _RoundAction(
             key: const Key('b-quit'),
-            title: 'Programı kapat',
             icon: Icons.power_settings_new,
-            chevron: false,
-            destructive: true,
-            onTap: () => AppGuard.closeApp(services),
+            label: 'Programı kapat',
+            color: red,
+            fill: red.withValues(alpha: 0.12),
+            ring: red.withValues(alpha: 0.35),
+            labelColor: red,
+            onTap: () => AppGuard.confirmClose(context, services),
           ),
         ],
-      );
+      ),
+    );
+  }
+}
+
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.fill,
+    required this.onTap,
+    this.ring,
+    this.labelColor,
+  });
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color fill;
+  final Color? ring;
+  final Color? labelColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: fill,
+                shape: BoxShape.circle,
+                border: ring == null ? null : Border.all(color: ring!, width: 5),
+              ),
+              child: Icon(icon, size: 30, color: color),
+            ),
+            const SizedBox(height: 8),
+            Text(label, style: theme.textTheme.titleSmall?.copyWith(color: labelColor ?? theme.colorScheme.primary)),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 /// Model paketi kurulu değilse kırmızı uyarı kutusu (Sesli Kontrol'ün ana ekranındaki uyarı kutusu gibi) ve kurma yolu.

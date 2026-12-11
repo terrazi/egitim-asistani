@@ -234,17 +234,23 @@ geri tuşu (ya da telefonun geri hareketi) bir önceki ekrana döndürür.
 - **Pil tasarrufu:** Ayarlar → Koruma → *Canlı ön izlemeyi kapat* açıkken kamera görüntüsü ekrana çizilmez; tarama, çekim ve
   cevaplama aynen çalışır (pili çabuk biten iPhone 12 mini için uygundur). *Ekran kilitliyken ekranı karart* da aynı yerdedir.
   İkisi de tercihtir.
-- **Ekran kilidi:** ana ekrandaki ya da Sınav ekranının sağ üstündeki kilit düğmesi bütün dokunuşları kapatır; program, ses ve
-  tarama çalışmaya devam eder. Kilidi açmak için alttaki düğmeye **3 saniye basılı tut**. Samsung'da kilit açıkken
-  ekran ayrıca sabitlenir (ilk seferde Android onay ister); Ana ekran ve Son uygulamalar tuşları çalışmaz.
-- **Programı kapat / kapanma engeli:** program yalnız ana ekrandaki **Programı kapat** düğmesiyle kapanır; geri tuşu
-  programdan çıkmaz (Ayarlar → Koruma → *Kapanma engeli*). Başka bir yolla kapanırsa yeniden açılması için telefonda
-  bir kez otomasyon kur:
-  - **iPhone:** Kestirmeler → Otomasyon → **+** → **Uygulama** → *Eğitim Asistanım* → yalnız **Kapatıldığında** →
-    *Hemen Çalıştır* → eylem ekle: **Yeniden açılsın mı** (Eğitim Asistanım) → **Eğer** *sonuç Evet ise* →
-    **Uygulamayı Aç: Eğitim Asistanım**. Programı düğmesiyle bilerek kapattığında eylem "Hayır" döner, açılmaz.
-  - **Samsung:** Ayarlar → Modlar ve Rutinler → Rutinler → **+** → *Eğer:* **Uygulama kapatıldı: Eğitim Asistanım**
-    (yoksa saat koşulu) → *Sonra:* **Uygulama aç: Eğitim Asistanım**.
+- **Ekran kilidi:** ana ekrandaki yuvarlak mavi **kilit** düğmesi (ya da Sınav ekranının sağ üstündeki kilit) bütün
+  dokunuşları kapatır; program, ses ve tarama çalışmaya devam eder. Kilidi açmak için kilit ekranındaki **yuvarlak düğmeye
+  3 saniye basılı tut** (çevresindeki halka dolar). Samsung'da kilit açıkken ekran ayrıca sabitlenir (ilk seferde Android
+  onay ister); Ana ekran ve Son uygulamalar tuşları çalışmaz.
+- **Programı kapat / kapanma engeli:** ana ekrandaki yuvarlak kırmızı **Programı kapat** düğmesine dokununca büyük yuvarlak
+  kapatma düğmesi çıkar; program ancak ona **3 saniye basılı tutulunca** kapanır (halka dolar, "Kapanıyor… 3, 2, 1"
+  sayılır; erken bırakırsan ya da **Vazgeç**'e basarsan kapanmaz). Geri tuşu programdan çıkmaz (Ayarlar → Koruma →
+  *Kapanma engeli*). Başka bir yolla kapanırsa (ekranı yukarı kaydırıp kapatmak, telefonun kapatması) yeniden açılması
+  için telefonda otomasyon kur. **Tam sürüm, Sınav Modülü ve Eğitim Modülü ayrı uygulamalardır: hangisini
+  kullanıyorsan otomasyonu onun için kur** (üçünü de kullanıyorsan üç ayrı otomasyon):
+  - **iPhone:** Kestirmeler → Otomasyon → **+** → **Uygulama** → *Eğitim Asistanım* (ya da *Sınav Modülü* / *Eğitim
+    Modülü*) → yalnız **Kapatıldığında** → *Hemen Çalıştır* → eylem ekle: **Yeniden açılsın mı** (aynı uygulamanın
+    eylemi) → **Eğer** *sonuç Evet ise* → **Uygulamayı Aç:** aynı uygulama. Programı düğmesiyle bilerek kapattığında,
+    program bir kestirme çalıştırmak için Kestirmeler'e geçtiğinde ya da günlüğü kopyalayıp yapıştırmak için çıktığında
+    eylem "Hayır" döner, program açılmaz.
+  - **Samsung:** Ayarlar → Modlar ve Rutinler → Rutinler → **+** → *Eğer:* **Uygulama kapatıldı:** Eğitim Asistanım
+    (ya da Sınav Modülü / Eğitim Modülü) (yoksa saat koşulu) → *Sonra:* **Uygulama aç:** aynı uygulama.
 
 Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Soru Çöz** ekranıdır.
 

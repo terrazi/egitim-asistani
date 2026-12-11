@@ -205,8 +205,13 @@ class SystemChannel {
 
   /// iPhone: Kestirmeler'deki kestirmeyi x-callback-url ile çalıştırır ve dönüşü bekler. Sonuç: "ok", "iptal", "hata:<ileti>",
   /// "zaman"; iPhone dışında "desteklenmiyor" (Samsung'da kamera Wi-Fi'ye bağlıyken internet hücreselden gelir).
+  /// Program bilerek başka uygulamaya geçmeden önce çağrılır (koruma katmanı kurar: yeniden açma bayrağını indirir).
+  static Future<void> Function()? beforeLeave;
+
   static Future<String> runShortcut(String url) async {
     if (!Platform.isIOS) return 'desteklenmiyor';
+    // program bilerek Kestirmeler'e geçiyor: "kapanınca yeniden aç" otomasyonu onu hemen geri açmasın (eski Sesli Kontrol: ONARIM)
+    await beforeLeave?.call();
     try {
       return (await _ch.invokeMethod<String>('runShortcut', {'url': url})) ?? 'zaman';
     } catch (e) {

@@ -344,7 +344,7 @@ import UniformTypeIdentifiers
 struct ReopenQuestionIntent: AppIntent {
   static var title: LocalizedStringResource = "Yeniden açılsın mı"
   static var description = IntentDescription(
-    "Eğitim Asistanım bilerek kapatıldıysa Hayır, başka her kapanmada Evet döner. Otomasyonda: Evet ise Eğitim Asistanım'ı aç.")
+    "Program bilerek kapatıldıysa ya da bir kestirme çalıştırmak ya da günlüğü yapıştırmak için ayrıldıysa Hayır, başka her kapanmada Evet döner. Otomasyonda: Evet ise aynı uygulamayı aç.")
   static var openAppWhenRun: Bool = false
 
   @MainActor
