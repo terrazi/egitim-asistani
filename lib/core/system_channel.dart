@@ -127,6 +127,14 @@ class SystemChannel {
   }
 
   /// "Programı kapat": uygulamayı bilerek kapatır.
+  /// iPhone: yeniden açma engeli ("Yeniden açılsın mı" eylemi bunu okur). Boş: program kapanınca yeniden açılabilir.
+  static Future<void> reopenBlock(String reason) async {
+    if (!Platform.isIOS) return;
+    try {
+      await _ch.invokeMethod<void>('reopenBlock', {'reason': reason});
+    } catch (_) {}
+  }
+
   static Future<void> exitApp() async {
     try {
       await _ch.invokeMethod<void>('exitApp');

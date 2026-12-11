@@ -266,6 +266,9 @@ class _AppGuardLayerState extends State<AppGuardLayer> with WidgetsBindingObserv
     // iPhone "Yeniden açılsın mı" eylemi için programı arka planda da başlatır: bayrak yalnız program gerçekten öndeyken
     // kalkar (eski Sesli Kontrol'deki gibi), yoksa bilerek kapatılan program bir sonraki kapanışta geri açılırdı.
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) unawaited(_markOpen());
+    final st = widget.services.settings;
+    AppLog.add('[koruma] kapanma engeli ${st.closeGuard ? 'açık' : 'kapalı'}; '
+        '${st.reopenBlock.isEmpty ? 'kapanınca yeniden açılabilir' : 'yeniden açılmaz: ${st.reopenBlock}'}');
   }
 
   @override

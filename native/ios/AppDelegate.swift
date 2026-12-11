@@ -157,6 +157,11 @@ import UniformTypeIdentifiers
         DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on }
         result(nil)
 
+      // Yeniden açma engeli: boş = program kapanınca yeniden açılabilir; dolu = açılmaz, değer nedenidir.
+      case "reopenBlock":
+        ReopenFlag.set(args["reason"] as? String ?? "")
+        result(nil)
+
       // "Programı kapat": uygulama bilerek kapatılır (Kestirmeler otomasyonu yeniden açmaz).
       case "exitApp":
         result(nil)
@@ -349,20 +354,34 @@ struct ReopenQuestionIntent: AppIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
-    let defaults = UserDefaults.standard
-    let guardOn = defaults.object(forKey: "flutter.closeGuard") as? Bool ?? true
-    let allowed = defaults.object(forKey: "flutter.reopenAllowed") as? Bool ?? false
-    let answer = guardOn && allowed
-    var reason = ""
-    if !guardOn {
-      reason = "Kapanma engeli kapalı"
-    } else if !allowed {
-      let saved = defaults.string(forKey: "flutter.reopenBlock") ?? ""
-      reason = saved.isEmpty ? "program henüz açılmadı ya da bilerek kapatıldı" : saved
-    }
+    // eski Sesli Kontrol'deki gibi: engel yoksa Evet (program bilerek kapatılmadıkça her kapanışta yeniden açılır)
+    let guardOn = UserDefaults.standard.object(forKey: "flutter.closeGuard") as? Bool ?? true
+    var reason = ReopenFlag.reason() ?? ""
+    if !guardOn { reason = "Kapanma engeli kapalı" }
+    let answer = reason.isEmpty
     // eski Sesli Kontrol'deki gibi her soru günlüğe yazılır (yeniden açılmazsa nedeni görülsün)
     ReopenLog.add("[otomasyon] \"Yeniden açılsın mı\" soruldu: \(answer ? "evet" : "hayır (\(reason))")")
     return .result(value: answer)
+  }
+}
+
+/// Yeniden açma engeli (eski Sesli Kontrol'deki "journal.reopenBlock" gibi): program doğrudan UserDefaults'a yazar,
+/// "Yeniden açılsın mı" eylemi buradan okur. Yoksa ya da boşsa program yeniden açılabilir.
+enum ReopenFlag {
+  static let key = "egitim.reopenBlock"
+
+  static func reason() -> String? {
+    let r = UserDefaults.standard.string(forKey: key) ?? ""
+    return r.isEmpty ? nil : r
+  }
+
+  static func set(_ reason: String) {
+    if reason.isEmpty {
+      UserDefaults.standard.removeObject(forKey: key)
+    } else {
+      UserDefaults.standard.set(reason, forKey: key)
+    }
+    UserDefaults.standard.synchronize()
   }
 }
 

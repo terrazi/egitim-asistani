@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../camera/camera_source.dart';
+import '../core/system_channel.dart';
 import '../rag/answerer.dart' show AnswerLength;
 import '../core/exam_timer.dart';
 import '../rag/cloud_engines.dart';
@@ -292,7 +293,10 @@ class SettingsStore extends ChangeNotifier {
   Future<void> setReopenAllowed(bool v, {String reason = ''}) async {
     await _p.setBool('reopenAllowed', v);
     // nedeni "Yeniden açılsın mı" eylemi günlüğe yazar (eski Sesli Kontrol'deki gibi)
-    await _p.setString('reopenBlock', v ? '' : (reason.isEmpty ? 'program bilerek kapatıldı' : reason));
+    final block = v ? '' : (reason.isEmpty ? 'program bilerek kapatıldı' : reason);
+    await _p.setString('reopenBlock', block);
+    // iPhone'daki eylem bayrağı doğrudan UserDefaults'tan okur (eski Sesli Kontrol'deki gibi)
+    await SystemChannel.reopenBlock(block);
   }
 
   /// Yeniden açılmama nedeni (boş: açılabilir).
