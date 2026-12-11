@@ -26,6 +26,7 @@ import UniformTypeIdentifiers
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     ShortcutBridge.hookSceneOpenURL()  // Kestirmeler'in dönüş adresi (egitimasistanim://kestirme/…) sahneye gelmeden önce kurulur
+    CrashLog.install()  // yakalanmamış hatalar ve bellek uyarıları günlüğe (gunluk.txt) yazılır
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -163,9 +164,16 @@ import UniformTypeIdentifiers
         result(nil)
 
       // "Programı kapat": uygulama bilerek kapatılır (Kestirmeler otomasyonu yeniden açmaz).
+      // exit(0) kapanırken genel nesneleri yok eder; kamera, ses ve yerel model iş parçacıkları o sırada çalışıyorsa program
+      // kapanırken çökebilir (Android'de kamera açıkken görülen çöküşün iPhone karşılığı). _exit temizlik yapmadan hemen kapatır;
+      // ayarlar ve günlük daha önce diske yazılmıştır.
       case "exitApp":
         result(nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { exit(0) }
+        ReopenLog.add("[koruma] program kapatılıyor")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+          UserDefaults.standard.synchronize()
+          _exit(0)
+        }
 
       case "pickDocument":
         pickFiles(pack: false, result: result)
@@ -386,6 +394,20 @@ enum ReopenFlag {
 }
 
 /// Programın günlüğüne (Belgeler/gunluk.txt; lib/core/app_log.dart ile aynı dosya ve satır biçimi) satır ekler.
+/// iPhone'da yakalanmamış Objective-C hataları ve sistemin bellek uyarıları günlüğe yazılır (çöküşün nedeni sonradan görülebilsin).
+enum CrashLog {
+  static func install() {
+    NSSetUncaughtExceptionHandler { e in
+      ReopenLog.add("[çöküş] \(e.name.rawValue): \(e.reason ?? "") | \(e.callStackSymbols.prefix(6).joined(separator: " / "))")
+    }
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+    ) { _ in
+      ReopenLog.add("[bellek] iPhone bellek uyarısı verdi (programa kalan bellek \(os_proc_available_memory() / 1024 / 1024) MB)")
+    }
+  }
+}
+
 enum ReopenLog {
   static func add(_ text: String) {
     guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }

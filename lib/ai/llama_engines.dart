@@ -78,14 +78,15 @@ class LlamaLlmEngine implements LlmEngine {
     return _openOn(llama.ComputeDevice.cpu);
   }
 
-  /// Açık modelin bağlamı (Android'de bellek sınırdaysa [contextSize]'dan küçük olabilir).
+  /// Açık modelin bağlamı (telefonda bellek sınırdaysa [contextSize]'dan küçük olabilir).
   int get context => _context > 0 ? _context : contextSize;
   int _context = 0;
 
-  /// Android: model açılmadan önce boş belleğe bakılır. Bellek sınırdaysa bağlam 2048'e iner (yarı bellek); çok azsa model hiç
-  /// açılmaz — yoksa Android programı cevabın ortasında kapatıyordu ("BELLEK YETMEDİ").
+  /// Telefon: model açılmadan önce boş belleğe bakılır (Android: sistemin boş belleği; iPhone: programın kapatılmadan
+  /// kullanabileceği bellek, os_proc_available_memory). Bellek sınırdaysa bağlam 2048'e iner (yarı bellek); çok azsa model hiç
+  /// açılmaz — yoksa telefon programı cevabın ortasında kapatıyordu (Android: "BELLEK YETMEDİ"; iPhone: sistemin bellek sınırı).
   Future<int> _fitContext() async {
-    if (!Platform.isAndroid) return contextSize;
+    if (!Platform.isAndroid && !Platform.isIOS) return contextSize;
     int? free;
     try {
       final st = await SystemChannel.deviceStatus().timeout(const Duration(seconds: 2));
