@@ -53,6 +53,9 @@ class ShellNav extends InheritedWidget {
   bool updateShouldNotify(ShellNav oldWidget) => current != oldWidget.current || links != oldWidget.links;
 }
 
+/// Türkçe büyük harf (i -> İ, ı -> I): iOS'taki grup başlıkları gibi.
+String trUpper(String text) => text.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
+
 /// Ana ekrandan açılan bir ekran.
 class ShellLink {
   const ShellLink(this.id, this.label, this.icon, this.subtitle);
@@ -86,7 +89,7 @@ class IosGroup extends StatelessWidget {
           if (header != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-              child: Text(header!.toUpperCase(), style: theme.textTheme.bodySmall),
+              child: Text(trUpper(header!), style: theme.textTheme.bodySmall),
             ),
           Card(clipBehavior: Clip.antiAlias, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows)),
           if (footer != null)

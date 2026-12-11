@@ -114,34 +114,41 @@ void main() {
   /// Ayarlar'ın katlanır bölümleri (biri açılınca öteki kapanır): her biri sırayla açılır ve açıkken sayfa sayfa çekilir.
   Future<int> shootFolds(WidgetTester tester, GlobalKey key, String name) async {
     bool isFold(Widget w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('fold-');
-    final titles = [
-      for (final e in find.byWidgetPredicate(isFold, skipOffstage: false).evaluate())
-        (e.widget.key! as ValueKey<String>).value.substring(5),
-    ];
+    final scrollable = find.byType(Scrollable).first;
+    final pos = tester.state<ScrollableState>(scrollable).position;
+    // bütün bölümlerin adları (liste yavaş kurulur: baştan sona kaydırarak toplanır)
+    final titles = <String>[];
+    pos.jumpTo(0);
+    await frames(tester, 2);
+    while (true) {
+      for (final e in find.byWidgetPredicate(isFold, skipOffstage: false).evaluate()) {
+        final t = (e.widget.key! as ValueKey<String>).value.substring(5);
+        if (!titles.contains(t)) titles.add(t);
+      }
+      if (pos.pixels >= pos.maxScrollExtent - 1) break;
+      pos.jumpTo((pos.pixels + 500).clamp(0, pos.maxScrollExtent).toDouble());
+      await frames(tester, 2);
+    }
     var pages = 0;
     for (final title in titles) {
-      final header = find.byKey(ValueKey('fold-$title'), skipOffstage: false);
-      await tester.ensureVisible(header);
-      await tester.pump();
+      final header = find.byKey(ValueKey('fold-$title'));
+      pos.jumpTo(0);
+      await frames(tester, 2);
+      await tester.scrollUntilVisible(header, 300, scrollable: scrollable);
       await tester.tap(header, warnIfMissed: false);
       await frames(tester);
       final card = find.byKey(ValueKey('foldcard-$title'), skipOffstage: false);
-      final pos = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
-      final view = tester.getRect(find.byType(Scrollable).first);
-      // kartın başı ekranın başına
+      final view = tester.getRect(scrollable);
       pos.jumpTo((pos.pixels + tester.getRect(card).top - view.top - 8).clamp(0, pos.maxScrollExtent).toDouble());
       await frames(tester, 2);
       final safe = title.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
-      for (var page = 1; page <= 12; page++) {
+      for (var page = 1; page <= 14; page++) {
         await shoot(tester, key, '${name}_${safe}_$page');
         pages++;
         if (tester.getRect(card).bottom <= view.bottom || pos.pixels >= pos.maxScrollExtent - 1) break;
         pos.jumpTo((pos.pixels + 680).clamp(0, pos.maxScrollExtent).toDouble());
         await frames(tester, 2);
       }
-      // kapat (sonraki açılınca zaten kapanır; son bölüm de kapansın)
-      await tester.ensureVisible(header);
-      await tester.pump();
     }
     return pages;
   }

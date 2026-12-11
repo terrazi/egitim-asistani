@@ -371,9 +371,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const _Sub('Soru sorma biçimi'),
           SegmentedButton<String>(
             segments: const [
-              ButtonSegment(value: 'sesli', icon: Icon(Icons.mic_none), label: Text('Sesli')),
-              ButtonSegment(value: 'goruntulu', icon: Icon(Icons.photo_camera_outlined), label: Text('Görüntülü')),
-              ButtonSegment(value: 'hibrit', icon: Icon(Icons.auto_awesome_outlined), label: Text('Hibrit')),
+              // dar ekranda ad bölünmesin (gerekirse küçülür)
+              ButtonSegment(value: 'sesli', icon: Icon(Icons.mic_none), label: FittedBox(fit: BoxFit.scaleDown, child: Text('Sesli', maxLines: 1))),
+              ButtonSegment(
+                  value: 'goruntulu',
+                  icon: Icon(Icons.photo_camera_outlined),
+                  label: FittedBox(fit: BoxFit.scaleDown, child: Text('Görüntülü', maxLines: 1))),
+              ButtonSegment(
+                  value: 'hibrit', icon: Icon(Icons.auto_awesome_outlined), label: FittedBox(fit: BoxFit.scaleDown, child: Text('Hibrit', maxLines: 1))),
             ],
             selected: {st.interactionMode},
             showSelectedIcon: false,
