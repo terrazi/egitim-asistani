@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:egitim_asistani/app_services.dart';
+import 'package:egitim_asistani/ui/app_guard.dart';
 import 'package:egitim_asistani/ui/app_theme.dart';
 import 'package:egitim_asistani/ui/engines_screen.dart';
 import 'package:egitim_asistani/ui/main_shell.dart';
@@ -154,7 +155,7 @@ void main() {
   }
 
   for (final scale in const [1.0, 1.3]) {
-    for (final screen in const ['ana', 'sinav', 'egitim', 'ayarlar', 'yapay_zeka']) {
+    for (final screen in const ['ana', 'sinav', 'egitim', 'ayarlar', 'yapay_zeka', 'koruma']) {
       testWidgets('dar ekranda ($screen, yazı ${scale}x) taşan satır yok; ekran görüntüleri', (tester) async {
         await tester.runAsync(loadFonts);
         tester.view.physicalSize = const Size(750, 1624);
@@ -176,7 +177,7 @@ void main() {
           final key = GlobalKey();
           final theme = AppTheme.light();
           final Widget home = switch (screen) {
-            'ana' => ModuleHome(services: s),
+            'ana' || 'koruma' => ModuleHome(services: s),
             'sinav' => MainShell(services: s, mode: ShellMode.sinav),
             'egitim' => MainShell(services: s, mode: ShellMode.egitim),
             'ayarlar' => SettingsScreen(services: s),
@@ -188,14 +189,41 @@ void main() {
               debugShowCheckedModeBanner: false,
               theme: theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'Roboto')),
               builder: (c, child) =>
-                  MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)), child: child!),
+                  MediaQuery(
+                      data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
+                      child: screen == 'koruma' ? AppGuardLayer(services: s, child: child!) : child!),
               home: home,
             ),
           ));
           await frames(tester, 8);
           final tag = '${screen}_${scale == 1.0 ? '100' : '130'}';
           var pages = 0;
-          if (screen == 'ayarlar') {
+          if (screen == 'koruma') {
+            // "Programı kapat" penceresi (1,5 saniye basılıyken: halka yarı dolu, geri sayım) ve kilit ekranı
+            await tester.ensureVisible(find.byKey(const Key('b-quit')));
+            await frames(tester, 2);
+            await tester.tap(find.byKey(const Key('b-quit')));
+            await frames(tester, 3);
+            await shoot(tester, key, '${tag}_kapat');
+            final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('hold-close'))));
+            await frames(tester, 13);
+            await shoot(tester, key, '${tag}_kapat_basili');
+            await g.up();
+            await frames(tester, 3);
+            await tester.tap(find.text('Vazgeç'));
+            await frames(tester, 3);
+            await tester.tap(find.byKey(const Key('b-lock')));
+            await frames(tester, 3);
+            await shoot(tester, key, '${tag}_kilit');
+            final u = await tester.startGesture(tester.getCenter(find.byKey(const Key('hold-unlock'))));
+            await frames(tester, 13);
+            await shoot(tester, key, '${tag}_kilit_basili');
+            await frames(tester, 16);
+            await u.up();
+            await frames(tester, 2);
+            expect(AppGuard.locked.value, isFalse);
+            pages = 4;
+          } else if (screen == 'ayarlar') {
             pages = await shootPages(tester, key, '${tag}_kapali');
             pages += await shootFolds(tester, key, tag);
           } else {

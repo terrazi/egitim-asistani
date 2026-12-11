@@ -63,12 +63,16 @@ void main() {
 
     // 1,5 saniye basıp bırakmak kapatmaz; bu sırada geri sayılır
     var g = await tester.startGesture(tester.getCenter(hold));
-    await tester.pump(const Duration(milliseconds: 1500));
-    expect(find.textContaining('Kapanıyor…'), findsOneWidget);
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Kapanıyor… 2'), findsOneWidget, reason: '1,5 saniye basılıyken 2 saniye kaldı');
     await g.up();
-    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(calls, isNot(contains('exitApp')));
-    expect(find.text('Programı kapat'), findsWidgets);
+    expect(find.textContaining('Kapanıyor…'), findsNothing, reason: 'bırakınca halka geri döner');
 
     // Vazgeç: pencere kapanır, program açık kalır
     await tester.tap(find.text('Vazgeç'));
@@ -102,7 +106,9 @@ void main() {
     expect(find.text('Ekran kilitli'), findsOneWidget);
 
     var g = await tester.startGesture(tester.getCenter(unlock));
-    await tester.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     await g.up();
     await tester.pump(const Duration(milliseconds: 300));
     expect(AppGuard.locked.value, isTrue, reason: '3 saniyeden kısa basmak açmaz');
