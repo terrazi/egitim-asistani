@@ -352,7 +352,36 @@ struct ReopenQuestionIntent: AppIntent {
     let defaults = UserDefaults.standard
     let guardOn = defaults.object(forKey: "flutter.closeGuard") as? Bool ?? true
     let allowed = defaults.object(forKey: "flutter.reopenAllowed") as? Bool ?? false
-    return .result(value: guardOn && allowed)
+    let answer = guardOn && allowed
+    var reason = ""
+    if !guardOn {
+      reason = "Kapanma engeli kapalı"
+    } else if !allowed {
+      let saved = defaults.string(forKey: "flutter.reopenBlock") ?? ""
+      reason = saved.isEmpty ? "program henüz açılmadı ya da bilerek kapatıldı" : saved
+    }
+    // eski Sesli Kontrol'deki gibi her soru günlüğe yazılır (yeniden açılmazsa nedeni görülsün)
+    ReopenLog.add("[otomasyon] \"Yeniden açılsın mı\" soruldu: \(answer ? "evet" : "hayır (\(reason))")")
+    return .result(value: answer)
+  }
+}
+
+/// Programın günlüğüne (Belgeler/gunluk.txt; lib/core/app_log.dart ile aynı dosya ve satır biçimi) satır ekler.
+enum ReopenLog {
+  static func add(_ text: String) {
+    guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+    let url = dir.appendingPathComponent("gunluk.txt")
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "tr_TR")
+    f.dateFormat = "dd.MM HH:mm:ss"
+    guard let data = "\(f.string(from: Date())) \(text)\n".data(using: .utf8) else { return }
+    if let handle = try? FileHandle(forWritingTo: url) {
+      defer { try? handle.close() }
+      _ = try? handle.seekToEnd()
+      try? handle.write(contentsOf: data)
+    } else {
+      try? data.write(to: url)
+    }
   }
 }
 

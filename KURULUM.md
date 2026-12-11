@@ -248,7 +248,12 @@ geri tuşu (ya da telefonun geri hareketi) bir önceki ekrana döndürür.
     Modülü*) → yalnız **Kapatıldığında** → *Hemen Çalıştır* → eylem ekle: **Yeniden açılsın mı** (aynı uygulamanın
     eylemi) → **Eğer** *sonuç Evet ise* → **Uygulamayı Aç:** aynı uygulama. Programı düğmesiyle bilerek kapattığında,
     program bir kestirme çalıştırmak için Kestirmeler'e geçtiğinde ya da günlüğü kopyalayıp yapıştırmak için çıktığında
-    eylem "Hayır" döner, program açılmaz.
+    eylem "Hayır" döner, program açılmaz. **Dikkat:** "Yeniden açılsın mı" eylemi Sesli Kontrol'de, Eğitim
+    Asistanım'da ve iki modülde aynı adla vardır; otomasyona kurduğun uygulamanınkini seç (eylemin üstünde o
+    uygulamanın adı yazar). Başka uygulamanınkini seçersen soru o uygulamaya gider ve program açılmayabilir.
+    Otomasyon her sorduğunda günlüğe "[otomasyon] "Yeniden açılsın mı" soruldu: evet / hayır (nedeni)" yazılır.
+    URL ile açmak istersen *Uygulamayı Aç* yerine *URL'yi Aç*: `egitimasistanim://` (tam sürüm),
+    `egitimasistanimsinav://` (Sınav Modülü), `egitimasistanimegitim://` (Eğitim Modülü).
   - **Samsung:** Ayarlar → Modlar ve Rutinler → Rutinler → **+** → *Eğer:* **Uygulama kapatıldı:** Eğitim Asistanım
     (ya da Sınav Modülü / Eğitim Modülü) (yoksa saat koşulu) → *Sonra:* **Uygulama aç:** aynı uygulama.
 

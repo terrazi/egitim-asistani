@@ -35,6 +35,22 @@ void main() {
     return s!;
   }
 
+  /// Program öne gelir (bayrak yalnız öndeyken kalkar).
+  Future<void> resume(WidgetTester tester) async {
+    for (final st in const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(st);
+    }
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+  }
+
   Future<void> app(WidgetTester tester, AppServices s) async {
     tester.view.physicalSize = const Size(1000, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -46,6 +62,7 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+    await resume(tester);
   }
 
   testWidgets('Programı kapat: yuvarlak düğmeye 3 saniye basılı tutulunca kapanır; yarıda bırakılırsa ve Vazgeç ile kapanmaz',
@@ -92,6 +109,7 @@ void main() {
     await tester.pump();
     expect(calls, contains('exitApp'));
     expect(s.settings.reopenAllowed, isFalse);
+    expect(s.settings.reopenBlock, contains('Programı kapat'));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -131,19 +149,35 @@ void main() {
     expect(SystemChannel.beforeLeave, isNotNull);
     await tester.runAsync(() async => SystemChannel.beforeLeave!());
     expect(s.settings.reopenAllowed, isFalse, reason: 'kestirmeye geçerken otomasyon programı geri açmasın');
-    for (final st in const [
-      AppLifecycleState.inactive,
-      AppLifecycleState.hidden,
-      AppLifecycleState.paused,
-      AppLifecycleState.hidden,
-      AppLifecycleState.inactive,
-      AppLifecycleState.resumed,
-    ]) {
+    expect(s.settings.reopenBlock, contains('kestirme'));
+    await resume(tester);
+    expect(s.settings.reopenAllowed, isTrue, reason: 'program öne gelince bayrak yeniden kurulur');
+    expect(s.settings.reopenBlock, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('iPhone programı arka planda başlatınca (otomasyonun sorusu için) bilerek kapatma bayrağı kalkmaz', (tester) async {
+    final s = await services(tester);
+    await s.settings.setReopenAllowed(false, reason: '"Programı kapat" ile bilerek kapatıldı');
+    for (final st in const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
       tester.binding.handleAppLifecycleStateChanged(st);
     }
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.reset());
+    await tester.pumpWidget(MaterialApp(
+      builder: (c, child) => AppGuardLayer(services: s, child: child!),
+      home: ModuleHome(services: s),
+    ));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    expect(s.settings.reopenAllowed, isFalse, reason: 'program önde değil: otomasyon yine Hayır almalı');
+    expect(s.settings.reopenBlock, contains('Programı kapat'));
+    for (final st in const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(st);
+    }
     await tester.pump();
-    expect(s.settings.reopenAllowed, isTrue, reason: 'program öne gelince bayrak yeniden kurulur');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    expect(s.settings.reopenAllowed, isTrue, reason: 'kullanıcı programı açınca yeniden açılabilir');
     await tester.pumpWidget(const SizedBox());
   });
 }

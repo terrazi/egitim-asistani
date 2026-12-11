@@ -289,9 +289,14 @@ class SettingsStore extends ChangeNotifier {
   /// Program kapanınca yeniden açılsın mı (iPhone'daki "Yeniden açılsın mı" eylemi bunu okur):
   /// program öne gelince true, "Programı kapat" ile kapatılınca false.
   bool get reopenAllowed => _p.getBool('reopenAllowed') ?? false;
-  Future<void> setReopenAllowed(bool v) async {
+  Future<void> setReopenAllowed(bool v, {String reason = ''}) async {
     await _p.setBool('reopenAllowed', v);
+    // nedeni "Yeniden açılsın mı" eylemi günlüğe yazar (eski Sesli Kontrol'deki gibi)
+    await _p.setString('reopenBlock', v ? '' : (reason.isEmpty ? 'program bilerek kapatıldı' : reason));
   }
+
+  /// Yeniden açılmama nedeni (boş: açılabilir).
+  String get reopenBlock => _p.getString('reopenBlock') ?? '';
 
   /// Ekran kilitliyken ekranı karart (pil ve dikkat dağılmaması için).
   /// Canlı ön izlemeyi kapat: kamera görüntüsü ekrana çizilmez (pil tasarrufu; özellikle pili zayıf telefonlarda). Tarama ve çekim aynen çalışır.

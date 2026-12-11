@@ -1253,7 +1253,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: st.closeGuard,
             onChanged: (v) async {
               await st.setCloseGuard(v);
-              await st.setReopenAllowed(v);
+              await st.setReopenAllowed(v, reason: 'Kapanma engeli kapalı');
               if (mounted) setState(() {});
             },
           ),
@@ -1316,7 +1316,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 await Clipboard.setData(ClipboardData(text: text));
                 // günlüğü yapıştırmak için programdan çıkılacak: "kapanınca yeniden aç" otomasyonu programı hemen geri açmasın
                 // (eski Sesli Kontrol: GÜNLÜK-YAPIŞTIRMA); program öne gelince bayrak kalkar
-                await AppGuard.leaving();
+                await AppGuard.leaving('günlük yapıştırmak için kopyalandı');
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('Kapanma kayıtları ve günlük kopyalandı; mesaja yapıştırabilirsin.')));

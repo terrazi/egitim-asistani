@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_services.dart';
+import '../core/app_log.dart';
 import '../core/system_channel.dart';
 
 /// Koruma katmanı (eski Sesli Kontrol'deki üç özellik):
@@ -38,9 +39,10 @@ class AppGuard {
 
   /// Program bilerek başka bir uygulamaya geçiyor (kestirme, günlüğü yapıştırma): telefonun "kapanınca yeniden aç" otomasyonu
   /// programı hemen geri açmasın. Program öne gelince bayrak yeniden kurulur.
-  static Future<void> leaving() async {
+  static Future<void> leaving([String reason = 'kestirme çalıştırmak için ayrıldı']) async {
     try {
-      await _services?.settings.setReopenAllowed(false);
+      await _services?.settings.setReopenAllowed(false, reason: reason);
+      AppLog.add('[koruma] program yeniden açılmaz: $reason');
     } catch (_) {}
   }
 
@@ -57,7 +59,9 @@ class AppGuard {
   /// Bilerek kapatma (yeniden açılmaz).
   static Future<void> closeApp(AppServices s) async {
     try {
-      await s.settings.setReopenAllowed(false);
+      await s.settings.setReopenAllowed(false, reason: '"Programı kapat" ile bilerek kapatıldı');
+      AppLog.add('[koruma] "Programı kapat" ile bilerek kapatıldı (yeniden açılmaz)');
+      AppLog.flush();
       await s.stopSpeaking();
     } catch (_) {}
     locked.value = false;
@@ -259,7 +263,9 @@ class _AppGuardLayerState extends State<AppGuardLayer> with WidgetsBindingObserv
     SystemChannel.beforeLeave = AppGuard.leaving;
     WidgetsBinding.instance.addObserver(this);
     AppGuard.locked.addListener(_changed);
-    unawaited(_markOpen());
+    // iPhone "Yeniden açılsın mı" eylemi için programı arka planda da başlatır: bayrak yalnız program gerçekten öndeyken
+    // kalkar (eski Sesli Kontrol'deki gibi), yoksa bilerek kapatılan program bir sonraki kapanışta geri açılırdı.
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) unawaited(_markOpen());
   }
 
   @override
@@ -276,7 +282,10 @@ class _AppGuardLayerState extends State<AppGuardLayer> with WidgetsBindingObserv
   /// Program öne geldi: bilerek kapatılmadıkça yeniden açılabilir.
   Future<void> _markOpen() async {
     try {
-      await widget.services.settings.setReopenAllowed(widget.services.settings.closeGuard);
+      final st = widget.services.settings;
+      final was = st.reopenBlock;
+      await st.setReopenAllowed(st.closeGuard, reason: 'Kapanma engeli kapalı');
+      if (was.isNotEmpty && st.closeGuard) AppLog.add('[koruma] program öne geldi: yeniden açılabilir');
     } catch (_) {}
   }
 
