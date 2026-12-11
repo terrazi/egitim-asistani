@@ -228,7 +228,8 @@ geri tuşu (ya da telefonun geri hareketi) bir önceki ekrana döndürür.
 - **Wi-Fi kameranın pili:** kamera pil kademesini görüntüyle birlikte gönderir; tarama sürerken şarj düşünce bir kez uyarılır.
 - **Eski kayıtları sil:** Ayarlar → *Eski kayıtları sil* (son 1 saat, 6 saat, 24 saat ya da tümü).
 - **Programla gelen sorular** (Eğitim → Öğrenme): özgün setler (ALES Sayısal 1562, YDS–YÖKDİL Sosyal Bilimler 140, ALES Sözel 50,
-  Türk Dili ve Edebiyatı 30; ALES Sayısal soruların cevabı kodla hesaplanmıştır) ve senin verdiğin dosyalardan hazırlanan kişisel
+  Türk Dili ve Edebiyatı 30; ALES Sayısal soruların cevabı kodla hesaplanmıştır), 5.000 yeni özgün soru (YDS–YÖKDİL yeni 1 ve
+  yeni 2, ALES Sözel yeni 1 ve yeni 2, ALES Sayısal yeni; 1000'er) ve senin verdiğin dosyalardan hazırlanan kişisel
   sorular (8 Açıköğretim dersi, YDS çıkmış soruları, YDS 2026-2 ve ALES 2026; 2087 soru). Açıköğretim sınav PDF'lerini telefondan da doğrudan yükleyebilirsin; aynı ya da çok benzer soru bir kez
   tutulur. Yüklediğin sorular telefondaki modelin örnek bankasını da besler.
 - **Pil tasarrufu:** Ayarlar → Koruma → *Canlı ön izlemeyi kapat* açıkken kamera görüntüsü ekrana çizilmez; tarama, çekim ve
@@ -317,6 +318,10 @@ Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Sor
   "Yalnız emin olduklarını cevapla" ayarlarının her biri için kaç soruya cevap verdiği ve kaçını doğru bildiği hesaplanır;
   cevap verdiklerinin en az %90'ını doğru bilen en geniş ayar önerilir (**Önerilen ayarı kullan**). Sınama Hata defterine bir
   şey yazmaz. Uzun sürer: telefon şarjdayken çalıştır.
+  Sınamada sorulan sorunun kendisi (numarası farklı olsa da) modele örnek olarak gösterilmez; sonuç gerçek başarıyı ölçer.
+- **Örnek havuzu (açıklamalı çözümler):** yerel model bir soruyu çözerken programdaki en benzer çözümlü soruyu örnek alır.
+  5.000 yeni sorunun 4.672'sinin çözümü bu havuzdadır: YDS–YÖKDİL 2.000 (İngilizce kısa akıl yürütme), ALES Sözel 1.937
+  (Türkçe kısa akıl yürütme), 63 sözel mantık (mantık çözücüsü biçiminde), ALES Sayısal 672 (adım adım denklem).
 - **Kelime anlamı:** *"precipitate ne demek?"* → sözlükteki Türkçe anlamlar,
   İngilizce tanım ve eş anlamlılar (Türkçe anlamı sesli okunur). İngilizce
   cümleler İngilizce sesle okunur.
