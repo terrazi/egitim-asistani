@@ -55,7 +55,8 @@ void main() {
     expect(['tam', 'sinav', 'egitim'], contains(kEdition));
     expect(kSinav || kEgitim, isTrue, reason: 'her sürümde en az bir bölüm vardır');
     expect(kSingleModule, kEdition != 'tam');
-    expect(kAppName, kEdition == 'tam' ? 'Eğitim Asistanım' : (kSinav ? 'Eğitim Asistanım Sınav' : 'Eğitim Asistanım Eğitim'));
+    expect(kAppName, kEdition == 'tam' ? 'Eğitim Asistanım' : (kSinav ? 'Eğitim Asistanım (Sınav Modülü)' : 'Eğitim Asistanım (Eğitim Modülü)'));
+    expect(kShortName, kEdition == 'tam' ? 'Eğitim Asistanım' : (kSinav ? 'Sınav Modülü' : 'Eğitim Modülü'));
     // Tam ve yalnız Sınav sürümü aynı iPhone'da yan yana durabilsin: kestirme dönüş adresleri ayrı
     expect(shortcutScheme, kEdition == 'sinav' ? 'egitimasistanimsinav' : 'egitimasistanim');
     expect(shortcutCallback('$shortcutScheme://kestirme/ok'), ('ok', ''));

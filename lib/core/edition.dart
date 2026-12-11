@@ -17,9 +17,16 @@ const bool kEgitim = kEdition != 'sinav';
 /// Yalnız bir bölümü olan sürüm.
 const bool kSingleModule = !(kSinav && kEgitim);
 
-/// Ana ekranda ve başlıkta görünen ad.
+/// Programın adı (başlıklarda, son uygulamalar listesinde).
 const String kAppName = kEdition == 'sinav'
-    ? 'Eğitim Asistanım Sınav'
+    ? 'Eğitim Asistanım (Sınav Modülü)'
     : kEdition == 'egitim'
-        ? 'Eğitim Asistanım Eğitim'
+        ? 'Eğitim Asistanım (Eğitim Modülü)'
+        : 'Eğitim Asistanım';
+
+/// Telefonun ana ekranında simgenin altındaki kısa ad (yalnız modülün adı).
+const String kShortName = kEdition == 'sinav'
+    ? 'Sınav Modülü'
+    : kEdition == 'egitim'
+        ? 'Eğitim Modülü'
         : 'Eğitim Asistanım';

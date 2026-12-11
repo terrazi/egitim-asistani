@@ -6,8 +6,9 @@ Aynı projede art arda çalıştırılabilir (her çağrı bir öncekinin ayarı
 derlenir (lib/core/edition.dart).
 
 - tam   : "Eğitim Asistanım", com.ornek.egitim_asistani (eski sürümlerle aynı: üzerine kurulur, veriler korunur)
-- sinav : "Eğitim Asistanım Sınav", kimlik sonuna .sinav, kestirme adresi egitimasistanimsinav://
-- egitim: "Eğitim Asistanım Eğitim", kimlik sonuna .egitim
+- sinav : telefonun ana ekranında "Sınav Modülü" (programın adı "Eğitim Asistanım (Sınav Modülü)"), kimlik sonuna .sinav,
+          kestirme adresi egitimasistanimsinav://
+- egitim: telefonun ana ekranında "Eğitim Modülü" (programın adı "Eğitim Asistanım (Eğitim Modülü)"), kimlik sonuna .egitim
 """
 import re
 import shutil
@@ -15,7 +16,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-NAMES = {"tam": "Eğitim Asistanım", "sinav": "Eğitim Asistanım Sınav", "egitim": "Eğitim Asistanım Eğitim"}
+# Simgenin altındaki kısa ad (lib/core/edition.dart kShortName ile aynı)
+NAMES = {"tam": "Eğitim Asistanım", "sinav": "Sınav Modülü", "egitim": "Eğitim Modülü"}
 SCHEMES = {"tam": "egitimasistanim", "sinav": "egitimasistanimsinav", "egitim": "egitimasistanimegitim"}
 
 

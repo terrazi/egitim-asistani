@@ -30,8 +30,8 @@ Uygulamanın üç ayrı dosyası vardır; hangisi gerekiyorsa onu kur (üçü ya
 | Sürüm | Samsung | iPhone | İçinde |
 | --- | --- | --- | --- |
 | Tam ("Eğitim Asistanım") | `egitim-asistanim.apk` | `egitim-asistanim-iphone.ipa` | Sınav ve Eğitim |
-| Yalnız Sınav ("Eğitim Asistanım Sınav") | `egitim-asistanim-sinav.apk` | `egitim-asistanim-iphone-sinav.ipa` | eski Sesli Kontrol'ün bütün özellikleri + Soru Çöz |
-| Yalnız Eğitim ("Eğitim Asistanım Eğitim") | `egitim-asistanim-egitim.apk` | `egitim-asistanim-iphone-egitim.ipa` | eski Eğitim Asistanı: Asistan, Kitaplarım, Bilgi Bankası + Öğrenme |
+| Yalnız Sınav ("Eğitim Asistanım (Sınav Modülü)"; ana ekranda "Sınav Modülü") | `egitim-asistanim-sinav.apk` | `egitim-asistanim-iphone-sinav.ipa` | eski Sesli Kontrol'ün bütün özellikleri + Soru Çöz |
+| Yalnız Eğitim ("Eğitim Asistanım (Eğitim Modülü)"; ana ekranda "Eğitim Modülü") | `egitim-asistanim-egitim.apk` | `egitim-asistanim-iphone-egitim.ipa` | eski Eğitim Asistanı: Asistan, Kitaplarım, Bilgi Bankası + Öğrenme |
 
 - Tek bölümlü sürümde öteki bölüm derlenmiş uygulamaya hiç girmez; açılınca doğrudan o bölüm açılır.
 - Her uygulamanın verisi ayrıdır: model paketini her birine ayrı kur.
