@@ -386,7 +386,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Text('Sesli: mikrofonla sor, cevap sesli okunur. Görüntülü: soruyu kameraya göster, cevap sesli '
               'okunur. Hibrit: hem mikrofon hem kamera açık.', style: Theme.of(context).textTheme.bodySmall),
           if (kSinav) ...[
-          const _Sub('Tarama (Sınav sekmesi)'),
+          const _Sub('Tarama (Sınav ana ekranı)'),
           _IntChoice(
             label: 'Tarama süresi (sn)',
             value: st.examScanSeconds,
@@ -619,7 +619,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             (m) => st.setExamAutoLatestMinutes(m),
           ),
           const Text(
-            'Sınav sekmesindeki “Otomatik tarama” düğmesine (ya da “otomatik başlat” komutuna) basınca program “Kameranın başlaması '
+            'Sınav ana ekranındaki “Otomatik tarama” düğmesine (ya da “otomatik başlat” komutuna) basınca program “Kameranın başlaması '
             'için lütfen 1. soruyu okutunuz” der (açılış saati kullanılıyorsa o saati bekler). İlk tarama şu üç yoldan hangisi önce '
             'gelirse onunla başlar: kamera başlangıç sorusunu görür (“1. soru görüldü”, beşten geri sayım); en geç başlama saati gelir '
             '(on beşten geri sayım); ya da “Başla” dersin. Sonra taramalar sırayla sürer: cevaplar okununca sıradaki soru istenir; soru '

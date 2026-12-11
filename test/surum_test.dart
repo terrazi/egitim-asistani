@@ -134,7 +134,7 @@ void main() {
     expect(find.text('Kamera'), findsWidgets);
     expect(find.text('Kestirmeler (iPhone)'), kSinav ? findsOneWidget : findsNothing);
     expect(find.text('Zamanlayıcı'), kSinav ? findsOneWidget : findsNothing);
-    expect(find.text('Tarama (Sınav sekmesi)'), kSinav ? findsOneWidget : findsNothing);
+    expect(find.text('Tarama (Sınav ana ekranı)'), kSinav ? findsOneWidget : findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

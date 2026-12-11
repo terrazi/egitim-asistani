@@ -106,14 +106,20 @@ kaldırabilirsin.
 
 ## Kullanım
 
-Uygulamanın adı **Eğitim Asistanım**. Açılışta **ana ekran** gelir: **Sınav** ve **Eğitim**
-kartlarından birine dokunup o bölüme girersin; altında **Ayarlar** vardır. Her bölümün
-alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
+Uygulamanın adı **Eğitim Asistanım**. Görünümü eski iPhone **Sesli Kontrol** gibidir: açık gri zemin, beyaz
+gruplar, mavi düğmeler; altta sekme çubuğu yoktur. Açılışta **ana ekran** gelir: **Sınav** ya da **Eğitim**
+satırına dokunup o bölüme girersin; **Ayarlar** sağ üsttedir, **Ekranı kilitle** ve **Programı kapat** ana
+ekrandadır. Her bölümün tek ana ekranı vardır; öteki ekranlar ana ekrandaki satırlardan açılır, sol üstteki
+geri tuşu (ya da telefonun geri hareketi) bir önceki ekrana döndürür.
 
-- **Sınav** (mavi): **Soru Çöz** — soruyu kameradan okut, söyle ya da yaz; yapay zeka çözer ve cevabı okur.
-- **Eğitim** (yeşil): **Öğrenme** (uygulama sana soru sorar, yanlışını açıklar), **Kitaplarım** (kitap ekle,
-  sesli oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar). Eğitim bölümü yalnız elle açılır.
-- **Ayarlar** dokununca açılan başlıklardan oluşur: **Yapay zeka** (firmalar, modeller, anahtarlar; telefondaki
+- **Sınav:** ana ekranı Sesli Kontrol ekranıdır (durum, kamera, komut düğmeleri, cevaplar); en altta **Soru Çöz**
+  satırı: soruyu kameradan okut, söyle ya da yaz; yapay zeka çözer ve cevabı okur.
+- **Eğitim:** ana ekranda **Öğrenme** (uygulama sana soru sorar, yanlışını açıklar), **Kitaplarım** (kitap ekle,
+  sesli oku), **Bilgi Bankası** (kitaplardan öğrenilen tanımlar) satırları. Eğitim bölümü yalnız elle açılır.
+- Tek bölümlü sürümler doğrudan o bölümün ana ekranıyla açılır. Simgeleri farklıdır: tam sürüm lacivert zeminde
+  açık kitap ve yıldız, **Sınav** sürümü kırmızı zeminde kalem ve cevap kâğıdı, **Eğitim** sürümü yeşil zeminde
+  açık kitap.
+- **Ayarlar** dokununca açılan başlıklardan oluşur (biri açılınca öteki kapanır): **Yapay zeka** (firmalar, modeller, anahtarlar; telefondaki
   internetsiz model), **Sınav** (soru sorma biçimi, kamera, zamanlayıcı), **Eğitim**, **Ses**, **Model paketi**,
   **Hakkında**.
 - **Yapay zeka firmaları ve modelleri** (Ayarlar → Yapay zeka): Gemini, Claude, ChatGPT ve Modal aynı ekranda,
@@ -125,14 +131,14 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   "Cevabı yapay zeka buldu" yazar). Sorular dosyanın adıyla bir ders olur ve hemen sorulmaya başlar; aynı
   yerden silebilirsin.
 - **Zamanlayıcı** (Ayarlar → Sınav): seçtiğin saatte uygulama açıksa Sınav bölümüne geçer.
-- **Sınav sekmesi (seri tarama):** Windows programındaki Sınav bölümünün aynısıdır. **Taramayı başlat** → kamerayı
+- **Sınav ana ekranı (seri tarama):** Windows programındaki Sınav bölümünün aynısıdır. **Taramayı başlat** → kamerayı
   sayfaların üzerinde yavaşça gezdir → süre dolunca (varsayılan 60 sn) uygulama en net kareleri seçer, Sınav için
   işaretli modellere gönderir, cevapları kaydeder ve "Soru 5, B şıkkı, …" diye sırayla okur. **Durdur**, **Cevapları
   yeniden oku** (yalnız numara ve şık), **Sustur**, **Yeni test**. Okunamayan tarama gönderilmez; aynı soru yeniden
   taranırsa cevabı yenilenir, aynı numaralı başka soru "Başka Bölüm" diye ayrı saklanır. Kayıtlar uygulamanın
   `Sinav/<tarih-saat>` klasörüne yazılır (`cevaplar.txt`, `tarama_*.pdf`); uygulama kapanıp açılınca kaldığı yerden
   devam eder. Tarama ayarları: Ayarlar → Sınav → Tarama.
-- **PDF'i gönder:** Sınav sekmesinde soru PDF'ini seçersin; belge az sayfalı parçalar hâlinde (Ayarlar > Sınav >
+- **PDF'i gönder:** Sınav ana ekranında soru PDF'ini seçersin; belge az sayfalı parçalar hâlinde (Ayarlar > Sınav >
   "PDF: istek başına sayfa") yapay zekaya gider, cevaplar belge sırasıyla kaydedilir ve okunur.
 - **Yerel model listede** (Ayarlar → Yapay zeka → Yapay zeka firmaları ve modelleri → en altta **Yerel model**):
   telefondaki internetsiz model öteki modellerle aynı listededir. **Yerel yapay zekanın sırası**:
@@ -154,7 +160,7 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
 - **Sınav sorularını kim çözsün** (Ayarlar > Yapay zeka firmaları): "Yalnız Gemini / Claude / ChatGPT / Modal" seçiliyken
   o firmanın anahtarı ve kimliği dolu modelleri yuva sırasıyla denenir; "Çoklu"da "Sınav" işaretli modellerin hepsine
   aynı anda sorulur. Varsayılan, Windows programındaki gibi "Yalnız Gemini"dir.
-- **Sesli komutlar** (Sınav sekmesi açıkken; model paketi kurulu olmalı): "taramayı başlat", "durdur", "PDF gönder",
+- **Sesli komutlar** (Sınav ana ekranı açıkken; model paketi kurulu olmalı): "taramayı başlat", "durdur", "PDF gönder",
   "tekrar oku", "yeni test", "durum" ve aşağıda anlatılan öteki komutlar. Ayarlar > Sınav > "Sesli komutlar" ile kapatılır.
 - **Kaynaklara göre cevaplama:** Ayarlar > Sınav > "Soruları verilen kaynaklara göre cevapla" > "Kaynakları yönet".
   Kitaplarını ve notlarını (PDF, .docx, .txt, .md) yüklersin; Gemini soruları bu kaynaklara bakarak cevaplar.
@@ -165,12 +171,12 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   telefonlarda gerçek kamerayla denenemedi; görüntü gelmezse önizlemenin altındaki durum yazısını bildir.
 - **Zamanlayıcı:** saat gelince Sınav açılır; "Saat gelince taramayı da başlat" açıksa kamera görüntüsü gelince tarama
   kendiliğinden başlar.
-- **Okuma komutları ve bölümler** (eski iPhone Sesli Kontrol'deki gibi; düğmeleri Sınav sekmesindedir, sesle de söylenir):
+- **Okuma komutları ve bölümler** (eski iPhone Sesli Kontrol'deki gibi; düğmeleri Sınav ana ekranındadır, sesle de söylenir):
   "Cevapları tekrarla" (kısa okur, sonra "Devam, Tekrar ya da Bitir" diye sorar), "Son cevabı tekrarla", "Beşinci sorunun
   cevabını tekrarla", "Cevapsız soruları söyle", "Testi bitir" (önce onay ister; cevapları okur; tamamlayınca cevap sayısını
   ve cevapsızları söyler), "Bölümü tamamla", "Yardım", "Bir daha söyle". Program soru sorduğunda ekranda düğmeleri çıkar.
   Bölümler: Ayarlar > Sınav > Sınav bölümleri (her bölümün cevapları ayrı klasöre yazılır, numara 1'den başlar).
-- **Otomatik tarama** (Sınav sekmesi > "Otomatik tarama"; sesle "otomatik başlat"): program "Kameranın başlaması için lütfen
+- **Otomatik tarama** (Sınav ana ekranı > "Otomatik tarama"; sesle "otomatik başlat"): program "Kameranın başlaması için lütfen
   1. soruyu okutunuz" der; soru kamerada görülünce "1. soru görüldü" deyip beşten geri sayar ve taramayı başlatır. Cevaplar
   okununca sıradaki soruyu ister; soru görülünce, en geç 45 saniye sonra yeni tarama başlar. Eksik kalan soruları hatırlatır;
   soru sayısı girilmişse (Ayarlar > Sınav > Otomatik tarama) o sayıya ulaşınca cevapları baştan okur ve sınavı tamamlar.
@@ -178,7 +184,7 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
 - **Taramada süre anonsu ve sayfa denetimi** (Ayarlar > Sınav > Tarama; varsayılan kapalı): açıkken her 10 saniyede geçen süre
   söylenir; her 30 saniyede o sayfanın görüntülerine bakılır ("Birinci sayfa tamam. Sonraki sayfaya geçin."); sayfa bulanık ya da
   bozuksa nedeni söylenir ve o sayfa için bir kez 30 saniye daha verilir.
-- **Soruyu sesle oku** (Sınav sekmesindeki düğme; sesle "soru oku"): program "Dinliyorum" der. Soruyu şıklarıyla sesli oku, bitince
+- **Soruyu sesle oku** (Sınav ana ekranındaki düğme; sesle "soru oku"): program "Dinliyorum" der. Soruyu şıklarıyla sesli oku, bitince
   **"Cevapla"** de (demesen de 15 saniye sessizlikte biter). Yazıya dökülen metin yapay zekaya gider; Sınav için yalnız Gemini
   seçiliyse ses kaydı da gider (Ayarlar > Sınav > Soruyu sesle okuma). Okumaya **"Ortak paragraf"** diye başlarsan paragrafı okuyup
   "Tamam" de; program hangi sorular için olduğunu sorar ("beş altı yedi, Tamam"); paragraf o sorularla birlikte gider.
@@ -228,7 +234,7 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
 - **Pil tasarrufu:** Ayarlar → Koruma → *Canlı ön izlemeyi kapat* açıkken kamera görüntüsü ekrana çizilmez; tarama, çekim ve
   cevaplama aynen çalışır (pili çabuk biten iPhone 12 mini için uygundur). *Ekran kilitliyken ekranı karart* da aynı yerdedir.
   İkisi de tercihtir.
-- **Ekran kilidi:** ana ekrandaki ya da Sınav sekmesindeki kilit düğmesi bütün dokunuşları kapatır; program, ses ve
+- **Ekran kilidi:** ana ekrandaki ya da Sınav ekranının sağ üstündeki kilit düğmesi bütün dokunuşları kapatır; program, ses ve
   tarama çalışmaya devam eder. Kilidi açmak için alttaki düğmeye **3 saniye basılı tut**. Samsung'da kilit açıkken
   ekran ayrıca sabitlenir (ilk seferde Android onay ister); Ana ekran ve Son uygulamalar tuşları çalışmaz.
 - **Programı kapat / kapanma engeli:** program yalnız ana ekrandaki **Programı kapat** düğmesiyle kapanır; geri tuşu
