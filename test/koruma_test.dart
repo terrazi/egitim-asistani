@@ -93,7 +93,9 @@ void main() {
 
     // Vazgeç: pencere kapanır, program açık kalır
     await tester.tap(find.text('Vazgeç'));
-    await tester.pump(const Duration(milliseconds: 300));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(hold, findsNothing);
     expect(calls, isNot(contains('exitApp')));
 
