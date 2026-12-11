@@ -63,6 +63,33 @@ void main() {
     }
   }
 
+  Future<void> shoot(WidgetTester tester, GlobalKey key, String name) async {
+    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      final out = Directory('ekran_goruntuleri')..createSync(recursive: true);
+      await File('${out.path}/$name.png').writeAsBytes(data!.buffer.asUint8List());
+    });
+  }
+
+  /// Ekranı yukarıdan aşağı sayfa sayfa çeker.
+  Future<int> shootPages(WidgetTester tester, GlobalKey key, String name) async {
+    final scrollable = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    final pos = scrollable.position;
+    pos.jumpTo(0);
+    await frames(tester, 2);
+    var page = 1;
+    while (true) {
+      await shoot(tester, key, '${name}_${page.toString().padLeft(2, '0')}');
+      if (pos.pixels >= pos.maxScrollExtent - 1 || page >= 80) break;
+      pos.jumpTo((pos.pixels + 680).clamp(0, pos.maxScrollExtent).toDouble());
+      await frames(tester, 2);
+      page++;
+    }
+    return page;
+  }
+
   /// Bütün açılır başlıkları (ExpansionTile) açar (her birine bir kez dokunur).
   Future<void> expandTiles(WidgetTester tester) async {
     final tapped = <Element>{};
@@ -117,33 +144,6 @@ void main() {
       await tester.pump();
     }
     return pages;
-  }
-
-  Future<void> shoot(WidgetTester tester, GlobalKey key, String name) async {
-    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    await tester.runAsync(() async {
-      final image = await boundary.toImage(pixelRatio: 2);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      final out = Directory('ekran_goruntuleri')..createSync(recursive: true);
-      await File('${out.path}/$name.png').writeAsBytes(data!.buffer.asUint8List());
-    });
-  }
-
-  /// Ekranı yukarıdan aşağı sayfa sayfa çeker.
-  Future<int> shootPages(WidgetTester tester, GlobalKey key, String name) async {
-    final scrollable = tester.state<ScrollableState>(find.byType(Scrollable).first);
-    final pos = scrollable.position;
-    pos.jumpTo(0);
-    await frames(tester, 2);
-    var page = 1;
-    while (true) {
-      await shoot(tester, key, '${name}_${page.toString().padLeft(2, '0')}');
-      if (pos.pixels >= pos.maxScrollExtent - 1 || page >= 80) break;
-      pos.jumpTo((pos.pixels + 680).clamp(0, pos.maxScrollExtent).toDouble());
-      await frames(tester, 2);
-      page++;
-    }
-    return page;
   }
 
   for (final scale in const [1.0, 1.3]) {

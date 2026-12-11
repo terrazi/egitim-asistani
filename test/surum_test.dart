@@ -104,9 +104,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ModuleHome(services: s)));
     await settle(tester);
     if (kSinav) {
-      expect(find.text('Soru Çöz'), findsWidgets, reason: 'Sınav olan sürümde zamanlayıcı Sınav\'ı açar');
+      expect(find.byType(ExamScreen), findsOneWidget, reason: 'Sınav olan sürümde zamanlayıcı Sınav\'ı açar');
     } else {
       expect(find.text('Soru Çöz'), findsNothing);
+      expect(find.byType(ExamScreen), findsNothing);
       expect(s.settings.examTimerFired, isNot(contains('${now.year}')), reason: 'zamanlayıcı hiç çalışmaz');
     }
     await tester.pumpWidget(const SizedBox());

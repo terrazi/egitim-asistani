@@ -15,6 +15,7 @@ import 'package:egitim_asistani/sinav/exam_session.dart';
 import 'package:egitim_asistani/sinav/pdf_pages.dart';
 import 'package:egitim_asistani/sinav/question_spotter.dart';
 import 'package:egitim_asistani/ui/engines_screen.dart';
+import 'package:egitim_asistani/ui/exam_screen.dart';
 import 'package:egitim_asistani/ui/learn_screen.dart';
 import 'package:egitim_asistani/ui/main_shell.dart';
 import 'package:egitim_asistani/ui/module_home.dart';
@@ -121,7 +122,8 @@ void main() {
     final s = await services(tester, {'examTimerEnabled': true, 'examTimerMinutes': now.hour * 60 + now.minute});
     await tester.pumpWidget(MaterialApp(home: ModuleHome(services: s)));
     await settle(tester);
-    expect(find.text('Soru Çöz'), findsWidgets, reason: 'saatinde açılan uygulama doğrudan Sınav bölümüne girer');
+    expect(find.byType(ExamScreen), findsOneWidget, reason: 'saatinde açılan uygulama doğrudan Sınav bölümüne girer');
+    expect(MainShell.active.value, 'sinav');
     expect(find.byType(LearnScreen), findsNothing);
     expect(s.settings.examTimerFired, ExamTimer.dayKey(now));
     await tester.pumpWidget(const SizedBox());
