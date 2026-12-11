@@ -154,11 +154,13 @@ void main() {
     return pages;
   }
 
-  for (final scale in const [1.0, 1.3]) {
+  // iPhone 12 mini (375 nokta) normal ve büyük yazıyla; daha dar Samsung ekranı (360) büyük yazıyla
+  for (final (width, scale) in const [(375.0, 1.0), (375.0, 1.3), (360.0, 1.3)]) {
     for (final screen in const ['ana', 'sinav', 'egitim', 'ayarlar', 'yapay_zeka', 'koruma']) {
-      testWidgets('dar ekranda ($screen, yazı ${scale}x) taşan satır yok; ekran görüntüleri', (tester) async {
+      testWidgets('dar ekranda ($screen, ${width.toInt()} genişlik, yazı ${scale}x) taşan satır yok; ekran görüntüleri',
+          (tester) async {
         await tester.runAsync(loadFonts);
-        tester.view.physicalSize = const Size(750, 1624);
+        tester.view.physicalSize = Size(width * 2, 1624);
         tester.view.devicePixelRatio = 2.0;
         addTearDown(() => tester.view.reset());
         final overflows = <String>[];
@@ -196,7 +198,7 @@ void main() {
             ),
           ));
           await frames(tester, 8);
-          final tag = '${screen}_${scale == 1.0 ? '100' : '130'}';
+          final tag = '${screen}_${scale == 1.0 ? '100' : '130'}${width < 375 ? '_${width.toInt()}' : ''}';
           var pages = 0;
           if (screen == 'koruma') {
             // "Programı kapat" penceresi (1,5 saniye basılıyken: halka yarı dolu, geri sayım) ve kilit ekranı
@@ -230,9 +232,9 @@ void main() {
             if (screen == 'yapay_zeka') await expandTiles(tester);
             pages = await shootPages(tester, key, tag);
           }
-          debugPrint('EKRAN: $screen yazı $scale: $pages sayfa, ${overflows.length} taşma');
+          debugPrint('EKRAN: $screen ${width.toInt()} yazı $scale: $pages sayfa, ${overflows.length} taşma');
           for (final o in overflows) {
-            debugPrint('TAŞMA ($screen, $scale): $o');
+            debugPrint('TAŞMA ($screen, ${width.toInt()}, $scale): $o');
           }
           await tester.pumpWidget(const SizedBox());
           await frames(tester, 2);

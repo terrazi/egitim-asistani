@@ -947,123 +947,60 @@ class _ExamScreenState extends State<ExamScreen> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    onPressed: _flow.auto ? _flow.autoGo : (_flow.busy ? null : _scan),
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Taramayı başlat'),
+              CommandGrid(header: 'Tarama', items: [
+                ExamCmd('Taramayı başlat', Icons.play_arrow,
+                    _flow.auto ? _flow.autoGo : (_flow.busy ? null : _scan), primary: true),
+                ExamCmd('Otomatik tarama', Icons.autorenew, _flow.busy ? null : () => runCommand(ExamCommand.auto)),
+                ExamCmd('PDF\'i gönder', Icons.picture_as_pdf_outlined, _flow.busy ? null : _sendPdf),
+                ExamCmd('Durdur', Icons.stop, _flow.busy ? _flow.stop : null, danger: true),
+                ExamCmd('Cevapları yeniden oku', Icons.replay, _flow.busy || rows.isEmpty ? null : _flow.repeat),
+                ExamCmd('Sustur', Icons.volume_off_outlined, () => s.stopSpeaking()),
+                ExamCmd('Yeni test', Icons.add, _flow.busy ? null : _flow.clear),
+              ]),
+              CommandGrid(header: 'Komutlar', items: [
+                ExamCmd('Soruyu çek', Icons.photo_camera_outlined,
+                    _flow.busy ? null : () => runCommand(ExamCommand.capture), key: const Key('examCapture')),
+                ExamCmd('Soruyu sesle oku', Icons.mic_none,
+                    _flow.busy ? null : () => runCommand(ExamCommand.dictate), key: const Key('examDictate')),
+                ExamCmd('Ne duydun', Icons.hearing, _flow.busy ? null : () => runCommand(ExamCommand.heard)),
+                ExamCmd('Son soruyu sil', Icons.backspace_outlined,
+                    _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.deleteLast)),
+                ExamCmd('Numarayı düzelt', Icons.format_list_numbered,
+                    _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.renumber)),
+                ExamCmd('Soru sil', Icons.delete_outline,
+                    _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.deleteNumber)),
+                ExamCmd('Cevapları tekrarla', Icons.playlist_play,
+                    _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.review)),
+                ExamCmd('Son cevabı tekrarla', Icons.repeat_one,
+                    _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.last)),
+                ExamCmd('Cevapsız sorular', Icons.help_outline,
+                    _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.missing)),
+                if (_flow.session.section > 0)
+                  ExamCmd('Bölümü tamamla', Icons.done_all, _flow.busy ? null : () => runCommand(ExamCommand.endSection)),
+                ExamCmd('Paragrafı çek', Icons.article_outlined,
+                    _flow.busy ? null : () => runCommand(ExamCommand.named, name: 'capture_passage')),
+                ExamCmd('Kadraj kontrolü', Icons.crop_free, () => runCommand(ExamCommand.named, name: 'view_check')),
+                ExamCmd('Deneme çekimi', Icons.videocam_outlined,
+                    _flow.busy ? null : () => runCommand(ExamCommand.named, name: 'trial')),
+                if (_flow.session.pending.isNotEmpty)
+                  ExamCmd('Bekleyenleri gönder (${_flow.session.pending.length})', Icons.cloud_upload_outlined,
+                      _flow.busy ? null : () => runCommand(ExamCommand.named, name: 'resend')),
+                ExamCmd('Genel rapor', Icons.assessment_outlined, () => runCommand(ExamCommand.named, name: 'report:general')),
+                ExamCmd('Testi bitir', Icons.flag_outlined, _flow.busy ? null : () => runCommand(ExamCommand.end)),
+              ]),
+              if (rows.isEmpty && !_flow.busy)
+                Padding(
+                  key: const Key('examDisabledNote'),
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                  child: Text.rich(
+                    const TextSpan(children: [
+                      TextSpan(text: 'Soluk düğmeler şimdilik çalışmaz: '),
+                      TextSpan(text: 'Durdur', style: TextStyle(fontWeight: FontWeight.w600)),
+                      TextSpan(text: ' yalnız tarama sürerken; cevaplarla ilgili düğmeler testte en az bir cevap olunca açılır.'),
+                    ]),
+                    style: theme.textTheme.bodySmall,
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.auto),
-                    icon: const Icon(Icons.autorenew),
-                    label: const Text('Otomatik tarama'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _flow.busy ? null : _sendPdf,
-                    icon: const Icon(Icons.picture_as_pdf_outlined),
-                    label: const Text('PDF\'i gönder'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _flow.busy ? _flow.stop : null,
-                    icon: const Icon(Icons.stop),
-                    label: const Text('Durdur'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _flow.busy || rows.isEmpty ? null : _flow.repeat,
-                    icon: const Icon(Icons.replay),
-                    label: const Text('Cevapları yeniden oku'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => s.stopSpeaking(),
-                    icon: const Icon(Icons.volume_off_outlined),
-                    label: const Text('Sustur'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _flow.busy ? null : _flow.clear,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Yeni test'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton(
-                    key: const Key('examCapture'),
-                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.capture),
-                    child: const Text('Soruyu çek'),
-                  ),
-                  OutlinedButton(
-                    key: const Key('examDictate'),
-                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.dictate),
-                    child: const Text('Soruyu sesle oku'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.heard),
-                    child: const Text('Ne duydun'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.deleteLast),
-                    child: const Text('Son soruyu sil'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.renumber),
-                    child: const Text('Numarayı düzelt'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.deleteNumber),
-                    child: const Text('Soru sil'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.review),
-                    child: const Text('Cevapları tekrarla'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.last),
-                    child: const Text('Son cevabı tekrarla'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _flow.busy || rows.isEmpty ? null : () => runCommand(ExamCommand.missing),
-                    child: const Text('Cevapsız sorular'),
-                  ),
-                  if (_flow.session.section > 0)
-                    OutlinedButton(
-                      onPressed: _flow.busy ? null : () => runCommand(ExamCommand.endSection),
-                      child: const Text('Bölümü tamamla'),
-                    ),
-                  OutlinedButton(
-                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.named, name: 'capture_passage'),
-                    child: const Text('Paragrafı çek'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => runCommand(ExamCommand.named, name: 'view_check'),
-                    child: const Text('Kadraj kontrolü'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.named, name: 'trial'),
-                    child: const Text('Deneme çekimi'),
-                  ),
-                  if (_flow.session.pending.isNotEmpty)
-                    OutlinedButton(
-                      onPressed: _flow.busy ? null : () => runCommand(ExamCommand.named, name: 'resend'),
-                      child: Text('Bekleyenleri gönder (${_flow.session.pending.length})'),
-                    ),
-                  OutlinedButton(
-                    onPressed: () => runCommand(ExamCommand.named, name: 'report:general'),
-                    child: const Text('Genel rapor'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _flow.busy ? null : () => runCommand(ExamCommand.end),
-                    child: const Text('Testi bitir'),
-                  ),
-                ],
-              ),
+                ),
               if (_flow.menu != null)
                 Card(
                   key: const Key('examMenu'),
@@ -1152,6 +1089,116 @@ class _ExamScreenState extends State<ExamScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Sınav ekranının bir komutu: simge ve kısa ad; [onTap] boşsa düğme soluk (o an çalışmaz).
+class ExamCmd {
+  const ExamCmd(this.label, this.icon, this.onTap, {this.key, this.primary = false, this.danger = false});
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final Key? key;
+
+  /// Ana komut (mavi dolgulu).
+  final bool primary;
+
+  /// Çalışırken kırmızı simge (Durdur).
+  final bool danger;
+}
+
+/// Komutlar iki sütunda: solda simge, yanında küçük yazıyla adı. Aynı satırdaki iki düğme aynı boydadır; uzun ad ya da büyük yazı
+/// tipi düğmeyi uzatır (yazı kesilmez, taşmaz). iPhone 12 mini (375 nokta) ve daha dar Samsung ekranlarında da sığar.
+class CommandGrid extends StatelessWidget {
+  const CommandGrid({super.key, this.header, required this.items});
+  final String? header;
+  final List<ExamCmd> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const gap = 8.0;
+    final rows = <Widget>[];
+    for (var i = 0; i < items.length; i += 2) {
+      rows.add(Padding(
+        padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _CmdTile(items[i])),
+              const SizedBox(width: gap),
+              Expanded(child: i + 1 < items.length ? _CmdTile(items[i + 1]) : const SizedBox.shrink()),
+            ],
+          ),
+        ),
+      ));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (header != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+            child: Text(trUpper(header!), style: theme.textTheme.bodySmall),
+          ),
+        ...rows,
+      ],
+    );
+  }
+}
+
+class _CmdTile extends StatelessWidget {
+  const _CmdTile(this.cmd);
+  final ExamCmd cmd;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final on = cmd.onTap != null;
+    final scheme = theme.colorScheme;
+    final accent = cmd.danger ? scheme.error : scheme.primary;
+    final filled = cmd.primary && on;
+    final faded = theme.disabledColor;
+    final background = filled ? accent : (theme.cardTheme.color ?? scheme.surface);
+    final iconColor = filled ? Colors.white : (on ? accent : faded);
+    final textColor = filled ? Colors.white : (on ? scheme.onSurface : faded);
+    return Semantics(
+      button: true,
+      enabled: on,
+      child: Material(
+        color: background,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          key: cmd.key,
+          borderRadius: BorderRadius.circular(10),
+          onTap: cmd.onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              child: Row(
+                children: [
+                  Icon(cmd.icon, size: 20, color: iconColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      cmd.label,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.2,
+                        color: textColor,
+                        fontWeight: filled ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
