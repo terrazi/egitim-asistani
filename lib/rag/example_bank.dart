@@ -8,7 +8,7 @@ import 'dart:convert';
 
 import 'exam_domain.dart';
 import 'exam_methods.dart';
-import 'question_import.dart' show QuestionSeen, questionKey;
+import 'question_import.dart' show QuestionSeen, questionKey, questionSimilarity;
 import 'question_parser.dart';
 
 class BankItem {
@@ -86,6 +86,45 @@ class ExampleBank {
   /// atlanır; uygulamada sınır yoktur (en benzer örnek en yararlısıdır).
   double maxSimilarity = 1.01;
 
+  /// "Yerel yapay zekayı sına": sınanan sorunun kendisi (sayıları ve sözleriyle neredeyse aynısı) örnek olarak gösterilmez;
+  /// yoksa model cevabı örnekten okur ve sınama anlamsızlaşır. Aynı türden, sayıları farklı örnekler gösterilmeye devam eder.
+  bool skipSame = false;
+
+  /// Programla gelen soru havuzundan (assets/quiz/sorular.jsonl, yeni dersler) çözümlü örnekler; açılışta arka planda kurulur.
+  List<BankItem> poolItems = const [];
+
+  static String _sameText(String s) =>
+      s.toLowerCase().replaceFirst(RegExp(r'^\s*\d{1,4}\s*[.)]\s*'), '').replaceAll(RegExp(r'[^0-9a-zçğıöşüâîû]+'), ' ').trim();
+
+  static bool sameQuestion(String bankQuestion, String asked) {
+    final a = _sameText(bankQuestion.split('\nA)').first), b = _sameText(asked);
+    if (a.isEmpty || b.isEmpty) return false;
+    if (a == b || a.contains(b) || b.contains(a)) return true;
+    return questionSimilarity(a, b) >= 0.9;
+  }
+
+  /// Programla gelen soruların açıklamalı çözümleri (assets/ornekler/havuz_cozumleri.jsonl). Türü "oto" olan satırların türü,
+  /// çözücünün soruya bakarak belirlediği türle aynı kuralla bulunur; böylece örnek, aynı türdeki soruda seçilir.
+  /// Binlerce satır olduğu için açılışta ayrı bir iş parçacığında (compute) çağrılır.
+  static List<BankItem> parsePool(String jsonl) {
+    final out = <BankItem>[];
+    for (final line in const LineSplitter().convert(jsonl)) {
+      if (line.trim().isEmpty) continue;
+      try {
+        final m = jsonDecode(line) as Map<String, dynamic>;
+        final soru = '${m['soru'] ?? ''}'.trim(), cozum = '${m['cozum'] ?? ''}'.trim();
+        if (soru.isEmpty || cozum.isEmpty) continue;
+        ExamType? type = ExamType.values.where((t) => t.name == m['tur']).firstOrNull;
+        if (type == null) {
+          final parsed = parseQuestion(soru);
+          type = examType(parsed, detectDomain(parsed));
+        }
+        out.add(BankItem(type, soru, cozum));
+      } catch (_) {}
+    }
+    return out;
+  }
+
   static ExampleBank parse(String jsonl) {
     final out = <BankItem>[];
     for (final line in const LineSplitter().convert(jsonl)) {
@@ -105,10 +144,11 @@ class ExampleBank {
     final qs = similarityStems(q.kind == QuestionKind.oncullu ? '${q.context} ${q.statements.join(' ')}' : q.stem);
     BankItem? best;
     var bestScore = 0.0;
-    for (final it in [...items, ...userItems]) {
+    for (final it in [...items, ...poolItems, ...userItems]) {
       if (it.type != type) continue;
       final j = jaccard(qs, it.stems);
       if (j >= maxSimilarity) continue;
+      if (skipSame && j >= 0.5 && sameQuestion(it.question, q.raw)) continue;
       if (j > bestScore) {
         bestScore = j;
         best = it;

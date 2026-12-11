@@ -134,6 +134,7 @@ class _ModelTestScreenState extends State<ModelTestScreen> {
       _stop = false;
     });
     await SystemChannel.keepScreenOn(true);
+    s.solver.examples?.skipSame = true; // sınanan sorunun kendisi örnek olarak gösterilmez (cevap sızmasın)
     final voter = SureVoter(s.solver);
     _voter = voter;
     for (final item in items) {
@@ -151,6 +152,7 @@ class _ModelTestScreenState extends State<ModelTestScreen> {
         _runInQuestion = 0;
       });
     }
+    s.solver.examples?.skipSame = false;
     await SystemChannel.keepScreenOn(false);
     if (!mounted) return;
     setState(() => _running = false);

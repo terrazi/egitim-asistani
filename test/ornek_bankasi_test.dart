@@ -31,6 +31,52 @@ void main() {
     expect(matched, greaterThanOrEqualTo(bank.items.length ~/ 2));
   });
 
+  test('Soru havuzunun açıklamalı çözümleri: hepsi okunur, cevap doğru şıktır; sınamada sorunun kendisi örnek gösterilmez', () {
+    final text = File('assets/ornekler/havuz_cozumleri.jsonl').readAsStringSync();
+    final lines = const LineSplitter().convert(text).where((l) => l.trim().isNotEmpty).toList();
+    final items = ExampleBank.parsePool(text);
+    expect(items.length, lines.length);
+    expect(items.length, greaterThanOrEqualTo(700));
+    // Programla gelen sorularla eşleşir ve cevap anahtarıyla aynıdır
+    final pool = <String, String>{};
+    for (final l in const LineSplitter().convert(File('assets/quiz/sorular.jsonl').readAsStringSync())) {
+      if (l.trim().isEmpty) continue;
+      final m = jsonDecode(l) as Map<String, dynamic>;
+      pool['${m['text']}'.replaceFirst(RegExp(r'^\s*\d{1,4}\s*\.\s*'), '').trim()] = '${m['answer']}';
+    }
+    var sayisal = 0, mantik = 0, sozel = 0;
+    for (final it in items) {
+      final answer = pool[it.question];
+      expect(answer, isNotNull, reason: it.question);
+      final s = it.solution;
+      if (s.startsWith('BİLİNMEYEN:')) {
+        sayisal++;
+        expect(s, contains('\nDENKLEM: '));
+        expect(s, contains('\nSONUÇ: '));
+      } else if (s.startsWith('KİŞİLER:')) {
+        mantik++;
+        expect(s, contains('Cevap: $answer) '));
+      } else {
+        sozel++;
+        final m = RegExp(r'(Cevap|Answer): ([A-E])\) (.+)$').firstMatch(s);
+        expect(m, isNotNull, reason: s);
+        expect(m!.group(2), answer, reason: it.question);
+        expect(it.question, contains('\n${m.group(2)}) ${m.group(3)}'));
+      }
+    }
+    // ignore: avoid_print
+    print('havuz çözümleri: $sayisal sayısal, $mantik mantık, $sozel sözel');
+    expect(sayisal, greaterThanOrEqualTo(600));
+    expect(mantik, 63);
+    // Sınama: sorunun kendisi (numarası farklı olsa da) örnek olarak gösterilmez; uygulamada gösterilir
+    final bank = ExampleBank([])..poolItems = items;
+    final it = items.firstWhere((i) => i.solution.startsWith('BİLİNMEYEN:'));
+    final asked = parseQuestion('17. ${it.question}');
+    expect(bank.best(asked, it.type)?.question, it.question);
+    bank.skipSame = true;
+    expect(bank.best(asked, it.type)?.question, isNot(it.question));
+  });
+
   test('Kullanıcının yüklediği sorular örnek bankasına girer (sayısal sorular hariç)', () {
     final edebiyat = ImportedQuestion(
       no: 3,

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
+import 'package:flutter/foundation.dart' show ValueNotifier, compute, debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
@@ -230,7 +230,17 @@ class AppServices {
         // Ek çözümlü örnekler (özgün sorular: İngilizce, sözel, Türk dili ve edebiyatı)
         bank = '$bank\n${await rootBundle.loadString('assets/ornekler/ek_ornekler.jsonl')}';
       } catch (_) {}
-      services.solver.examples = ExampleBank.parse(bank)..userSource = () => settings.userQuestions;
+      final examples = ExampleBank.parse(bank)..userSource = () => settings.userQuestions;
+      services.solver.examples = examples;
+      // Soru havuzundaki 6.000'e yakın sorunun açıklamalı çözümleri: açılışı bekletmemek için arka planda kurulur.
+      unawaited(() async {
+        try {
+          final pool = await rootBundle.loadString('assets/ornekler/havuz_cozumleri.jsonl');
+          examples.poolItems = await compute(ExampleBank.parsePool, pool);
+        } catch (e) {
+          debugPrint('Havuz çözümleri yüklenemedi: $e');
+        }
+      }());
     } catch (e) {
       debugPrint('Örnek bankası yüklenemedi: $e');
     }
