@@ -814,12 +814,14 @@ class _AskScreenState extends State<AskScreen> {
               // Görüntülü kullanımda büyük düğme kameradır; cevap beklenirken "durdur" olur.
               if (mode == 'goruntulu' && _phase != _Phase.thinking)
                 FloatingActionButton(
+                  heroTag: null, // sekmeler aynı sayfada (IndexedStack): yüzen düğmeler uçuş canlandırması paylaşmasın
                   tooltip: 'Kameradan oku',
                   onPressed: busy ? null : _fromCamera,
                   child: const Icon(Icons.photo_camera),
                 )
               else
                 FloatingActionButton(
+                  heroTag: null,
                   tooltip: switch (_phase) {
                     _Phase.listening => 'Dinlemeyi bitir',
                     _Phase.thinking => 'Durdur',

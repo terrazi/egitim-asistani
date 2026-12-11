@@ -179,6 +179,7 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: null, // sekmeler aynı sayfada: yüzen düğmeler uçuş canlandırması paylaşmasın
         onPressed: _teach,
         icon: const Icon(Icons.add_comment_outlined),
         label: const Text('Bilgi öğret'),

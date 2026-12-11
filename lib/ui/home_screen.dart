@@ -235,6 +235,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       floatingActionButton: _docs.isEmpty
           ? null
           : FloatingActionButton.extended(
+              heroTag: null, // sekmeler aynı sayfada: yüzen düğmeler uçuş canlandırması paylaşmasın
               onPressed: _addDocument,
               icon: const Icon(Icons.add),
               label: const Text('Kitap ekle'),
