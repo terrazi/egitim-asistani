@@ -272,6 +272,46 @@ void main() {
     expect(out.notes, contains(localNoteNoText));
   });
 
+  testWidgets('yalnız yerel model: öteki modeller hiç sorulmaz, cevap yerel modelden okunur', (tester) async {
+    final s = await services(tester, const {'localMode': 'only'});
+    final log = <String>[];
+    cloud(s, option: 'A', log: log);
+    local(s, 'Soru 1, B', log: log);
+    final (out, error, seen) = await solve(tester, s);
+    expect(error, isNull);
+    expect(log, ['yerel'], reason: 'öteki model sorulmaz');
+    expect(out!.model.label, localName);
+    expect(seen.single.$1, localName);
+    expect(seen.single.$2, isTrue);
+    expect(seen.single.$3, isTrue);
+  });
+
+  testWidgets('yalnız yerel model: yerel modele yazı verilemeyen iş ötekilere gitmez; model kurulu değilse açık hata', (tester) async {
+    final s = await services(tester, const {'localMode': 'only'});
+    final log = <String>[];
+    cloud(s, option: 'A', log: log);
+    local(s, 'Soru 1, B', log: log);
+    Object? error;
+    await tester.runAsync(() async {
+      try {
+        await s.solveSinav((m) => ask(s, m));
+      } catch (e) {
+        error = e;
+      }
+    });
+    expect(error, isA<EngineError>());
+    expect((error as EngineError).message, localNoteOnlyUnsupported);
+    expect(log, isEmpty);
+    // Model kurulu değil: ötekilere geçilmez
+    final t = await services(tester, const {'localMode': 'only'});
+    cloud(t, option: 'A', log: log);
+    expect(t.localMode, 'only');
+    final (out, err, _) = await solve(tester, t);
+    expect(out, isNull);
+    expect((err as EngineError).message, contains('model kurulu değil'));
+    expect(log, isEmpty);
+  });
+
   testWidgets('kapalı ya da model kurulu değil: yerel model kullanılmaz', (tester) async {
     final s = await services(tester, const {'localMode': 'off'});
     cloud(s, fail: true);
@@ -347,7 +387,7 @@ void main() {
     final selector = find.byKey(const Key('localMode'));
     expect(selector, findsOneWidget);
     final dropdown = tester.widget<DropdownButton<String>>(selector);
-    expect(dropdown.items!.map((e) => e.value).toList(), ['fallback', 'first', 'last', 'off']);
+    expect(dropdown.items!.map((e) => e.value).toList(), ['fallback', 'first', 'last', 'only', 'off']);
     expect(dropdown.value, 'fallback');
     expect(find.textContaining('Yerel model resim göremez'), findsOneWidget);
     await tester.runAsync(() async => dropdown.onChanged!('last'));

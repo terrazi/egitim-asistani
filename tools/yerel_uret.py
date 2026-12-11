@@ -34,11 +34,12 @@ def eq(dart, value):
 
 for dart, py in (("localName", "LOCAL_NAME"), ("localDefaultMode", "DEFAULT_MODE"), ("localNoteNoText", "NOTE_NO_TEXT"),
                  ("localNoteFallback", "NOTE_FALLBACK"), ("localNoteFirst", "NOTE_FIRST"), ("localNoteFirstSame", "NOTE_FIRST_SAME"),
-                 ("localNoteFirstChanged", "NOTE_FIRST_CHANGED"), ("localNoteFailed", "NOTE_LOCAL_FAILED"), ("localExamSystem", "EXAM_SYSTEM")):
+                 ("localNoteFirstChanged", "NOTE_FIRST_CHANGED"), ("localNoteFailed", "NOTE_LOCAL_FAILED"), ("localExamSystem", "EXAM_SYSTEM"),
+                 ("localNoteOnlyUnsupported", "NOTE_ONLY_UNSUPPORTED")):
     eq(dart, getattr(L, py))
 eq("localModes", list(L.MODES))
 eq("localModeLabels", L.MODE_LABELS)
-for mode in ("off", "first", "last", "fallback", "xx", ""):
+for mode in ("off", "first", "last", "fallback", "only", "xx", ""):
     for ready in (True, False):
         eq("effectiveLocalMode(%s, %s)" % (d(mode), d(ready)), L.effective_mode(mode, ready))
     eq("localTutorPosition(%s)" % d(mode), L.tutor_position(mode))

@@ -8,14 +8,17 @@
 library;
 
 const String localName = 'Yerel model';
-const List<String> localModes = ['off', 'first', 'last', 'fallback'];
+const List<String> localModes = ['off', 'first', 'last', 'fallback', 'only'];
 const String localDefaultMode = 'fallback';
 const Map<String, String> localModeLabels = {
   'off': 'Kapalı',
   'first': 'İlk sırada (önce yerel model, sonra ötekiler)',
   'last': 'Son sırada (önce ötekiler, en son yerel model)',
   'fallback': 'Yalnız ötekilere ulaşılamazsa',
+  'only': 'Yalnız yerel model (öteki modeller kullanılmaz)',
 };
+const String localNoteOnlyUnsupported = 'Yalnız yerel model seçili: öteki modeller kullanılmıyor ve bu iş yerel modelle yapılamıyor '
+    '(yerel model resim ve PDF dosyası göremez).';
 
 const String localNoteNoText = 'Yerel model soruyu göremez; yazısı okunamadığı için yerel model cevap vermedi.';
 const String localNoteFallback = 'Öteki modellere ulaşılamadı; cevap yerel modelden (internetsiz) geldi.';
@@ -29,8 +32,12 @@ const String localExamSystem = 'Sen çoktan seçmeli sınav sorularını çözen
     'numarası, X doğru şıkkın harfi). Açıklama, gerekçe ya da başka bir şey yazma. Metinde çözülecek soru yoksa yalnız '
     'SORU YOK yaz.';
 
-/// Model kurulu değilse ya da ayar tanınmıyorsa "off".
-String effectiveLocalMode(String mode, bool ready) => ready && localModes.contains(mode) ? mode : 'off';
+/// Model kurulu değilse ya da ayar tanınmıyorsa "off". "Yalnız yerel model" model kurulu olmasa da korunur: öteki modellere
+/// geçilmez, yerel model kurulu değil hatası verilir.
+String effectiveLocalMode(String mode, bool ready) {
+  if (mode == 'only') return 'only';
+  return ready && localModes.contains(mode) ? mode : 'off';
+}
 
 String localExamPrompt(String text, [int? expected, String extra = '']) {
   final lines = <String>[];
@@ -131,9 +138,9 @@ String localDifferenceSpoken(List<(int, String, String)> diffs) {
   return 'Yerel model ${parts.join(', ')} dedi.${more > 0 ? ' $more soruda daha farklı.' : ''}';
 }
 
-/// Eğitim bölümünün öğretmen sırasında yerel modelin yeri: 'first', 'last' ya da null.
+/// Eğitim bölümünün öğretmen sırasında yerel modelin yeri: 'first', 'last', 'only' (yalnız yerel) ya da null.
 String? localTutorPosition(String mode) {
-  if (mode == 'first') return 'first';
+  if (mode == 'first' || mode == 'only') return mode;
   if (mode == 'last' || mode == 'fallback') return 'last';
   return null;
 }

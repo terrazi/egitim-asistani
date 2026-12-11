@@ -200,7 +200,7 @@ class _EnginesScreenState extends State<EnginesScreen> {
             isExpanded: true,
             value: mode,
             items: [
-              for (final m in const ['fallback', 'first', 'last', 'off'])
+              for (final m in const ['fallback', 'first', 'last', 'only', 'off'])
                 DropdownMenuItem(value: m, child: Text(localModeLabels[m]!, overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (v) async {
@@ -212,7 +212,8 @@ class _EnginesScreenState extends State<EnginesScreen> {
           Text(
             'İlk sırada: önce yerel modelin cevabı okunur; ötekilerin cevabı gelince cevap onunla yenilenir (farklıysa yeniden okunur). '
             'Son sırada: önce ötekilerin cevabı okunur, en son yerel modelin cevabı beklenir ve farklı dediği sorular söylenir. '
-            'Yalnız ötekilere ulaşılamazsa: internet ya da anahtar yoksa yerel model cevaplar. Sınav ve Eğitim bölümlerinde geçerlidir.\n\n'
+            'Yalnız ötekilere ulaşılamazsa: internet ya da anahtar yoksa yerel model cevaplar. Yalnız yerel model: Gemini, Claude, '
+            'ChatGPT ve Modal hiç sorulmaz; her şey telefonda, internetsiz yapılır. Sınav ve Eğitim bölümlerinde geçerlidir.\n\n'
             'Yerel model resim göremez: kameradan gelen sorunun telefonda okunan yazısını, PDF\'in yazısını ya da sesle okunan soruyu '
             'çözer; şekilli, grafikli sorularda ya da yazısı okunamayan karede cevap veremez. İnternetteki modellerden zayıftır.\n\n'
             '${ready ? 'Model: ${s.models?.llmName ?? ''}.' : 'Model kurulu değil: Ayarlar > Model paketi bölümünden kurun.'} '

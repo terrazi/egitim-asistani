@@ -375,6 +375,13 @@ class AppServices {
     Future<String?> Function()? localText,
     int? expected,
   }) async {
+    if (localMode == 'only') {
+      // Yalnız yerel model: öteki modeller hiç sorulmaz
+      if (localText == null) throw const EngineError(localNoteOnlyUnsupported, status: -2);
+      final local = await _localReply(localText, expected, cancelled);
+      onAnswer?.call(local, first: true, speak: true);
+      return local;
+    }
     final mode = localText == null ? 'off' : localMode;
     Future<RaceAnswer> cloud(void Function(RaceAnswer answer, {required bool first, required bool speak})? update) =>
         _solveCloud(ask, onAnswer: update, cancelled: cancelled, valid: valid, reread: reread);

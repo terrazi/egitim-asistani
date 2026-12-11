@@ -264,12 +264,17 @@ class _LearnScreenState extends State<LearnScreen> {
 
   /// Yerel modelin öğretmen sırasındaki yeri: 'first', 'last' ya da null (Ayarlar > Yapay zeka firmaları > Yerel model; Windows:
   /// tutor_position). Telefonda "Yapay zeka açıklasın" kapalıysa yerel model öğretmen olarak kullanılmaz (eski davranış).
-  String? get _localPosition => s.settings.aiAnswers ? localTutorPosition(s.localMode) : null;
+  String? get _localPosition {
+    final position = localTutorPosition(s.localMode);
+    if (position == 'only') return position; // "Yalnız yerel model" kullanıcının açık seçimi
+    return s.settings.aiAnswers ? position : null;
+  }
 
   /// Öğretmene (seçili yapay zekaya) sorar. Sıra: Ayarlar'da Eğitim için işaretli modeller (üstünlük sırasıyla) → Modal (kendi
   /// materyalin); yerel model ayardaki yerine göre önce ya da sona eklenir. Dönüş: (cevap, cevaplayan); hiçbiri yoksa null.
   Future<({String text, String by})?> _tutor(String prompt) async {
     final position = _localPosition;
+    if (position == 'only') return _localTutor(prompt); // öteki modeller sorulmaz
     if (position == 'first') {
       final local = await _localTutor(prompt);
       if (local != null) return local;
@@ -530,6 +535,7 @@ class _LearnScreenState extends State<LearnScreen> {
 
   /// Açıklamayı kimin yapacağı (ekranda bilgi olarak gösterilir).
   String get _tutorName {
+    if (_localPosition == 'only') return s.llm == null ? 'yok (yerel model kurulu değil)' : '$localName (çevrimdışı)';
     final position = s.llm == null ? null : _localPosition;
     if (position == 'first') return '$localName (çevrimdışı), sonra ötekiler';
     final models = s.activeModels(AiScope.egitim);

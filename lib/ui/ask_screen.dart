@@ -301,9 +301,12 @@ class _AskScreenState extends State<AskScreen> {
     final ai = s.aiReady && s.settings.aiAnswers;
     final canGeneral = ai && (s.settings.generalKnowledge || parsed.isSolvable);
     final chatty = clockAnswer(q, DateTime.now()) != null || isSmallTalk(q);
-    // Ayarlar'da Sınav için işaretli firmalar/modeller (yoksa eski yol: Modal RAG / telefon).
-    final models = chatty ? const <AiModel>[] : s.activeModels(AiScope.sinav);
-    if (models.isEmpty && !s.cloudReady && s.index.isEmpty && s.libraries.isEmpty && !canGeneral && !chatty) {
+    // Ayarlar'da Sınav için işaretli firmalar/modeller (yoksa eski yol: Modal RAG / telefon). "Yalnız yerel model" seçiliyse
+    // öteki modeller ve Modal hiç sorulmaz: telefondaki yol (kitaplar ve telefondaki model) kullanılır.
+    final onlyLocal = s.localMode == 'only';
+    final models = chatty || onlyLocal ? const <AiModel>[] : s.activeModels(AiScope.sinav);
+    final cloudReady = s.cloudReady && !onlyLocal;
+    if (models.isEmpty && !cloudReady && s.index.isEmpty && s.libraries.isEmpty && !canGeneral && !chatty) {
       _snack('Cevap verecek kaynak yok: Ayarlar > Yapay zeka firmaları bölümünde Sınav için bir model işaretle '
           'ya da Eğitim bölümündeki Kitaplarım\'dan kitap ekle.');
       return;
@@ -340,7 +343,7 @@ class _AskScreenState extends State<AskScreen> {
       // cümlelerinde ve ağ/sunucu hatasında cihaz-içi (offline) cevaba düş.
       Answer a;
       Future<Answer> fallback() async {
-        if (s.cloudReady && !chatty) {
+        if (cloudReady && !chatty) {
           try {
             return await s.cloudAnswerer.answer(q, history: history, onSpeak: speak);
           } catch (_) {}

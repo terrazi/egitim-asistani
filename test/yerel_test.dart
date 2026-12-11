@@ -14,8 +14,9 @@ void main() {
     expect(localNoteFirstChanged, "%s farklı cevap verdi; cevap onunla yenilendi.");
     expect(localNoteFailed, "Yerel model cevap veremedi: %s");
     expect(localExamSystem, "Sen çoktan seçmeli sınav sorularını çözen bir yardımcısın. Sana kameradan ya da belgeden okunmuş soru metni verilir; okuma hataları olabilir. Her soru için doğru şıkkı bul ve yalnız şu biçimde bir satır yaz: Soru N, X (N sorunun numarası, X doğru şıkkın harfi). Açıklama, gerekçe ya da başka bir şey yazma. Metinde çözülecek soru yoksa yalnız SORU YOK yaz.");
-    expect(localModes, ["off", "first", "last", "fallback"]);
-    expect(localModeLabels, {"off": "Kapalı", "first": "İlk sırada (önce yerel model, sonra ötekiler)", "last": "Son sırada (önce ötekiler, en son yerel model)", "fallback": "Yalnız ötekilere ulaşılamazsa"});
+    expect(localNoteOnlyUnsupported, "Yalnız yerel model seçili: öteki modeller kullanılmıyor ve bu iş yerel modelle yapılamıyor (yerel model resim ve PDF dosyası göremez).");
+    expect(localModes, ["off", "first", "last", "fallback", "only"]);
+    expect(localModeLabels, {"off": "Kapalı", "first": "İlk sırada (önce yerel model, sonra ötekiler)", "last": "Son sırada (önce ötekiler, en son yerel model)", "fallback": "Yalnız ötekilere ulaşılamazsa", "only": "Yalnız yerel model (öteki modeller kullanılmaz)"});
     expect(effectiveLocalMode("off", true), "off");
     expect(effectiveLocalMode("off", false), "off");
     expect(localTutorPosition("off"), null);
@@ -28,6 +29,9 @@ void main() {
     expect(effectiveLocalMode("fallback", true), "fallback");
     expect(effectiveLocalMode("fallback", false), "off");
     expect(localTutorPosition("fallback"), "last");
+    expect(effectiveLocalMode("only", true), "only");
+    expect(effectiveLocalMode("only", false), "only");
+    expect(localTutorPosition("only"), "only");
     expect(effectiveLocalMode("xx", true), "off");
     expect(effectiveLocalMode("xx", false), "off");
     expect(localTutorPosition("xx"), null);
