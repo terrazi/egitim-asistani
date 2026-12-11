@@ -26,6 +26,7 @@ const String localNoteFirst = 'Önce yerel modelin cevabı okundu.';
 const String localNoteFirstSame = '%s yerel modelle aynı cevabı verdi.';
 const String localNoteFirstChanged = '%s farklı cevap verdi; cevap onunla yenilendi.';
 const String localNoteFailed = 'Yerel model cevap veremedi: %s';
+const String localNoteNoCloud = 'Öteki modellerin anahtarı ya da modeli girilmemiş; yalnız yerel model soruldu.';
 
 const String localExamSystem = 'Sen çoktan seçmeli sınav sorularını çözen bir yardımcısın. Sana kameradan ya da belgeden okunmuş soru metni '
     'verilir; okuma hataları olabilir. Her soru için doğru şıkkı bul ve yalnız şu biçimde bir satır yaz: Soru N, X (N sorunun '
@@ -175,3 +176,92 @@ String ocrJoin(List<List<(String, double, double, double, double)>> frames, {int
 }
 
 String localFmt(String template, String value) => template.replaceFirst('%s', value);
+
+// ------------------------------------------------------------------ uzun soru yazısı (Windows: local_budget, local_chunks, merge_answers)
+
+/// Bağlamdan cevap (160 belirteç) ve talimat için ayrılan belirteç.
+const int localReserve = 500;
+
+/// Yerel modele bir seferde verilecek soru yazısı (harf): bağlamdan cevap ve talimat payı düşülür, belirteç başına 2 harf sayılır
+/// (okuma hatalı Türkçe yazıda belirteç başına 2–3 harf; az sayılır ki sığsın). iPhone'da bağlam 2048: 3096 harf.
+int localBudget(int contextSize) {
+  final v = (contextSize - localReserve) * 2;
+  return v > 800 ? v : 800;
+}
+
+final RegExp _qStart = RegExp(r'^\s*(?:soru\s*)?\d{1,3}\s*[\.\)]', caseSensitive: false);
+
+/// Soru yazısını modele sığan parçalara böler: önce soru başlarından (satır başında numara), sığmayan soru satırlarından, sığmayan
+/// satır boşluktan; parçalar sırayla, her biri en çok [budget] harf.
+List<String> localChunks(String text, int budget) {
+  final t = text.trim();
+  if (t.isEmpty) return const [];
+  if (t.length <= budget) return [t];
+  final blocks = <String>[];
+  var cur = <String>[];
+  for (final line in t.split('\n')) {
+    if (cur.isNotEmpty && _qStart.hasMatch(line)) {
+      blocks.add(cur.join('\n'));
+      cur = <String>[];
+    }
+    cur.add(line);
+  }
+  if (cur.isNotEmpty) blocks.add(cur.join('\n'));
+  final pieces = <String>[];
+  for (final block in blocks) {
+    if (block.length <= budget) {
+      pieces.add(block);
+      continue;
+    }
+    for (var line in block.split('\n')) {
+      while (line.length > budget) {
+        var cut = line.lastIndexOf(' ', budget);
+        if (cut <= 0) cut = budget;
+        pieces.add(line.substring(0, cut));
+        line = line.substring(cut).trimLeft();
+      }
+      if (line.isNotEmpty) pieces.add(line);
+    }
+  }
+  final out = <String>[];
+  var acc = '';
+  for (final piece in pieces) {
+    if (acc.isNotEmpty && acc.length + 1 + piece.length > budget) {
+      out.add(acc);
+      acc = piece;
+    } else {
+      acc = acc.isEmpty ? piece : '$acc\n$piece';
+    }
+  }
+  if (acc.isNotEmpty) out.add(acc);
+  return out;
+}
+
+final RegExp _answerLine = RegExp(r'^Soru (\d+), ([A-E])$');
+
+/// Parçaların temizlenmiş cevapları -> tek cevap: her numaranın ilki, sırayla; hiç cevap yoksa ve bir parça "SORU YOK" dediyse
+/// SORU YOK; hiçbiri yoksa boş.
+String mergeLocalAnswers(List<String> parts) {
+  final lines = <String>[];
+  final seen = <int>{};
+  var none = false;
+  for (final clean in parts) {
+    for (final raw in clean.split('\n')) {
+      final line = raw.trim();
+      final m = _answerLine.firstMatch(line);
+      if (m != null) {
+        if (seen.add(int.parse(m.group(1)!))) lines.add(line);
+      } else if (line == 'SORU YOK') {
+        none = true;
+      }
+    }
+  }
+  if (lines.isNotEmpty) return lines.join('\n');
+  return none ? 'SORU YOK' : '';
+}
+
+/// Model hatası soru yazısının bağlama sığmamasından mı (llama.cpp: "prompt too long", "exceeds the available context size").
+bool localTooLong(String message) {
+  final m = message.toLowerCase();
+  return m.contains('too long') || m.contains('context');
+}

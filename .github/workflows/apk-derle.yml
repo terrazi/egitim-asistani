@@ -214,6 +214,11 @@ jobs:
           ls -lh cikti
           df -h /
 
+      - name: Ayarlar ekranının görüntüleri (dar telefon; sınamanın çektiği)
+        continue-on-error: true
+        run: |
+          if [ -d ekran_goruntuleri ]; then mkdir -p cikti && zip -qr cikti/ekran-goruntuleri.zip ekran_goruntuleri; fi
+
       - name: Releases sayfasına koy
         env:
           GH_TOKEN: ${{ github.token }}

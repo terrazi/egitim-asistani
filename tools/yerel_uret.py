@@ -35,7 +35,8 @@ def eq(dart, value):
 for dart, py in (("localName", "LOCAL_NAME"), ("localDefaultMode", "DEFAULT_MODE"), ("localNoteNoText", "NOTE_NO_TEXT"),
                  ("localNoteFallback", "NOTE_FALLBACK"), ("localNoteFirst", "NOTE_FIRST"), ("localNoteFirstSame", "NOTE_FIRST_SAME"),
                  ("localNoteFirstChanged", "NOTE_FIRST_CHANGED"), ("localNoteFailed", "NOTE_LOCAL_FAILED"), ("localExamSystem", "EXAM_SYSTEM"),
-                 ("localNoteOnlyUnsupported", "NOTE_ONLY_UNSUPPORTED")):
+                 ("localNoteOnlyUnsupported", "NOTE_ONLY_UNSUPPORTED"), ("localNoteNoCloud", "NOTE_NO_CLOUD"),
+                 ("localReserve", "LOCAL_RESERVE")):
     eq(dart, getattr(L, py))
 eq("localModes", list(L.MODES))
 eq("localModeLabels", L.MODE_LABELS)
@@ -76,6 +77,28 @@ for _ in range(12):
     eq("ocrJoin(%s)" % d(frames), L.ocr_join(frames))
 eq("ocrJoin(%s, limit: 12)" % d([[("abcdefgh", 0.1, 0.1, 1.0, 1.0), ("ijklmnop", 0.1, 0.2, 1.0, 1.0), ("qrs", 0.1, 0.3, 1.0, 1.0)]]),
    L.ocr_join([[("abcdefgh", 0.1, 0.1, 1.0, 1.0), ("ijklmnop", 0.1, 0.2, 1.0, 1.0), ("qrs", 0.1, 0.3, 1.0, 1.0)]], limit=12))
+
+# uzun soru yazısı: bağlama göre parçalar, cevapların birleşmesi, sığmama hatası
+for ctx in (2048, 4096, 8192, 600, 500, 0):
+    eq("localBudget(%d)" % ctx, L.local_budget(ctx))
+qtext = "\n".join("%d. Soru %d metni %s\nA) bir\nB) iki\nC) üç" % (n, n, "uzun söz " * rng.randint(5, 60)) for n in range(1, 9))
+cases = [(qtext, 3096), (qtext, 1000), (qtext, 900), (qtext, 99999), ("  kısa  ", 3096), ("   ", 3096), ("", 10),
+         ("x" * 50 + " " + "y" * 3000 + " " + "z" * 4000, 1000), ("ön söz\nSORU 1) a\nsoru 2. b\n 3 . c\n4 d\n12) e", 12),
+         ("satır bir iki üç dört beş altı yedi sekiz dokuz on", 10), ("abc def\n\n\n1. q\n" + "w " * 30, 20)]
+for _ in range(10):
+    parts = []
+    for _ in range(rng.randint(1, 30)):
+        parts.append(rng.choice(["%d. soru" % rng.randint(1, 120), "A) seçenek", "metin " * rng.randint(1, 30), "", "Soru %d)" % rng.randint(1, 9),
+                                 "x" * rng.randint(1, 80)]))
+    cases.append(("\n".join(parts), rng.randint(20, 300)))
+for text, budget in cases:
+    eq("localChunks(%s, %d)" % (d(text), budget), L.local_chunks(text, budget))
+for parts in (["Soru 1, A\nSoru 2, B", "SORU YOK", "Soru 2, C\nSoru 3, D"], ["SORU YOK", ""], ["", ""], [], ["  Soru 4, E  \nsoru 5, a"],
+              ["Soru 10, B\nSoru 9, C", "Soru 10, A"]):
+    eq("mergeLocalAnswers(%s)" % d(parts), L.merge_answers(parts))
+for m in ("Generation failed (Exception: Tokenization failed or prompt too long)", "HTTP 400 the request exceeds the available context size",
+          "bağlantı yok", "", "TOO LONG"):
+    eq("localTooLong(%s)" % d(m), L.too_long(m))
 
 print("// ÜRETİLMİŞ DOSYA: tools/yerel_uret.py <Windows klasörü> > test/yerel_test.dart")
 print("// Beklenen değerleri Windows programı (sk/local_ai.py) üretir; elle değiştirmeyin.")

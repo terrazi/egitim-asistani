@@ -75,6 +75,9 @@ const List<int> scanCues = [30, 10]; // kalan süre bu saniyelere inince söylen
 const int maxRejected = 2; // art arda en çok bu kadar tarama "gönderilmeyecek kadar kötü" diye geri çevrilir
 const Duration usualLimit = Duration(seconds: 150); // olağan bekleme süresi
 const int pdfParallel = 3; // PDF parçalarından aynı anda en çok bu kadarı sorulur
+const double memoryEvery = 5.0; // taramada bellek bu kadar saniyede bir okunur (günlüğe yazılır)
+const int memoryFloorMb = 250; // iOS'ta kalan bellek bunun altına inerse tarama erken biter (kapanmaya karşı)
+const String sayScanMemoryLow = 'Telefonun belleği azaldı; tarama erken bitirildi, alınan kareler gönderiliyor.';
 const double repeatGap = 1.0; // tekrarda cevaplar arasındaki bekleme (sn)
 const String rejectedText =
     'Tarama gönderilmedi: karelerin neredeyse hiçbirinde net görüntü yok. Kamerayı sayfaya doğrultup yeniden tarayın.';
@@ -1666,6 +1669,21 @@ class ExamFlow extends ChangeNotifier {
   /// Tek firma sırasında: cevap satırı olan ya da "soru yok" diyen cevap geçerlidir; değilse sıradaki model denenir.
   static bool _validReply(String text) => parseAnswerLines(answersPart(text)).isNotEmpty || isNoQuestion(text);
 
+  /// Aynı anda en çok kaç fotoğraf iyileştirilir (küçük bellekli telefonda 2; bkz. [RenderQueue]).
+  int get renderLimit => s.profile.lowMemory ? 2 : 4;
+
+  /// Taramada bellek: (kalan MB — yalnız iPhone'da, iOS'un programı kapatma sınırına kalan; programın kullandığı MB). Okunamazsa null.
+  Future<(int?, int?)> _memory() async {
+    if (!Platform.isIOS && !Platform.isAndroid) return (null, null);
+    try {
+      final status = await SystemChannel.deviceStatus().timeout(const Duration(seconds: 1));
+      int? mb(Object? v) => v is num && v >= 0 ? v.toInt() : null;
+      return (Platform.isIOS ? mb(status['availRamMb']) : null, mb(status['usedRamMb']));
+    } catch (_) {
+      return (null, null);
+    }
+  }
+
   bool _modelsReady() {
     // Yerel model listedeyse (kapalı değilse) öteki modeller girilmemiş olsa da gönderilir: cevap veremezlerse yerel model cevaplar
     // (Windows'ta bu denetim yok; anahtar hatasında yerel modele geçilir).
@@ -1919,9 +1937,11 @@ class ExamFlow extends ChangeNotifier {
     final scanOrientation = _orientation();
     final guidedScan = s.settings.examSeriesGuidance && !single;
     final tracker = guidedScan && s.settings.examMotionTracking ? gd.MotionTracker((a, b) => shiftBetween(a as Uint8List, b as Uint8List)) : null;
+    // Fotoğraf PDF'e girmeden iyileştirilir (saat yazısı, gürültü, keskinlik, yön; arka planda, aynı anda en çok [renderLimit] iş)
+    final renders = enhance.isIdentity ? null : RenderQueue(renderLimit, (jpeg) => _render(jpeg, enhance));
     collector.onClose = (shot) {
-      // Fotoğraf PDF'e girmeden iyileştirilir (saat yazısı, gürültü, keskinlik, yön; arka planda); kadraj ölçüsü ve hareket takibi
-      if (!enhance.isIdentity) shot.rendered = _render(shot.jpeg, enhance);
+      // kadraj ölçüsü ve hareket takibi
+      renders?.add(shot);
       tracker?.offer(shot.thumb, shot.time);
       if (guidedScan && shot.valid) {
         unawaited(_view(shot.jpeg, scanOrientation, false).then((v) {
@@ -1986,8 +2006,24 @@ class ExamFlow extends ChangeNotifier {
     var retried = false;
     var looked = -1.0;
     var counts = <int, int>{};
+    var memoryAt = 0.0;
+    var memoryLow = false;
     while (!_cancel) {
       final t = now();
+      // Bellek: birkaç saniyede bir günlüğe yazılır; iOS'un programı kapatma sınırına çok yaklaşılırsa tarama erken biter (alınan kareler
+      // gönderilir). Okunamazsa (sınamada, eski telefonda) bir şey yapılmaz.
+      if (t - memoryAt >= memoryEvery) {
+        memoryAt = t;
+        final (free, used) = await _memory();
+        debugPrint('[bellek] tarama ${collector.elapsed(t).round()} sn: ${collector.shots.length} kare, '
+            '${renders == null ? 'iyileştirme yok' : 'iyileştirme ${renders.running} sürüyor, ${renders.waiting} sırada'}'
+            '${used == null ? '' : ', program $used MB'}${free == null ? '' : ', kalan $free MB'}');
+        if (free != null && free < memoryFloorMb && collector.start != null) {
+          memoryLow = true;
+          debugPrint('[bellek] kalan bellek $free MB: tarama erken bitiriliyor');
+          break;
+        }
+      }
       final total = collector.seconds;
       final elapsed = collector.elapsed(t);
       final left = (total - elapsed).round().clamp(0, total.round()).toInt();
@@ -2116,14 +2152,18 @@ class ExamFlow extends ChangeNotifier {
     scanLeft = 0;
     await Future.wait(trialWrites);
     if (_cancel) {
+      renders?.drop();
       await _dropFiles(trialPaths);
       _set(ExamPhase.idle, 'Tarama durduruldu.');
       return;
     }
     final shots = collector.finish();
-    await collector.settle(); // iyileştirilen fotoğraflar yerine geçer
+    renders?.hold();
+    if (memoryLow) await _say(sayScanMemoryLow);
+    // Yalnız kullanılacak karelerin iyileştirmesi beklenir (kalanlar hiç yapılmaz)
+    Future<void> settle(Iterable<Shot> used) => renders?.settle(used) ?? Future<void>.value();
     if (trial) {
-      await _finishTrial(shots, collector, rate, looks, trialLooks, trialDir, trialPaths);
+      await _finishTrial(shots, collector, rate, looks, trialLooks, trialDir, trialPaths, settle: settle);
       return;
     }
     // Çekimden sonra internete dönüş (iPhone kestirmeleri; eski returnToInternet): ekran verir, yoksa bir şey yapılmaz
@@ -2147,7 +2187,9 @@ class ExamFlow extends ChangeNotifier {
       final stamp = _clock('');
       final paths = <String>[];
       final dir = await _folder();
-      final best = bestJpegs(shots, passagePages);
+      final chosen = bestShots(shots, passagePages);
+      await settle(chosen);
+      final best = [for (final x in chosen) x.jpeg];
       for (var k = 0; dir != null && k < best.length; k++) {
         final name = await _write('paragraf_${stamp}_${k + 1}.jpg', best[k]);
         if (name != null) paths.add('${dir.path}/$name');
@@ -2176,6 +2218,7 @@ class ExamFlow extends ChangeNotifier {
     _rejected = 0;
     final sent = s.settings.examSentPerSecond;
     final sel = selectShots(shots, rate, thinFrames: s.settings.examThinFrames, sent: sent);
+    await settle([...sel.shots, ...bestShots(shots, 4)]);
     final images = [for (final x in sel.shots) x.jpeg];
     final pdf = jpegsToPdf(images, title: 'Tarama');
     final r = sel.report;
@@ -2455,6 +2498,11 @@ class ExamFlow extends ChangeNotifier {
         await _ask(images, kind == 'capture' ? captureSystem : pageSystem, text, origin, quietFail: true, video: video, localText: localText);
     if (failure != null && plain != null) text = plain;
     if (failure == null) return !_cancel;
+    if (s.localAlone) {
+      // Yalnız yerel model soruldu: saklamak ("internet gelince gönderilecek") bir şey kazandırmaz; yerel modelin nedeni söylenir
+      await _fail(failure);
+      return false;
+    }
     final stamp = _clock('');
     final paths = <String>[];
     final dir = await _folder();
@@ -2503,7 +2551,8 @@ class ExamFlow extends ChangeNotifier {
 
   /// Deneme çekiminin sonu (eski SessionViewModel+Trial): video, PDF ve rapor Deneme klasörüne yazılır, teşhis sesle söylenir. Gönderim yok.
   Future<void> _finishTrial(List<Shot> shots, ScanCollector collector, int rate, List<(double, double?)> looks,
-      List<(int, Set<int>)> trialLooks, Directory? folder, List<String> framePaths) async {
+      List<(int, Set<int>)> trialLooks, Directory? folder, List<String> framePaths,
+      {required Future<void> Function(Iterable<Shot> used) settle}) async {
     _set(ExamPhase.preparing, 'Deneme çekimi hazırlanıyor…');
     if (shots.isEmpty || folder == null) {
       await _dropFiles(framePaths);
@@ -2512,6 +2561,7 @@ class ExamFlow extends ChangeNotifier {
       return;
     }
     final sel = selectShots(shots, rate, thinFrames: s.settings.examThinFrames, sent: s.settings.examSentPerSecond);
+    await settle(sel.shots);
     final pdf = jpegsToPdf([for (final x in sel.shots) x.jpeg], title: 'Deneme');
     final q = pageReport(shots, 0, collector.seconds + 1, looks: looks);
     final counts = <int, int>{};

@@ -1584,16 +1584,28 @@ class _LabeledChoice<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = {...options};
     if (!items.containsKey(value)) items[value] = '$value';
+    // Seçenek adı uzunsa (dar telefonda ayar adı tek sözcüklük sütuna sıkışmasın) ad üstte, liste altta tam genişlikte
+    final long = items.values.any((v) => v.length > 16);
+    final dropdown = DropdownButton<T>(
+      isExpanded: long,
+      value: value,
+      items: [
+        for (final e in items.entries) DropdownMenuItem<T>(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: (v) {
+        if (v != null) onChanged(v);
+      },
+    );
+    if (long) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(label), dropdown]),
+      );
+    }
     return Row(
       children: [
         Expanded(child: Text(label)),
-        DropdownButton<T>(
-          value: value,
-          items: [for (final e in items.entries) DropdownMenuItem<T>(value: e.key, child: Text(e.value))],
-          onChanged: (v) {
-            if (v != null) onChanged(v);
-          },
-        ),
+        dropdown,
       ],
     );
   }

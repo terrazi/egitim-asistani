@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:egitim_asistani/app_services.dart';
 import 'package:egitim_asistani/rag/cloud_engines.dart';
 import 'package:egitim_asistani/rag/local_mode.dart';
+import 'package:egitim_asistani/sinav/exam_answers.dart';
 import 'package:egitim_asistani/sinav/exam_flow.dart';
 import 'package:egitim_asistani/sinav/pdf_pages.dart';
 import 'package:egitim_asistani/ui/engines_screen.dart';
@@ -347,8 +348,62 @@ void main() {
     expect(prompts.single, contains('Birinci soru'));
     expect(prompts.single, contains('İkinci soru'));
     expect(flow.session.rows.map((r) => (r.number, r.option)).toList(), [(1, 'B'), (2, 'C')]);
-    expect(flow.notes, contains(localNoteFallback));
+    // Öteki model girilmemiş: yerel model tek başına sorulur, "anahtar girilmemiş" denenmez
+    expect(flow.notes, contains(localNoteNoCloud));
     flow.dispose();
+  });
+
+  testWidgets('öteki model girilmemişse: "anahtar girilmemiş" yerine yerel modelin hatası; tarama saklanmaz uyarısı yerine yerel neden', (tester) async {
+    for (final mode in const ['fallback', 'first', 'last']) {
+      final s = await services(tester, {'localMode': mode});
+      await tester.runAsync(() => s.settings.setEngines(EngineConfig.defaults()));
+      final log = <String>[];
+      cloud(s, log: log);
+      s.localChat = (system, prompt) async => throw Exception('Generation failed (Exception: Tokenization failed or prompt too long)');
+      final (out, error, _) = await solve(tester, s);
+      expect(out, isNull, reason: mode);
+      expect((error as EngineError).message, startsWith('Yerel model cevap veremedi'), reason: mode);
+      expect(error.message, isNot(contains('anahtar')), reason: mode);
+      expect(log, isEmpty, reason: mode);
+      // Yerel model cevap verince cevap ondan gelir, not düşülür
+      local(s, 'Soru 1, B');
+      final (ok, err, seen) = await solve(tester, s);
+      expect(err, isNull, reason: mode);
+      expect(ok!.model.label, localName, reason: mode);
+      expect(seen.single.$4, contains(localNoteNoCloud), reason: mode);
+    }
+  });
+
+  testWidgets('uzun soru yazısı (iPhone, bağlam 2048): parçalara bölünüp sırayla sorulur; kamera bir kez kapanır', (tester) async {
+    final s = await services(tester, const {'localMode': 'only'});
+    s.localContext = 2048;
+    final prompts = <String>[];
+    var limit = 3300;
+    s.localChat = (system, prompt) async {
+      prompts.add(prompt);
+      if (prompt.length > limit) throw Exception('Generation failed (Exception: Tokenization failed or prompt too long)');
+      final nums = RegExp(r'^(\d+)\. Soru', multiLine: true).allMatches(prompt).map((m) => m.group(1));
+      return nums.map((n) => 'Soru $n, B').join('\n');
+    };
+    final busy = <bool>[];
+    s.localBusy.addListener(() => busy.add(s.localBusy.value));
+    final text = [for (var n = 1; n <= 12; n++) '$n. Soru $n metni ${'uzun söz ' * 60}\nA) bir\nB) iki\nC) üç'].join('\n');
+    expect(text.length, greaterThan(6000));
+    final (out, error, _) = await solve(tester, s, localText: () async => text, expected: 1);
+    expect(error, isNull);
+    expect(parseAnswerLines(answersPart(out!.text)).map((a) => a.number).toList(), [for (var n = 1; n <= 12; n++) n]);
+    expect(prompts.length, greaterThan(1));
+    expect(prompts.every((p) => p.length <= 3300), isTrue);
+    expect(busy, [true, false]);
+    // Bir parça yine sığmazsa ikiye bölünür
+    s.localContext = 4096;
+    limit = 3800;
+    prompts.clear();
+    final (out2, error2, _) = await solve(tester, s, localText: () async => text, expected: 1);
+    expect(error2, isNull);
+    expect(parseAnswerLines(answersPart(out2!.text)).length, 12);
+    expect(prompts.first.length, greaterThan(3800));
+    expect(prompts.skip(1).every((p) => p.length <= 3800), isTrue);
   });
 
   testWidgets('Sınav: son sırada PDF gönderiminde yerel modelin farklı dediği "sıradaki soru"dan önce söylenir', (tester) async {

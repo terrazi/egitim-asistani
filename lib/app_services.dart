@@ -281,11 +281,18 @@ class AppServices {
   /// Yerel modelin yapay zeka listesindeki yeri; model kurulu değilse 'off' (Windows: AnswerService.local_mode).
   String get localMode => effectiveLocalMode(settings.localMode, llm != null || localChat != null);
 
+  /// Sınav sorusunu yalnız yerel model cevaplayacak: "Yalnız yerel model" seçili ya da yerel model listede ve öteki modellerin hiçbiri
+  /// girilmemiş (Windows: hata türü "local").
+  bool get localAlone => localMode == 'only' || (localMode != 'off' && activeModels(AiScope.sinav).isEmpty);
+
   /// Yerel modelin cevaplarında görünen "model" (üstünlük sırası her zaman ötekilerin altında).
   static const AiModel localAiModel = AiModel(firm: AiFirm.modal, id: 'yerel', name: localName, rank: 99);
 
   /// Sınama için yerel modelin yerine geçen işlev (sistem talimatı, istem) -> ham cevap.
   Future<String> Function(String system, String prompt)? localChat;
+
+  /// Yerel modelin bağlamı (belirteç): soru yazısı buna sığan parçalarla sorulur (küçük bellekli telefonda 2048).
+  int localContext = 4096;
 
   /// Yerel model Sınav sorusu üzerinde çalışırken true. Sınav ekranı bu sırada kamerayı kapatır (bellek ve işlemci yalnız modele
   /// kalsın; otomatik taramada kamera açık kalır), bitince yeniden açar.
@@ -338,27 +345,75 @@ class AppServices {
       text = null;
     }
     if (text == null || text.trim().isEmpty) throw const EngineError(localNoteNoText, status: -2);
-    final prompt = localExamPrompt(text, expected, settings.examExtraInstruction);
+    final question = text;
     final began = DateTime.now();
-    String raw;
+    String clean;
     try {
       final fake = localChat;
       final engine = llm;
       if (fake == null && engine == null) throw const EngineError('model kurulu değil');
-      raw = await _runLocal(() => fake != null
+      Future<String> once(String prompt) => fake != null
           ? fake(localExamSystem, prompt)
           : engine!
               .chat([ChatTurn(TurnRole.system, localExamSystem), ChatTurn(TurnRole.user, prompt)], maxTokens: 160, temperature: 0.1)
-              .join());
+              .join();
+      // Bütün parçalar tek iş: kamera arada açılmaz, model arada bellekten bırakılmaz
+      clean = await _runLocal(() => _solveLocal(once, question, expected, cancelled));
     } catch (e) {
+      if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
       throw EngineError(localFmt(localNoteFailed, _errorText(e)), status: -2);
     }
     if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
-    final clean = cleanLocalAnswers(raw, expected);
     final answers = parseAnswerLines(answersPart(clean));
     if (answers.isEmpty && !isNoQuestion(clean)) throw EngineError(localFmt(localNoteFailed, 'cevap satırı yok'), status: -2);
     debugPrint('[yerel] yerel model cevapladi: ${answers.length} soru, ${DateTime.now().difference(began).inSeconds} sn');
     return RaceAnswer(localAiModel, clean);
+  }
+
+  /// Soru yazısı modelin bağlamına sığmıyorsa soru başlarından parçalara bölünür, parçalar sırayla sorulur, cevaplar birleştirilir;
+  /// bir parça yine sığmazsa ikiye bölünüp bir kez daha denenir (Windows: LocalAI.solve_exam). Hiç cevap yoksa ilk hata.
+  Future<String> _solveLocal(Future<String> Function(String prompt) once, String text, int? expected, bool Function()? cancelled) async {
+    final extra = settings.examExtraInstruction;
+    Future<String> part(String chunk, int? exp, int depth) async {
+      final String raw;
+      try {
+        raw = await once(localExamPrompt(chunk, exp, extra));
+      } catch (e) {
+        if (depth <= 0 || !localTooLong(_errorText(e)) || chunk.length < 400) rethrow;
+        final halves = localChunks(chunk, chunk.length ~/ 2 + 1);
+        final parts = <String>[];
+        Object? error;
+        for (var j = 0; j < halves.length; j++) {
+          try {
+            parts.add(await part(halves[j], j == 0 ? exp : null, depth - 1));
+          } catch (le) {
+            error ??= le;
+          }
+        }
+        if (parts.isEmpty) throw error ?? e;
+        return mergeLocalAnswers(parts);
+      }
+      return cleanLocalAnswers(raw, exp);
+    }
+
+    final chunks = localChunks(text, localBudget(localContext));
+    if (chunks.length > 1) {
+      debugPrint('[yerel] soru yazisi ${text.length} harf: ${chunks.length} parcada soruluyor (baglam $localContext)');
+    }
+    final parts = <String>[];
+    Object? error;
+    for (var i = 0; i < chunks.length; i++) {
+      if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
+      try {
+        parts.add(await part(chunks[i], i == 0 ? expected : null, 1));
+      } catch (e) {
+        debugPrint('[yerel] parca ${i + 1}/${chunks.length} cevaplanamadi: ${_errorText(e)}');
+        error ??= e;
+      }
+    }
+    final clean = mergeLocalAnswers(parts);
+    if (clean.isEmpty && error != null) throw error;
+    return clean;
   }
 
   static List<(int?, String)> _pairs(RaceAnswer r) => [for (final a in parseAnswerLines(answersPart(r.text))) (a.number, a.option)];
@@ -375,10 +430,13 @@ class AppServices {
     Future<String?> Function()? localText,
     int? expected,
   }) async {
-    if (localMode == 'only') {
+    // Öteki modellerin hiçbiri girilmemişse yerel model tek başına sorulur ("anahtar girilmemiş" yerine onun sonucu ya da hatası)
+    final alone = localMode != 'off' && localMode != 'only' && localText != null && activeModels(AiScope.sinav).isEmpty;
+    if (localMode == 'only' || alone) {
       // Yalnız yerel model: öteki modeller hiç sorulmaz
       if (localText == null) throw const EngineError(localNoteOnlyUnsupported, status: -2);
-      final local = await _localReply(localText, expected, cancelled);
+      var local = await _localReply(localText, expected, cancelled);
+      if (alone) local = local.withNotes([...local.notes, localNoteNoCloud]);
       onAnswer?.call(local, first: true, speak: true);
       return local;
     }
@@ -668,7 +726,7 @@ class AppServices {
       llm = LlamaLlmEngine(
         modelPath: m.llmModel,
         displayName: m.llmName,
-        contextSize: profile.lowMemory ? 2048 : m.llmContext,
+        contextSize: localContext = profile.lowMemory ? 2048 : m.llmContext,
         threads: profile.llmThreads,
         guard: loadGuard,
         // iPhone: Metal (ekran kartı) okuma ve yazmayı birkaç kat hızlandırır. Önceki açılış

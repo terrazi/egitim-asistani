@@ -187,12 +187,25 @@ class _EnginesScreenState extends State<EnginesScreen> {
   Widget _localCard(ThemeData theme) {
     final mode = s.settings.localMode;
     final ready = s.llm != null;
+    // Yerel model neden cevap vermiyor / ne zaman sorulur (kartın altında kısa)
+    final String why;
+    if (!ready) {
+      why = s.llmSuspended ? 'model kapatıldı (yüklenirken program kapandı): Ayarlar > Dil modelini yeniden dene' : 'model kurulu değil';
+    } else if (mode == 'off' || mode == 'only') {
+      why = '';
+    } else if (s.activeModels(AiScope.sinav).isEmpty) {
+      why = 'öteki model girilmemiş: Sınav\'da yalnız yerel model sorulur';
+    } else if (mode == 'fallback') {
+      why = 'internet ve öteki modeller çalışırken sorulmaz';
+    } else {
+      why = '';
+    }
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: ExpansionTile(
         key: const Key('localModel'),
         title: const Text(localName),
-        subtitle: Text('${localModeLabels[mode]}${ready ? '' : ' · model kurulu değil'}'),
+        subtitle: Text('${localModeLabels[mode]}${why.isEmpty ? '' : ' · $why'}', maxLines: 3, overflow: TextOverflow.ellipsis),
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         children: [
           Text('Yerel yapay zekanın sırası', style: theme.textTheme.titleSmall),

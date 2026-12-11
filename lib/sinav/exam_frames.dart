@@ -4,6 +4,7 @@
 /// kayma, "gönderilmeyecek kadar kötü tarama". Yazı okuma (OCR) yoktur.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -374,6 +375,78 @@ class ScanCollector {
   }
 }
 
+/// Fotoğraf iyileştirmeleri sırası: aynı anda en çok [limit] iş sürer (her iş ayrı isolate'te bir fotoğrafı çözüp işler ve onlarca MB
+/// bellek tutar). Sınırsız olunca yavaş telefonda (iPhone 12 mini) iş, kameranın kare hızından yavaş biter; taramanın sonuna doğru
+/// yüzlerce iş birikir, bellek dolar, program donar ve iOS kapatır. Biten iş fotoğrafın yerine geçer ([Shot.jpeg]).
+/// Tarama bitince [settle] yalnız kullanılacak karelerin iyileştirmesini bekler (başlamamışsa başlatır); ötekiler hiç yapılmaz.
+class RenderQueue {
+  RenderQueue(this.limit, this._work);
+
+  final int limit;
+  final Future<Uint8List> Function(Uint8List jpeg) _work;
+  final List<Shot> _queue = [];
+  final Map<Shot, Completer<void>> _done = {};
+  int _running = 0;
+
+  /// Tarama bittiyse yalnız bu kümedekiler başlar (null: hepsi).
+  Set<Shot>? _only;
+
+  /// Başlamayı bekleyen iş sayısı.
+  int get waiting => _queue.length;
+
+  /// Süren iş sayısı.
+  int get running => _running;
+
+  void add(Shot shot) {
+    if (_done.containsKey(shot)) return;
+    _done[shot] = Completer<void>();
+    _queue.add(shot);
+    _pump();
+  }
+
+  void _pump() {
+    while (_running < limit) {
+      final only = _only;
+      final i = only == null ? (_queue.isEmpty ? -1 : 0) : _queue.indexWhere(only.contains);
+      if (i < 0) return;
+      _start(_queue.removeAt(i));
+    }
+  }
+
+  void _start(Shot shot) {
+    _running++;
+    final f = _work(shot.jpeg);
+    shot.rendered = f;
+    f.then((jpeg) => shot.jpeg = jpeg, onError: (Object _) {}).whenComplete(() {
+      shot.rendered = null;
+      _running--;
+      _done[shot]?.complete();
+      _pump();
+    });
+  }
+
+  /// [shots] iyileştirilmiş hâlleriyle hazır olur. Bundan sonra başka kare iyileştirilmez (sıradakiler atılır, yalnız istenenler yapılır).
+  Future<void> settle(Iterable<Shot> shots) async {
+    final need = {...shots};
+    _only = {...?_only, ...need};
+    _pump();
+    for (final s in need) {
+      await _done[s]?.future;
+    }
+  }
+
+  /// Tarama bitti: sıradaki işler kendiliğinden başlamaz (yalnız [settle] ile istenenler yapılır).
+  void hold() => _only ??= <Shot>{};
+
+  /// Tarama durduruldu: başlamamış işler atılır.
+  void drop() {
+    for (final s in _queue) {
+      _done.remove(s)?.complete();
+    }
+    _queue.clear();
+  }
+}
+
 double _median(List<double> values) {
   if (values.isEmpty) return 0.0;
   final v = [...values]..sort();
@@ -502,11 +575,13 @@ Uint8List? thumbnailJpeg(Uint8List jpeg, {int side = 480, int quality = 80}) {
   return Uint8List.fromList(im.encodeJpg(img, quality: quality));
 }
 
-List<Uint8List> bestJpegs(List<Shot> shots, int count) {
+/// En yüksek puanlı [count] kare (zaman sırasıyla).
+List<Shot> bestShots(List<Shot> shots, int count) {
   final ranked = [...shots]..sort((a, b) => b.score.compareTo(a.score));
-  final chosen = ranked.take(count < 1 ? 1 : count).toList()..sort((a, b) => a.time.compareTo(b.time));
-  return [for (final x in chosen) x.jpeg];
+  return ranked.take(count < 1 ? 1 : count).toList()..sort((a, b) => a.time.compareTo(b.time));
 }
+
+List<Uint8List> bestJpegs(List<Shot> shots, int count) => [for (final x in bestShots(shots, count)) x.jpeg];
 
 ({List<Shot> shots, List<String> labels, ThinReport report}) selectShots(
   List<Shot> shots,

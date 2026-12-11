@@ -123,11 +123,12 @@ class _ExamScreenState extends State<ExamScreen> {
   bool _closedForLocal = false;
 
   /// Yerel model Sınav sorusu üzerinde çalışırken kamera kapatılır: tarama bitmiş, kareler alınmıştır; model düşünürken kamera
-  /// görüntüsü bellek ve işlemci harcamasın (küçük bellekli telefonda kapanmaya karşı). Otomatik taramada kamera açık kalır.
+  /// görüntüsü bellek ve işlemci harcamasın (küçük bellekli telefonda kapanmaya karşı). Otomatik taramada kamera, küçük bellekli
+  /// telefonda (iPhone 12 mini) yine kapatılır; ötekilerde açık kalır. Otomatik tarama kareyi o anki kameradan alır ([_liveGrab]).
   void _onLocalBusy() {
     if (_disposed) return;
     if (s.localBusy.value) {
-      if (_source != null && !_flow.auto) {
+      if (_source != null && (!_flow.auto || s.profile.lowMemory)) {
         _closedForLocal = true;
         unawaited(_closeCamera());
       }
@@ -135,7 +136,7 @@ class _ExamScreenState extends State<ExamScreen> {
     }
     if (!_closedForLocal) return;
     _closedForLocal = false;
-    if (widget.openCamera && MainShell.active.value == 'sinav') unawaited(_openCamera());
+    if (widget.openCamera && (MainShell.active.value == 'sinav' || _flow.auto)) unawaited(_openCamera());
   }
 
   int _seenAutoScan = 0;
@@ -791,7 +792,13 @@ class _ExamScreenState extends State<ExamScreen> {
       _snack(_cameraError ?? 'Kamera görüntüsü yok. Ayarlar > Sınav > Kamera seçimini denetleyin.');
       return;
     }
-    await _flow.startAuto(source.captureJpeg, sighter: await _sighter(source));
+    await _flow.startAuto(_liveGrab, sighter: await _sighter(source));
+  }
+
+  /// O anda açık kameranın karesi: kamera kapatılıp yeniden açılsa da (yerel model çalışırken, onarımda) yeni kameradan alınır.
+  Future<Uint8List?> _liveGrab() async {
+    final source = _source;
+    return source == null ? null : await source.captureJpeg();
   }
 
   /// Karedeki soruları bulan fonksiyon (telefondaki yazı tanıma); bu cihazda çalışmıyorsa null.
