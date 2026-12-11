@@ -101,6 +101,7 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "thermalLoad" -> result.success(thermalLoad())
+                    "exitReasons" -> result.success(exitReasons())
                     "listOutputs" -> result.success(listOutputs())
                     "deviceStatus" -> result.success(deviceStatus())
                     "playPcm" -> {
@@ -326,6 +327,27 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Model paketini (bir veya birden çok parça) seçtirir; kopyalamaz. */
+    /// Android'in son kapanma nedenleri (Android 11+): bellek yetmedi mi, çöktü mü, kullanıcı mı kapattı.
+    private fun exitReasons(): List<Map<String, Any>> {
+        if (Build.VERSION.SDK_INT < 30) return emptyList()
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            am.getHistoricalProcessExitReasons(packageName, 0, 12).map {
+                mapOf(
+                    "time" to it.timestamp,
+                    "reason" to it.reason,
+                    "status" to it.status,
+                    "importance" to it.importance,
+                    "pssKb" to it.pss,
+                    "rssKb" to it.rss,
+                    "description" to (it.description ?: ""),
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     private fun pickModelPack(result: MethodChannel.Result) {
         if (pendingPack != null) {
             result.error("BUSY", "Dosya seçici zaten açık", null)

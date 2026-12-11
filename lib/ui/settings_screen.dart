@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:camera/camera.dart' show CameraDescription;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../app_services.dart';
 import '../audio/audio_devices.dart';
@@ -9,6 +10,7 @@ import '../audio/stt_service.dart';
 import '../camera/camera_source.dart';
 import '../camera/phone_camera_source.dart';
 import '../camera/uvc_camera_source.dart';
+import '../core/app_log.dart';
 import '../core/exam_timer.dart';
 import '../core/system_channel.dart';
 import '../rag/answerer.dart';
@@ -1274,6 +1276,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ],
           ),
+
+          // ------------------------------------------------ Kapanma kayıtları ve günlük
+          const _Header('Kapanma kayıtları ve günlük', icon: Icons.bug_report_outlined,
+              subtitle: 'Program kendiliğinden kapanırsa nedenini görmek ve göndermek için'),
+          const Text('Android programı neden kapattığını kaydeder (bellek yetmedi, çöktü, kullanıcı kapattı…); program da ne '
+              'yaptığını günlüğe yazar. "Kopyala"ya bas, sonra mesaja yapıştırıp gönder. API anahtarların günlüğe yazılmaz.'),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.tonalIcon(
+              key: const Key('logCopy'),
+              icon: const Icon(Icons.copy_outlined),
+              label: const Text('Kopyala'),
+              onPressed: () async {
+                final text = await AppLog.report(device: s.profile.summary);
+                await Clipboard.setData(ClipboardData(text: text));
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Kapanma kayıtları ve günlük kopyalandı; mesaja yapıştırabilirsin.')));
+                }
+              },
+            ),
+            OutlinedButton.icon(
+              key: const Key('logShow'),
+              icon: const Icon(Icons.visibility_outlined),
+              label: const Text('Göster'),
+              onPressed: () async {
+                final text = await AppLog.report(device: s.profile.summary, lines: 60);
+                if (!mounted) return;
+                await showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Kapanma kayıtları ve günlük'),
+                    content: SingleChildScrollView(child: SelectableText(text, style: const TextStyle(fontSize: 12))),
+                    actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Kapat'))],
+                  ),
+                );
+              },
+            ),
+          ]),
 
           // ------------------------------------------------ Hakkında
           const _Header('Hakkında', icon: Icons.info_outline,

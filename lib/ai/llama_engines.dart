@@ -38,9 +38,16 @@ class LlamaLlmEngine implements LlmEngine {
 
   llama.LlamaEngine? _engine;
   Future<llama.LlamaEngine>? _loading;
+  int _active = 0;
 
   @override
   String get name => displayName;
+
+  /// Model bellekte mi.
+  bool get loaded => _engine != null;
+
+  /// Yükleniyor ya da cevap üretiyor (bu sırada bellekten bırakılmaz).
+  bool get busy => _active > 0 || _loading != null;
 
   Future<llama.LlamaEngine> _ensure() {
     final e = _engine;
@@ -70,6 +77,8 @@ class LlamaLlmEngine implements LlmEngine {
 
   Future<llama.LlamaEngine> _openOn(llama.ComputeDevice device) async {
     final engine = llama.LlamaEngine(llama.LlamaBackend());
+    final began = DateTime.now();
+    debugPrint('[bellek] dil modeli yukleniyor: $displayName ($device, $threads is parcacigi, baglam $contextSize)');
     try {
       await engine.setModel(
         llama.LlamaModel(llama.ModelSource.path(modelPath)),
@@ -81,8 +90,10 @@ class LlamaLlmEngine implements LlmEngine {
         ),
       );
       _engine = engine;
+      debugPrint('[bellek] dil modeli yuklendi (${DateTime.now().difference(began).inMilliseconds} ms)');
       return engine;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[bellek] dil modeli yuklenemedi: $e');
       await engine.dispose();
       rethrow;
     }
@@ -99,6 +110,23 @@ class LlamaLlmEngine implements LlmEngine {
     int maxTokens = 256,
     double temperature = 0.3,
     int thinkBudget = 0,
+    void Function(String thought)? onThinking,
+    String? grammar,
+  }) async* {
+    _active++;
+    try {
+      yield* _chat(turns,
+          maxTokens: maxTokens, temperature: temperature, thinkBudget: thinkBudget, onThinking: onThinking, grammar: grammar);
+    } finally {
+      _active--;
+    }
+  }
+
+  Stream<String> _chat(
+    List<ChatTurn> turns, {
+    required int maxTokens,
+    required double temperature,
+    required int thinkBudget,
     void Function(String thought)? onThinking,
     String? grammar,
   }) async* {
@@ -228,6 +256,7 @@ class LlamaLlmEngine implements LlmEngine {
     final e = _engine;
     _engine = null;
     if (e == null) return;
+    debugPrint('[bellek] dil modeli bellekten birakildi');
     cancel();
     try {
       await e.dispose();

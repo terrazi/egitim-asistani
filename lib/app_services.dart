@@ -719,6 +719,15 @@ class AppServices {
 
   /// Uygulama uzun süre arka planda kalınca modeller bellekten çıkarılır
   /// (telefon kasmasın); ilk kullanımda yeniden yüklenir.
+  /// Sınav kamerası açılırken çağrılır: dil modeli (yaklaşık 1–2,6 GB) bellekte boşta duruyorsa bırakılır; kamera ile büyük model
+  /// aynı anda bellekte durunca Android programı kapatabilir. Gerekince (yerel model, Soru Çöz) yeniden yüklenir.
+  Future<void> freeForCamera() async {
+    final l = llm;
+    if (l == null || !l.loaded || l.busy || localBusy.value) return;
+    debugPrint('[bellek] Sinav kamerasi icin dil modeli birakiliyor');
+    await _safe(l.release());
+  }
+
   Future<void> releaseModels() async {
     answerer.cancel();
     solver.cancel();

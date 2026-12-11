@@ -634,6 +634,8 @@ class _ExamScreenState extends State<ExamScreen> {
   Future<void> _openCamera({bool repair = false}) async {
     if (_source != null || _opening) return;
     _opening = true;
+    // Boşta duran büyük dil modeli kamerayla birlikte bellekte kalmasın (Android programı kapatabiliyor); gerekince yeniden yüklenir
+    await s.freeForCamera();
     final st = s.settings;
     final repairs = repair && Platform.isIOS && st.camera.kind == CameraKind.lookcam;
     final stay = st.examStayOnWifi;
@@ -670,6 +672,7 @@ class _ExamScreenState extends State<ExamScreen> {
     try {
       await source.open();
       _source = source;
+      debugPrint('[kamera] acildi: ${s.settings.camera.kind.name}');
       _cameraError = null;
       if (source is LookcamCameraSource) {
         source.onBattery = _cameraBattery;
@@ -691,6 +694,7 @@ class _ExamScreenState extends State<ExamScreen> {
     final source = _source;
     _source = null;
     if (source == null) return;
+    debugPrint('[kamera] kapatiliyor');
     try {
       await source.close();
     } catch (_) {}

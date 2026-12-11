@@ -54,6 +54,16 @@ class SystemChannel {
   static Future<double> thermalLoad() async =>
       (await _ch.invokeMethod<double>('thermalLoad')) ?? -1;
 
+  /// Android'in kaydettiği son kapanmalar (Android 11+; iPhone'da boş): zaman, neden kodu, açıklama, bellek.
+  static Future<List<Map<String, Object?>>> exitReasons() async {
+    if (!Platform.isAndroid) return const [];
+    final raw = await _ch.invokeMethod<List<Object?>>('exitReasons');
+    return [
+      for (final e in raw ?? const [])
+        if (e is Map) {for (final kv in e.entries) '${kv.key}': kv.value},
+    ];
+  }
+
   /// Sesli raporlar için cihazın durumu: {battery: 0–100 | -1, charging: bool, lowPower: bool, availRamMb: int | -1,
   /// usedRamMb: int | -1, thermal: 0–3 | -1, outputs: [{name: String, type: speaker|wired|usb|bluetooth|other}]}.
   /// Yerel kod yanıt vermezse boş eşlem döner (rapor "okunamadı" der).

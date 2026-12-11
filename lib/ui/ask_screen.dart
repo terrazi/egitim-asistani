@@ -21,6 +21,7 @@ import '../rag/question_parser.dart';
 import '../rag/solver.dart';
 import '../rag/sure_vote.dart';
 import 'camera_screen.dart';
+import 'main_shell.dart' show MainShell;
 import 'widgets.dart';
 
 enum _Phase { idle, listening, decoding, thinking }
@@ -146,13 +147,34 @@ class _AskScreenState extends State<AskScreen> {
 
   int _autoListenTicket = 0;
 
-  /// Modeller ekran açılınca arka planda yüklenir; ilk cevap hızlanır.
+  /// Modeller ekran açılınca arka planda yüklenir; ilk cevap hızlanır. Bu ekran Sınav bölümünde kamerayla birlikte programın
+  /// açılışında kurulur: büyük dil modeli ve anlam modeli ancak "Soru Çöz" sekmesi gerçekten açılınca yüklenir (kamera o sırada
+  /// kapalıdır). Açılışta yüklenince kamera ile 2,6 GB'lık model aynı anda bellekte durur ve Android programı kapatabilir.
   Future<void> _warmUp() async {
     try {
       await s.tts?.warmUp();
       await s.stt?.warmUp();
+    } catch (e) {
+      _snack('Model yüklenemedi: ${friendlyError(e)}');
+    }
+    MainShell.active.addListener(_onSection);
+    _onSection();
+  }
+
+  void _onSection() {
+    if (!_alive || MainShell.active.value != 'ask') return;
+    unawaited(_warmHeavy());
+  }
+
+  Future<void> _warmHeavy() async {
+    try {
       // Az RAM'li telefonda dil modeli ilk soruda yüklenir (bellek dolmasın).
       if (s.settings.aiAnswers && !s.profile.lowMemory) await s.llm?.warmUp();
+      if (!_alive || MainShell.active.value != 'ask') {
+        // Yüklenirken Sınav'a geçildiyse model kamerayla birlikte bellekte kalmasın
+        if (MainShell.active.value == 'sinav') await s.freeForCamera();
+        return;
+      }
       await s.semanticEmbedder?.warmUp();
     } catch (e) {
       _snack('Model yüklenemedi: ${friendlyError(e)}');
@@ -162,6 +184,7 @@ class _AskScreenState extends State<AskScreen> {
   @override
   void dispose() {
     _alive = false;
+    MainShell.active.removeListener(_onSection);
     s.tts?.speaking.removeListener(_onSpeakingChanged);
     unawaited(_barge?.dispose());
     s.answerer.cancel();

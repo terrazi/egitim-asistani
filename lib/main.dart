@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart' show MediaKit;
+import 'package:path_provider/path_provider.dart' show getApplicationDocumentsDirectory;
 import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 
 import 'app_services.dart';
+import 'core/app_log.dart';
 import 'ui/app_guard.dart';
 import 'ui/app_theme.dart';
 import 'ui/setup_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Günlük ve kapanma kayıtları: program kendiliğinden kapanırsa nedenini bulmak için (Ayarlar'dan kopyalanır)
+  try {
+    AppLog.init((await getApplicationDocumentsDirectory()).path);
+    final exits = await AppLog.exitReasons();
+    if (exits.isNotEmpty) debugPrint('Android son kapanma: ${exits.first}');
+  } catch (_) {}
   MediaKit.ensureInitialized();
   await pdfrxFlutterInitialize();
   final services = await AppServices.create();
