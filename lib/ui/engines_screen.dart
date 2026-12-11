@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../rag/cloud_engines.dart';
+import '../core/edition.dart';
 import '../rag/local_mode.dart' show localName, localModeLabels;
 import 'widgets.dart';
 
@@ -293,10 +294,12 @@ class _EnginesScreenState extends State<EnginesScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilterChip(
-                label: const Text('Sınav'),
+                // Yalnız Eğitim sürümünde bu işaret Asistan'ın (soru çözme) modellerini seçer
+                label: const Text(kSinav ? 'Sınav' : 'Asistan'),
                 selected: m.sinav,
                 onSelected: m.filled ? (v) => _setModel(firm, i, m.copyWith(sinav: v)) : null,
               ),
+              if (kEgitim)
               FilterChip(
                 label: const Text('Eğitim'),
                 selected: m.egitim,

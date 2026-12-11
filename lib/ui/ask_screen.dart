@@ -7,6 +7,7 @@ import '../app_services.dart';
 import '../audio/stt_service.dart';
 import '../audio/barge_in.dart';
 import '../audio/interrupt.dart';
+import '../core/edition.dart';
 import '../core/turkish_text.dart' show forSpeech;
 import '../rag/answerer.dart';
 import '../rag/cloud_answerer.dart';
@@ -307,8 +308,11 @@ class _AskScreenState extends State<AskScreen> {
     final models = chatty || onlyLocal ? const <AiModel>[] : s.activeModels(AiScope.sinav);
     final cloudReady = s.cloudReady && !onlyLocal;
     if (models.isEmpty && !cloudReady && s.index.isEmpty && s.libraries.isEmpty && !canGeneral && !chatty) {
-      _snack('Cevap verecek kaynak yok: Ayarlar > Yapay zeka firmaları bölümünde Sınav için bir model işaretle '
-          'ya da Eğitim bölümündeki Kitaplarım\'dan kitap ekle.');
+      _snack(kEgitim
+          ? 'Cevap verecek kaynak yok: Ayarlar > Yapay zeka firmaları bölümünde ${kSinav ? 'Sınav' : 'Asistan'} için bir model '
+              'işaretle ya da Kitaplarım\'dan kitap ekle.'
+          : 'Cevap verecek kaynak yok: Ayarlar > Yapay zeka firmaları bölümünde Sınav için bir model işaretle ya da '
+              'Ayarlar > Kütüphaneler\'den hazır kütüphane kur.');
       return;
     }
     final previous = _items.where((e) => e.done).map((e) => e.question).lastOrNull;

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
+import '../core/edition.dart';
 import '../core/exam_timer.dart';
 import 'app_guard.dart';
 import 'app_theme.dart';
@@ -43,11 +44,14 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
       if (!mounted) return;
       // Uygulama zamanlayıcının saatinde açıldıysa doğrudan Sınav.
       if (_fireIfDue()) return;
-      // Güvenlik: otomatik açılış yalnız Sınav içindir; Eğitim hiçbir zaman kendiliğinden açılmaz.
-      if (widget.startIn == ShellMode.sinav) {
+      // Güvenlik: otomatik açılış yalnız Sınav içindir; Eğitim hiçbir zaman kendiliğinden (zamanlayıcıyla) açılmaz.
+      if (kSinav && widget.startIn == ShellMode.sinav) {
         _open(ShellMode.sinav);
       } else if (widget.openSettings) {
         _openSettings();
+      } else if (kSingleModule) {
+        // Tek bölümlü sürüm (yalnız Sınav ya da yalnız Eğitim): program açılınca o bölüm açılır
+        _open(kSinav ? ShellMode.sinav : ShellMode.egitim);
       }
     });
   }
@@ -78,6 +82,7 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
   void _arm() {
     _timer?.cancel();
     _timer = null;
+    if (!kSinav) return; // zamanlayıcı yalnız Sınav'ı açar
     final st = widget.services.settings;
     if (!st.examTimerEnabled) return;
     final now = DateTime.now();
@@ -91,7 +96,7 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
   /// Saat geldiyse (ve bugün açılmadıysa) Sınav modülünü doğrudan açar.
   /// Eğitim modülü buradan asla açılmaz.
   bool _fireIfDue() {
-    if (!mounted) return false;
+    if (!kSinav || !mounted) return false;
     final st = widget.services.settings;
     final now = DateTime.now();
     if (!ExamTimer.due(now, enabled: st.examTimerEnabled, minutes: st.examTimerMinutes, lastFiredDay: st.examTimerFired)) {
@@ -99,7 +104,7 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
     }
     unawaited(st.setExamTimerFired(ExamTimer.dayKey(now)));
     // Saat gelince tarama da başlasın (Sınav ekranı kamerayı bekleyip başlatır).
-    if (st.examTimerAutoscan) {
+    if (kSinav && st.examTimerAutoscan) {
       ExamScreen.autoScanAt = now;
       ExamScreen.autoScan.value++;
     }
@@ -157,12 +162,12 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
                     children: [
                       const IconBadge(icon: Icons.school_outlined, size: 44),
                       const SizedBox(width: 12),
-                      Expanded(child: Text('Eğitim Asistanım', style: theme.textTheme.titleLarge)),
+                      Expanded(child: Text(kAppName, style: theme.textTheme.titleLarge)),
                     ],
                   ),
                   const SizedBox(height: 28),
-                  Text('Hangi bölümü açmak istersin?', style: theme.textTheme.headlineSmall),
-                  if (widget.services.settings.examTimerEnabled) ...[
+                  Text(kSingleModule ? 'Hoş geldin' : 'Hangi bölümü açmak istersin?', style: theme.textTheme.headlineSmall),
+                  if (kSinav && widget.services.settings.examTimerEnabled) ...[
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -208,6 +213,7 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
                     ),
                   ],
                   const SizedBox(height: 20),
+                  if (kSinav)
                   _ModuleCard(
                     icon: Icons.fact_check_outlined,
                     title: 'Sınav',
@@ -215,7 +221,8 @@ class _ModuleHomeState extends State<ModuleHome> with WidgetsBindingObserver {
                     color: AppTheme.sinav,
                     onTap: () => _open(ShellMode.sinav),
                   ),
-                  const SizedBox(height: 14),
+                  if (kSinav && kEgitim) const SizedBox(height: 14),
+                  if (kEgitim)
                   _ModuleCard(
                     icon: Icons.school_outlined,
                     title: 'Eğitim',

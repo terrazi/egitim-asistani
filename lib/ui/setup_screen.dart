@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
+import '../core/edition.dart' show kAppName;
 import '../core/model_pack.dart';
 import '../core/system_channel.dart';
 import 'library_section.dart';
@@ -199,7 +200,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 children: [
                   Icon(Icons.school_outlined, size: 64, color: theme.colorScheme.primary),
                   const SizedBox(height: 16),
-                  Text('Eğitim Asistanım', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
+                  Text(kAppName, textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
                   const SizedBox(height: 24),
                   ...switch (_stage) {
                     _Stage.checking => [const Center(child: CircularProgressIndicator())],

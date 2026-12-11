@@ -5,6 +5,7 @@ import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 
 import 'app_services.dart';
 import 'core/app_log.dart';
+import 'core/edition.dart' show kAppName;
 import 'ui/app_guard.dart';
 import 'ui/app_theme.dart';
 import 'ui/setup_screen.dart';
@@ -31,7 +32,7 @@ class EgitimAsistaniApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Eğitim Asistanım',
+      title: kAppName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),

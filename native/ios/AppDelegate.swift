@@ -505,7 +505,8 @@ final class ShortcutBridge {
   /// Bizim kestirme dönüş adresimizse işlenir ve true döner.
   @discardableResult
   func handle(_ url: URL) -> Bool {
-    guard url.scheme == "egitimasistanim", url.host == "kestirme" else { return false }
+    // Sürüme göre adres: egitimasistanim (tam) ya da egitimasistanimsinav (yalnız Sınav)
+    guard let scheme = url.scheme, scheme.hasPrefix("egitimasistanim"), url.host == "kestirme" else { return false }
     let kind: String
     switch url.lastPathComponent {
     case "ok": kind = "ok"

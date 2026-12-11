@@ -11,6 +11,7 @@ import '../camera/camera_source.dart';
 import '../camera/phone_camera_source.dart';
 import '../camera/uvc_camera_source.dart';
 import '../core/app_log.dart';
+import '../core/edition.dart';
 import '../core/exam_timer.dart';
 import '../core/system_channel.dart';
 import '../rag/answerer.dart';
@@ -362,8 +363,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
 
           // ------------------------------------------------ Sınav
-          const _Header('Sınav', icon: Icons.fact_check_outlined,
-              subtitle: 'Soru sorma biçimi, kamera, zamanlayıcı'),
+          // Yalnız Eğitim sürümünde bu başlık "Soru Çöz" olur: yalnız eski Eğitim Asistanı'nın soru sorma biçimi ve kamera kalır
+          const _Header(kSinav ? 'Sınav' : 'Soru Çöz', icon: Icons.fact_check_outlined,
+              subtitle: kSinav ? 'Soru sorma biçimi, kamera, zamanlayıcı' : 'Soru sorma biçimi ve kamera'),
           const _Sub('Soru sorma biçimi'),
           SegmentedButton<String>(
             segments: const [
@@ -381,6 +383,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 4),
           Text('Sesli: mikrofonla sor, cevap sesli okunur. Görüntülü: soruyu kameraya göster, cevap sesli '
               'okunur. Hibrit: hem mikrofon hem kamera açık.', style: Theme.of(context).textTheme.bodySmall),
+          if (kSinav) ...[
           const _Sub('Tarama (Sınav sekmesi)'),
           _IntChoice(
             label: 'Tarama süresi (sn)',
@@ -803,6 +806,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             onChanged: (v) => st.setExamExtraInstruction(v),
           ),
+          ],
           const _Sub('Kamera'),
           DropdownButton<CameraKind>(
             isExpanded: true,
@@ -929,6 +933,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             }),
             const Text('“Otomatik” bırakırsanız hiçbir şey değişmez. 1, 2 ya da 3 seçerseniz kamera o akışla açılır; görüntü ayarı o zaman yok sayılır. '
                 'Düşük çözünürlüklü akışlarda soru yazısı okunmayabilir: yalnız deneme içindir, deneme bitince “Otomatik”e dönün.'),
+            if (kSinav)
             _IntChoice(
               label: 'Kamera kapalıysa kontrol aralığı (dk)',
               value: st.examCameraCheckMinutes,
@@ -956,6 +961,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               await Navigator.push(context, MaterialPageRoute<String>(builder: (_) => CameraScreen(services: s)));
             },
           ),
+          if (kSinav) ...[
           const _Sub('Kestirmeler (iPhone)'),
           if (!Platform.isIOS)
             Text(
@@ -1042,9 +1048,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
 
-          // ------------------------------------------------ Eğitim
-          const _Header('Eğitim', icon: Icons.school_outlined,
-              subtitle: 'Açıklama ve hazır kütüphaneler'),
+          ],
+
+          // ------------------------------------------------ Eğitim (yalnız Sınav sürümünde: Soru Çöz'ün kütüphaneleri)
+          const _Header(kEgitim ? 'Eğitim' : 'Kütüphaneler', icon: Icons.school_outlined,
+              subtitle: kEgitim ? 'Açıklama ve hazır kütüphaneler' : 'Soru Çöz için hazır kütüphaneler'),
+          if (kEgitim)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Öğrenme modunda otomatik açıkla'),
@@ -1056,7 +1065,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
-          const _Sub('Kütüphaneler'),
+          if (kEgitim) const _Sub('Kütüphaneler'),
           LibrarySection(services: s),
 
           // ------------------------------------------------ Ses
@@ -1248,6 +1257,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (mounted) setState(() {});
             },
           ),
+          if (kSinav)
           SwitchListTile(
             key: const Key('examPreviewOff'),
             contentPadding: EdgeInsets.zero,
@@ -1261,7 +1271,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
 
-          // ------------------------------------------------ Eski kayıtları sil
+          // ------------------------------------------------ Eski kayıtları sil (Sınav kayıtları)
+          if (kSinav) ...[
           const _Header('Eski kayıtları sil', icon: Icons.delete_sweep_outlined),
           const Text('Seçilen sürede oluşan sınav kayıtları silinir: cevaplar, taramalar, sesle okunan sorular. Test sürerken silinmez; '
               'ayarlar, yüklediğin soru setleri ve kitaplık silinmez.'),
@@ -1276,6 +1287,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ],
           ),
+          ],
 
           // ------------------------------------------------ Kapanma kayıtları ve günlük
           const _Header('Kapanma kayıtları ve günlük', icon: Icons.bug_report_outlined,
@@ -1318,7 +1330,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           // ------------------------------------------------ Hakkında
           const _Header('Hakkında', icon: Icons.info_outline,
-              subtitle: 'Eğitim Asistanım 2.1 · telefon bilgisi ve gizlilik'),
+              subtitle: '$kAppName 2.1 · telefon bilgisi ve gizlilik'),
           Text(s.profile.summary),
           const SizedBox(height: 4),
           Text(st.cloudEnabled

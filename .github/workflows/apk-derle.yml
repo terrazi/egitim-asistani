@@ -154,6 +154,12 @@ jobs:
         continue-on-error: true
         run: flutter test
 
+      - name: Sürüm testleri (yalnız Sınav, yalnız Eğitim)
+        continue-on-error: true
+        run: |
+          flutter test --dart-define=SURUM=sinav test/surum_test.dart
+          flutter test --dart-define=SURUM=egitim test/surum_test.dart
+
       - name: Kod denetimi (bilgi amaçlı)
         continue-on-error: true
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
@@ -161,7 +167,9 @@ jobs:
       - name: APK derle
         id: derle
         continue-on-error: true
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          python3 tools/surum_yamala.py tam android
+          flutter build apk --release --target-platform android-arm64 --dart-define=SURUM=tam
 
       - name: USB kamerasız yeniden dene (ilk derleme başarısızsa)
         if: steps.derle.outcome == 'failure'
@@ -169,12 +177,23 @@ jobs:
           echo "::warning::İlk derleme başarısız oldu; USB kamera desteği çıkarılıp yeniden deneniyor."
           python3 tools/usb_kamerayi_cikar.py
           flutter pub get
-          flutter build apk --release --target-platform android-arm64
+          flutter build apk --release --target-platform android-arm64 --dart-define=SURUM=tam
 
       - name: APK'yı hazırla
         run: |
           mkdir -p cikti
           cp build/app/outputs/flutter-apk/app-release.apk cikti/egitim-asistani.apk
+          ls -lh cikti
+
+      # Tek bölümlü sürümler: ayrı uygulama kimliği ve adıyla (tam sürümle yan yana kurulabilir); öteki bölüm derlemeye girmez.
+      - name: Yalnız Sınav ve yalnız Eğitim sürümlerini derle
+        run: |
+          for S in sinav egitim; do
+            python3 tools/surum_yamala.py "$S" android
+            flutter build apk --release --target-platform android-arm64 --dart-define=SURUM=$S
+            cp build/app/outputs/flutter-apk/app-release.apk "cikti/egitim-asistani-$S.apk"
+          done
+          python3 tools/surum_yamala.py tam android
           ls -lh cikti
 
       - name: Yapay zeka model paketini hazırla
@@ -204,9 +223,9 @@ jobs:
           {
             echo "## Telefona kurulum"
             echo
-            echo "**Samsung (Android):** **egitim-asistani.apk** dosyasını indirip kur."
+            echo "**Samsung (Android):** **egitim-asistani.apk** (tam: Sınav ve Eğitim), **egitim-asistani-sinav.apk** (yalnız Sınav), **egitim-asistani-egitim.apk** (yalnız Eğitim). Hangisi gerekiyorsa onu kur; üçü yan yana da durabilir."
             echo
-            echo "**iPhone:** **egitim-asistani-iphone.ipa** (iPhone derlemesi seçildiyse birkaç dakika sonra eklenir). Kurulum: KURULUM.md, iPhone bölümü."
+            echo "**iPhone:** **egitim-asistani-iphone.ipa** (tam), **egitim-asistani-iphone-sinav.ipa**, **egitim-asistani-iphone-egitim.ipa** (iPhone derlemesi seçildiyse birkaç dakika sonra eklenir). Kurulum: KURULUM.md, iPhone bölümü."
             echo
             if [ "$MODEL_PAKETI" = "evet" ]; then
               if [ "$YAPAY_ZEKA" = "iki_telefon" ]; then
@@ -265,7 +284,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.iphone == 'evet') ||
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[iphone]'))
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
       - name: Kodu al
         uses: actions/checkout@v4
@@ -288,21 +307,24 @@ jobs:
           flutter build ios --config-only --no-codesign || true
           python3 tools/ios_yamala.py
 
-      - name: iPhone uygulamasını derle (imzasız)
-        run: flutter build ios --release --no-codesign
-
-      - name: IPA hazırla
+      - name: iPhone uygulamalarını derle (imzasız; tam, yalnız Sınav, yalnız Eğitim)
         run: |
-          mkdir -p Payload cikti
-          cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qry cikti/egitim-asistani-iphone.ipa Payload
+          mkdir -p cikti
+          for S in tam sinav egitim; do
+            python3 tools/surum_yamala.py "$S" ios
+            flutter build ios --release --no-codesign --dart-define=SURUM=$S
+            rm -rf Payload && mkdir -p Payload
+            cp -R build/ios/iphoneos/Runner.app Payload/
+            if [ "$S" = "tam" ]; then AD=egitim-asistani-iphone.ipa; else AD="egitim-asistani-iphone-$S.ipa"; fi
+            zip -qry "cikti/$AD" Payload
+          done
           ls -lh cikti
 
       - name: IPA'yı yükle
         uses: actions/upload-artifact@v4
         with:
           name: egitim-asistani-iphone
-          path: cikti/egitim-asistani-iphone.ipa
+          path: cikti/*.ipa
           retention-days: 14
 
   # Android sürümü (Releases) hazır olunca iPhone dosyasını da ona ekler.
@@ -317,5 +339,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "surum-${{ github.run_number }}" egitim-asistani-iphone.ipa --clobber
+        run: gh release upload "surum-${{ github.run_number }}" egitim-asistani-iphone*.ipa --clobber
 

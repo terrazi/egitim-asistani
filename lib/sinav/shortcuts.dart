@@ -6,7 +6,11 @@
 /// Wi-Fi'ye bağlıyken internet hücreselden gelir (program ağı kendisi ayarlar): kestirme gerekmez.
 library;
 
-const String shortcutScheme = 'egitimasistanim';
+import '../core/edition.dart' show kEdition;
+
+/// Kestirmeler'in dönüş adresi: her sürümün kendi adresi vardır (tam ve yalnız Sınav sürümü aynı iPhone'da yan yana durabilir;
+/// tools/surum_yamala.py Info.plist'e aynısını yazar).
+const String shortcutScheme = kEdition == 'sinav' ? 'egitimasistanimsinav' : 'egitimasistanim';
 const String shortcutSuccessUrl = '$shortcutScheme://kestirme/ok';
 const String shortcutCancelUrl = '$shortcutScheme://kestirme/iptal';
 const String shortcutErrorUrl = '$shortcutScheme://kestirme/hata';

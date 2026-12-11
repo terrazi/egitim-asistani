@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
+import '../core/edition.dart';
 import 'app_theme.dart';
 import 'ask_screen.dart';
 import 'concepts_screen.dart';
@@ -50,32 +51,53 @@ class _MainShellState extends State<MainShell> {
   List<_Section> _build() {
     final s = widget.services;
     final settings = _Section('ayarlar', Icons.tune_outlined, Icons.tune, 'Ayarlar', SettingsScreen(services: s));
-    if (widget.mode == ShellMode.sinav) {
+    // Sürüm (lib/core/edition.dart): yalnız Eğitim sürümünde Sınav ekranı derlemeye hiç girmez, yalnız Sınav sürümünde Eğitim
+    // ekranları girmez (koşullar sabit).
+    if (kSinav && (widget.mode == ShellMode.sinav || !kEgitim)) {
       return [
         _Section('sinav', Icons.document_scanner_outlined, Icons.document_scanner, 'Sınav', ExamScreen(services: s)),
         _Section('ask', Icons.fact_check_outlined, Icons.fact_check, 'Soru Çöz', AskScreen(services: s)),
         settings,
       ];
     }
-    return [
-      _Section('learn', Icons.school_outlined, Icons.school, 'Öğrenme', LearnScreen(services: s)),
-      _Section(
-        'kitaplar',
-        Icons.library_books_outlined,
-        Icons.library_books,
-        'Kitaplarım',
-        HomeScreen(services: s, onOpenAssistant: _openExam),
-      ),
-      _Section('kavram', Icons.psychology_outlined, Icons.psychology, 'Bilgi Bankası', ConceptsScreen(services: s)),
-      settings,
-    ];
+    if (kEgitim && !kSinav) {
+      // Yalnız Eğitim sürümü: eski Eğitim Asistanı'nın düzeni (Asistan, Kitaplarım, Bilgi Bankası) ve Öğrenme
+      return [
+        _Section('ask', Icons.forum_outlined, Icons.forum, 'Asistan', AskScreen(services: s)),
+        _Section('learn', Icons.school_outlined, Icons.school, 'Öğrenme', LearnScreen(services: s)),
+        _Section(
+          'kitaplar',
+          Icons.library_books_outlined,
+          Icons.library_books,
+          'Kitaplarım',
+          HomeScreen(services: s, onOpenAssistant: () => _select(0)),
+        ),
+        _Section('kavram', Icons.psychology_outlined, Icons.psychology, 'Bilgi Bankası', ConceptsScreen(services: s)),
+        settings,
+      ];
+    }
+    if (kEgitim) {
+      return [
+        _Section('learn', Icons.school_outlined, Icons.school, 'Öğrenme', LearnScreen(services: s)),
+        _Section(
+          'kitaplar',
+          Icons.library_books_outlined,
+          Icons.library_books,
+          'Kitaplarım',
+          HomeScreen(services: s, onOpenAssistant: _openExam),
+        ),
+        _Section('kavram', Icons.psychology_outlined, Icons.psychology, 'Bilgi Bankası', ConceptsScreen(services: s)),
+        settings,
+      ];
+    }
+    return [settings];
   }
 
   @override
   void initState() {
     super.initState();
     MainShell.active.value = _sections[_index].id;
-    if (widget.mode == ShellMode.sinav) MainShell.openExams++;
+    if (kSinav && widget.mode == ShellMode.sinav) MainShell.openExams++;
   }
 
   @override
@@ -84,8 +106,9 @@ class _MainShellState extends State<MainShell> {
     super.dispose();
   }
 
-  /// Eğitim modülünden "asistana sor": Sınav modülü (Soru Çöz) açılır.
+  /// Eğitim modülünden "asistana sor": Sınav modülü (Soru Çöz) açılır (tam sürüm; yalnız Eğitim sürümünde Asistan sekmesi açılır).
   void _openExam() {
+    if (!kSinav) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => MainShell(services: widget.services, mode: ShellMode.sinav)),
     );
@@ -103,7 +126,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.mode == ShellMode.sinav ? AppTheme.sinav : AppTheme.egitim;
+    final color = kSinav && (widget.mode == ShellMode.sinav || !kEgitim) ? AppTheme.sinav : AppTheme.egitim;
     return Theme(
       data: AppTheme.module(Theme.of(context).brightness, color),
       child: Scaffold(
