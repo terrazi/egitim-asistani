@@ -11,6 +11,7 @@ import '../rag/llm_engine.dart';
 import '../rag/local_mode.dart' show localName, localTutorPosition;
 import '../rag/question_import.dart';
 import 'widgets.dart';
+import 'shell_nav.dart';
 
 /// Öğrenme modu (Eğitim modülü): yapay zeka KULLANICIYA soru sorar.
 /// Havuzdan (gömülü çıkmış sorular) karışık sırayla soru gelir, kullanıcı şık
@@ -552,6 +553,7 @@ class _LearnScreenState extends State<LearnScreen> {
     final stat = _course == null ? null : _progress.stats[_course];
     return Scaffold(
       appBar: AppBar(
+        leading: ShellNav.leadingOf(context),
         title: const Text('Öğrenme'),
         actions: [
           if (s.tts != null)

@@ -23,6 +23,22 @@ Kütüphane paketleri (iki telefonda da aynı):
 
 ---
 
+## Üç sürüm: tam, yalnız Sınav, yalnız Eğitim
+
+Uygulamanın üç ayrı dosyası vardır; hangisi gerekiyorsa onu kur (üçü yan yana da durabilir):
+
+| Sürüm | Samsung | iPhone | İçinde |
+| --- | --- | --- | --- |
+| Tam ("Eğitim Asistanım") | `egitim-asistanim.apk` | `egitim-asistanim-iphone.ipa` | Sınav ve Eğitim |
+| Yalnız Sınav ("Eğitim Asistanım Sınav") | `egitim-asistanim-sinav.apk` | `egitim-asistanim-iphone-sinav.ipa` | eski Sesli Kontrol'ün bütün özellikleri + Soru Çöz |
+| Yalnız Eğitim ("Eğitim Asistanım Eğitim") | `egitim-asistanim-egitim.apk` | `egitim-asistanim-iphone-egitim.ipa` | eski Eğitim Asistanı: Asistan, Kitaplarım, Bilgi Bankası + Öğrenme |
+
+- Tek bölümlü sürümde öteki bölüm derlenmiş uygulamaya hiç girmez; açılınca doğrudan o bölüm açılır.
+- Her uygulamanın verisi ayrıdır: model paketini her birine ayrı kur.
+- iPhone'da ücretsiz Apple kimliğiyle aynı anda en çok 3 uygulama kurulabilir; iki bölümü birlikte kullanacaksan tam sürümü kur.
+- Yalnız Sınav sürümünün iPhone kestirme dönüş adresi `egitimasistanimsinav://` (tam sürüm `egitimasistanim://`): kestirmeler
+  aynıdır, program adresi kendisi verir.
+
 ## Samsung Galaxy S25 FE
 
 1. `egitim-asistani.apk` ve model paketi parçalarını telefona al (Wi-Fi'de
@@ -118,6 +134,23 @@ alt menüsündeki **Ana ekran** düğmesi bölüm seçimine döner.
   devam eder. Tarama ayarları: Ayarlar → Sınav → Tarama.
 - **PDF'i gönder:** Sınav sekmesinde soru PDF'ini seçersin; belge az sayfalı parçalar hâlinde (Ayarlar > Sınav >
   "PDF: istek başına sayfa") yapay zekaya gider, cevaplar belge sırasıyla kaydedilir ve okunur.
+- **Yerel model listede** (Ayarlar → Yapay zeka → Yapay zeka firmaları ve modelleri → en altta **Yerel model**):
+  telefondaki internetsiz model öteki modellerle aynı listededir. **Yerel yapay zekanın sırası**:
+  - *Yalnız ötekilere ulaşılamazsa* (varsayılan): internet yoksa, anahtar girilmemişse ya da modeller cevap veremezse
+    yerel model cevaplar.
+  - *İlk sırada*: önce yerel modelin cevabı okunur; ötekilerin cevabı gelince cevap onunla yenilenir (farklıysa ve
+    "Cevap değişince yeniden sesli oku" açıksa yeniden okunur).
+  - *Son sırada*: önce ötekilerin cevabı okunur; en son yerel modelin cevabı beklenir, farklı dediği sorular söylenir
+    ("Yerel model 3. soruda B dedi"). Ötekiler cevap veremezse yerel cevap kullanılır.
+  - *Yalnız yerel model*: Gemini, Claude, ChatGPT ve Modal hiç sorulmaz; her şey
+    telefonda, internetsiz yapılır (yerel modelin göremediği şekilli sorular çözülemez).
+  - *Kapalı*: yerel model kullanılmaz.
+  Sınav (seri tarama, tek soru çekimi, sesle okunan soru, PDF, Soru Çöz) ve Eğitim (öğretmen) bölümlerinde geçerlidir.
+  **Yerel model resim göremez:** kameradaki sorunun telefonda okunan yazısını, PDF'in yazısını ya da sesle okunan soruyu
+  çözer; şekilli / grafikli soruyu ve yazısı okunamayan kareyi çözemez. Windows programında da aynı ayar vardır.
+  Yerel model Sınav sorusunu düşünürken kamera kapanır, bitince kendiliğinden açılır (otomatik taramada açık kalır).
+  Küçük bellekli telefonda (iPhone 12 mini) model işini bitirince bellekten çıkarılır; bu yüzden orada yerel cevap birkaç
+  saniye geç gelir. iPhone'da varsayılan "Yalnız ötekilere ulaşılamazsa" en güvenlisidir.
 - **Sınav sorularını kim çözsün** (Ayarlar > Yapay zeka firmaları): "Yalnız Gemini / Claude / ChatGPT / Modal" seçiliyken
   o firmanın anahtarı ve kimliği dolu modelleri yuva sırasıyla denenir; "Çoklu"da "Sınav" işaretli modellerin hepsine
   aynı anda sorulur. Varsayılan, Windows programındaki gibi "Yalnız Gemini"dir.
@@ -346,11 +379,30 @@ sürüm var: eskisini kaldırıp yenisini kur.
 kalmış olabilir ya da parçalardan biri seçilmemiştir. Paketi yeniden kopyala;
 parçalıysa hepsini birlikte seç.
 
+**Program kendiliğinden kapanıyor.** Programı yeniden aç → Ayarlar →
+**Kapanma kayıtları ve günlük** → **Kopyala** → mesaja yapıştırıp gönder.
+Android'in kapanma nedeni (bellek yetmedi, çöktü…) ve programın kapanmadan
+hemen önce ne yaptığı orada yazılıdır. Büyük dil modeli artık yalnız
+gerektiğinde yüklenir ve Sınav kamerası açılırken bellekten bırakılır.
+
 **"Dil modeli yüklenirken uygulama kapandı".** Telefonun belleği o an
 yetmemiş olabilir (diğer uygulamaları kapatıp yeniden dene). Art arda iki kez
 olursa uygulama yapay zekayı kapatır ve soruları kitaplardan arayarak
 cevaplamaya devam eder; Ayarlar → Yapay zeka → **Dil modelini yeniden dene**
 ile tekrar açabilirsin.
+
+**Tarama sırasında telefon ısınıyor ya da program taramanın sonunda kapanıyor
+(özellikle iPhone 12 mini).** Bu sürümde fotoğraf iyileştirme işleri sınırlandı.
+Yine olursa Ayarlar → Sınav → **Fotoğraf iyileştirme: Kapalı** seç. İyileştirme
+hiç yapılmaz; yapay zeka fotoğrafı genelde yine okur. Ardından günlüğü gönder:
+tarama sırasında her 5 saniyede bellek durumu yazılır.
+
+**Yerel model cevap vermiyor.** Ayarlar → Yapay zeka → *Yerel model* kartının
+altındaki satıra bak. "model kurulu değil" yazıyorsa model paketi bu uygulamaya
+kurulmamıştır (tam, Sınav ve Eğitim sürümleri ayrı uygulamalardır; paket her
+birine ayrı kurulur). "internet ve öteki modeller çalışırken sorulmaz" yazıyorsa
+sıra *Yalnız ötekilere ulaşılamazsa* seçilidir; yerel modelin cevabını görmek için
+*İlk sırada* ya da *Yalnız yerel model* seç.
 
 **Yapay zeka yavaş, telefon ısınıyor.** Ayarlar'da *Cevap uzunluğu: Kısa* seç
 veya *Yapay zeka açıklasın*'ı kapat (alıntı modu çok hafiftir). Uygulama

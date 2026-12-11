@@ -417,7 +417,9 @@ class RenderQueue {
     _running++;
     final f = _work(shot.jpeg);
     shot.rendered = f;
-    f.then((jpeg) => shot.jpeg = jpeg, onError: (Object _) {}).whenComplete(() {
+    f.then<void>((jpeg) {
+      shot.jpeg = jpeg;
+    }, onError: (Object _) {}).whenComplete(() {
       shot.rendered = null;
       _running--;
       _done[shot]?.complete();

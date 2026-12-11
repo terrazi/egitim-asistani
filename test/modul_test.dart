@@ -67,14 +67,37 @@ void main() {
     expect(find.text('Eğitim'), findsOneWidget);
     expect(find.byType(MainShell), findsNothing, reason: 'modül seçilmeden hiçbir bölüm açılmaz');
 
+    expect(find.byType(NavigationBar), findsNothing, reason: 'Sesli Kontrol düzeni: alt menü yok');
+    expect(find.byKey(const Key('home-ayarlar')), findsOneWidget, reason: 'sağ üstte Ayarlar');
+
     await tester.tap(find.text('Sınav'));
     await settle(tester);
-    expect(find.text('Soru Çöz'), findsWidgets);
-    expect(find.text('Ana ekran'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('link-ask')), 400, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Soru Çöz'), findsWidgets, reason: 'Sınav ana ekranının altında Soru Çöz satırı');
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byKey(const Key('nav-ayarlar')), findsOneWidget, reason: 'Sınav ana ekranında sağ üstte Ayarlar');
     expect(find.text('Öğrenme'), findsNothing, reason: 'Sınav modülünde Eğitim bölümleri yoktur');
     expect(MainShell.openExams, 1);
+    expect(MainShell.active.value, 'sinav');
 
-    await tester.tap(find.text('Ana ekran'));
+    // Soru Çöz satırı -> Soru Çöz ekranı; sol üstteki geri tuşu ana ekrana döndürür
+    await tester.tap(find.byKey(const Key('link-ask')));
+    await settle(tester);
+    expect(MainShell.active.value, 'ask');
+    expect(find.byKey(const Key('nav-ayarlar')), findsNothing, reason: 'Ayarlar yalnız ana ekranda');
+    await tester.tap(find.byType(BackButton).last);
+    await settle(tester);
+    expect(MainShell.active.value, 'sinav');
+    // sağ üstteki Ayarlar -> Ayarlar ekranı, geri -> ana ekran
+    await tester.tap(find.byKey(const Key('nav-ayarlar')));
+    await settle(tester);
+    expect(MainShell.active.value, 'ayarlar');
+    await tester.tap(find.byType(BackButton).last);
+    await settle(tester);
+    expect(MainShell.active.value, 'sinav');
+
+    // ana ekranda geri: bölüm seçimine dönülür
+    await tester.tap(find.byType(BackButton).last);
     await settle(tester);
     expect(find.byType(MainShell), findsNothing);
     expect(MainShell.openExams, 0);
@@ -84,7 +107,11 @@ void main() {
     expect(find.text('Kitaplarım'), findsWidgets);
     expect(find.text('Bilgi Bankası'), findsWidgets);
     expect(find.text('Soru Çöz'), findsNothing, reason: 'Eğitim modülünde Sınav bölümü yoktur');
+    expect(find.byType(LearnScreen), findsNothing, reason: 'ekranlar ilk açılışlarında kurulur');
+    await tester.tap(find.byKey(const Key('link-learn')));
+    await settle(tester);
     expect(find.byType(LearnScreen), findsOneWidget);
+    expect(MainShell.active.value, 'learn');
 
     await tester.pumpWidget(const SizedBox());
   });

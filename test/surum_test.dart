@@ -3,11 +3,13 @@ import 'dart:io';
 import 'package:egitim_asistani/app_services.dart';
 import 'package:egitim_asistani/core/edition.dart';
 import 'package:egitim_asistani/sinav/shortcuts.dart';
-import 'package:egitim_asistani/ui/ask_screen.dart';
+import 'package:egitim_asistani/ui/egitim_home.dart';
+import 'package:egitim_asistani/ui/exam_screen.dart';
 import 'package:egitim_asistani/ui/learn_screen.dart';
 import 'package:egitim_asistani/ui/main_shell.dart';
 import 'package:egitim_asistani/ui/module_home.dart';
 import 'package:egitim_asistani/ui/settings_screen.dart';
+import 'package:egitim_asistani/ui/shell_nav.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,8 +44,12 @@ void main() {
     }
   }
 
-  List<String> navLabels(WidgetTester tester) =>
-      [for (final d in tester.widgetList<NavigationDestination>(find.byType(NavigationDestination))) d.label];
+  /// Ana ekrandaki satırların (öteki ekranlar) adları.
+  List<String> links(WidgetTester tester) => [
+        for (final r in tester.widgetList<IosRow>(find.byWidgetPredicate(
+            (w) => w is IosRow && w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('link-'))))
+          r.title,
+      ];
 
   test('sürüm sabitleri tutarlı', () {
     expect(['tam', 'sinav', 'egitim'], contains(kEdition));
@@ -69,22 +75,25 @@ void main() {
       return;
     }
     expect(find.byType(MainShell), findsOneWidget, reason: 'tek bölümlü sürüm doğrudan o bölümü açar');
-    final labels = navLabels(tester);
+    expect(find.byType(NavigationBar), findsNothing, reason: 'Sesli Kontrol düzeni: alt menü yok');
+    expect(find.byKey(const Key('nav-ayarlar')), findsOneWidget, reason: 'ana ekranda sağ üstte Ayarlar');
+    final scroll = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.byKey(const Key('b-quit')), 400, scrollable: scroll);
+    final labels = links(tester);
     if (kSinav) {
-      expect(labels, ['Sınav', 'Soru Çöz', 'Ayarlar', 'Ana ekran']);
+      // Eski Sesli Kontrol: Sınav ekranı ana ekrandır; Soru Çöz ana ekranın altındaki satırdan açılır
+      expect(find.byType(ExamScreen), findsOneWidget);
+      expect(labels, ['Soru Çöz']);
       expect(find.byType(LearnScreen), findsNothing);
     } else {
-      // Eski Eğitim Asistanı: Asistan, Kitaplarım, Bilgi Bankası, Ayarlar (+ birleştirmede eklenen Öğrenme)
-      expect(labels, ['Asistan', 'Öğrenme', 'Kitaplarım', 'Bilgi Bankası', 'Ayarlar', 'Ana ekran']);
-      expect(find.byType(AskScreen), findsOneWidget);
+      // Eski Eğitim Asistanı'nın bölümleri: Asistan, Kitaplarım, Bilgi Bankası (+ birleştirmede eklenen Öğrenme)
+      expect(find.byType(EgitimHome), findsOneWidget);
+      expect(labels, ['Asistan', 'Öğrenme', 'Kitaplarım', 'Bilgi Bankası']);
       expect(find.text('Sınav'), findsNothing);
     }
-    // "Ana ekran": yalnız bu sürümün bölüm kartı
-    await tester.tap(find.text('Ana ekran'));
-    await settle(tester);
-    expect(find.byType(MainShell), findsNothing);
-    expect(find.text(kAppName), findsOneWidget);
-    expect(find.text(kSinav ? 'Eğitim' : 'Sınav'), findsNothing, reason: 'öteki bölümün kartı yoktur');
+    // tek bölümlü sürümde bölüm seçimine dönülmez; koruma düğmeleri ana ekranda
+    expect(find.byKey(const Key('b-lock')), findsOneWidget);
+    expect(find.text(kSinav ? 'Eğitim' : 'Sınav'), findsNothing, reason: 'öteki bölüm yoktur');
     await tester.pumpWidget(const SizedBox());
   });
 

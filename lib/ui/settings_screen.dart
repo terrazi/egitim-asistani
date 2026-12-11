@@ -29,6 +29,7 @@ import 'model_test_screen.dart';
 import 'setup_screen.dart';
 import 'sources_screen.dart';
 import 'widgets.dart';
+import 'shell_nav.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.services});
@@ -187,6 +188,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: ShellNav.leadingOf(context),
         title: const Text('Ayarlar'),
         actions: [IconButton(tooltip: 'Cihazları yenile', onPressed: _loadDevices, icon: const Icon(Icons.refresh))],
       ),
@@ -1361,7 +1363,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onToggle: () => setState(() => _open = open ? null : h.title),
             children: group,
           ))
-          ..add(const SizedBox(height: 12));
+          ..add(const SizedBox(height: 10));
       } else {
         out.addAll(group);
       }
@@ -1472,7 +1474,8 @@ class _Sub extends StatelessWidget {
       );
 }
 
-/// Dokununca açılıp kapanan ayar kartı: simge, başlık, kısa açıklama; açıkken içindeki ayarlar.
+/// Dokununca açılıp kapanan ayar bölümü (eski iPhone Sesli Kontrol'ün Ayarlar'ı gibi): beyaz yuvarlak köşeli kutu, kalın başlık,
+/// sağda ok; biri açılınca öteki kapanır, açılışta hepsi kapalıdır.
 class _FoldCard extends StatelessWidget {
   const _FoldCard({required this.header, required this.open, required this.onToggle, required this.children});
   final _Header header;
@@ -1485,35 +1488,42 @@ class _FoldCard extends StatelessWidget {
     final theme = Theme.of(context);
     final sub = header.subtitle;
     return Card(
+      key: ValueKey('foldcard-${header.title}'),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            onTap: onToggle,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(children: [
-                IconBadge(icon: header.icon),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(header.title, style: theme.textTheme.titleMedium),
-                      if (sub != null)
-                        Text(sub, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                    ],
+          Semantics(
+            button: true,
+            expanded: open,
+            child: InkWell(
+              key: ValueKey('fold-${header.title}'),
+              onTap: onToggle,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(header.title, style: theme.textTheme.titleMedium),
+                        if (sub != null) Text(sub, style: theme.textTheme.bodySmall),
+                      ],
+                    ),
                   ),
-                ),
-                Icon(open ? Icons.expand_less : Icons.expand_more, color: theme.colorScheme.onSurfaceVariant),
-              ]),
+                  AnimatedRotation(
+                    turns: open ? 0.25 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                ]),
+              ),
             ),
           ),
           if (open) ...[
-            const Divider(),
+            const Divider(height: 0.5),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
             ),
           ],

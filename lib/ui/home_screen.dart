@@ -10,6 +10,7 @@ import '../rag/index_store.dart';
 import 'main_shell.dart';
 import 'reader_screen.dart';
 import 'widgets.dart';
+import 'shell_nav.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.services, this.onOpenAssistant});
@@ -157,7 +158,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final ready = books.where((d) => d.status == 'ready').length;
     final concepts = s.index.conceptCount();
     return Scaffold(
-      appBar: AppBar(title: const Text('Kitaplarım')),
+      appBar: AppBar(leading: ShellNav.leadingOf(context), title: const Text('Kitaplarım')),
       body: Column(
         children: [
           if (s.modelProblem != null)

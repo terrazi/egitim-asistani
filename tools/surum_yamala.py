@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Derlemeden önce uygulamayı seçilen sürüme ayarlar: ad, uygulama kimliği, iPhone kestirme dönüş adresi.
+"""Derlemeden önce uygulamayı seçilen sürüme ayarlar: ad, uygulama kimliği, simge, iPhone kestirme dönüş adresi.
 
 Kullanım: python3 tools/surum_yamala.py tam|sinav|egitim [android|ios]
 Aynı projede art arda çalıştırılabilir (her çağrı bir öncekinin ayarını değiştirir). Dart tarafı `--dart-define=SURUM=...` ile
@@ -10,6 +10,7 @@ derlenir (lib/core/edition.dart).
 - egitim: "Eğitim Asistanım Eğitim", kimlik sonuna .egitim
 """
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -20,6 +21,12 @@ SCHEMES = {"tam": "egitimasistanim", "sinav": "egitimasistanimsinav", "egitim": 
 
 def suffix(edition):
     return "" if edition == "tam" else "." + edition
+
+
+def icons(edition):
+    """Sürümün simge klasörü: tam -> tools/simge (açık kitap ve yıldız), sinav -> tools/simge_sinav (kalem),
+    egitim -> tools/simge_egitim (yeşil zeminde açık kitap)."""
+    return ROOT / "tools" / ("simge" if edition == "tam" else "simge_" + edition)
 
 
 def android(edition):
@@ -37,7 +44,10 @@ def android(edition):
         end = g.find("\n", m.end())
         g = g[:end] + '\n        applicationIdSuffix = "%s"' % suffix(edition) + g[end:]
     kts.write_text(g, encoding="utf-8")
-    print("Android: %s (%s)" % (NAMES[edition], suffix(edition) or "asıl kimlik"))
+    src = icons(edition) / "android" / "res"
+    if src.exists():
+        shutil.copytree(src, ROOT / "android/app/src/main/res", dirs_exist_ok=True)
+    print("Android: %s (%s), simge: %s" % (NAMES[edition], suffix(edition) or "asıl kimlik", src.parent.parent.name))
 
 
 def ios(edition):
@@ -58,7 +68,16 @@ def ios(edition):
 
     pbx = re.sub(r"(PRODUCT_BUNDLE_IDENTIFIER = )([^;]+);", fix, pbx)
     pbx_path.write_text(pbx, encoding="utf-8")
-    print("iPhone: %s (%s, %s://)" % (NAMES[edition], suffix(edition) or "asıl kimlik", SCHEMES[edition]))
+    src = icons(edition) / "ios"
+    dst = ROOT / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
+    copied = 0
+    if src.exists() and dst.exists():
+        for target in dst.glob("*.png"):
+            if (src / target.name).exists():
+                shutil.copyfile(src / target.name, target)
+                copied += 1
+    print("iPhone: %s (%s, %s://), simge: %s (%d dosya)" % (NAMES[edition], suffix(edition) or "asıl kimlik", SCHEMES[edition],
+                                                         src.parent.name, copied))
 
 
 def main():

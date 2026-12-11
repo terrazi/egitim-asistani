@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:egitim_asistani/app_services.dart';
 import 'package:egitim_asistani/ui/app_theme.dart';
 import 'package:egitim_asistani/ui/engines_screen.dart';
+import 'package:egitim_asistani/ui/main_shell.dart';
+import 'package:egitim_asistani/ui/module_home.dart';
 import 'package:egitim_asistani/ui/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -11,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Ayarlar ekranı dar telefonda (iPhone 12 mini: 375 × 812 nokta): bütün kartlar açılır, taşan satır (sarı-siyah şerit) aranır ve
+/// Ana ekranlar, Ayarlar ve yapay zeka ekranı dar telefonda (iPhone 12 mini: 375 × 812 nokta): bütün kartlar açılır, taşan satır (sarı-siyah şerit) aranır ve
 /// sayfa sayfa ekran görüntüsü alınır (ekran_goruntuleri/; derleme sunucusu sürüme "ekran-goruntuleri.zip" olarak ekler).
 /// Yazı büyüklüğü 1,0 ve 1,3 (telefonda büyük yazı) denenir. Taşma bulunursa yeri yazdırılır ve sınama başarısız olur.
 void main() {
@@ -61,42 +63,60 @@ void main() {
     }
   }
 
-  /// Bütün katlanır kartları ve açılır başlıkları açar (her birine bir kez dokunur).
-  Future<void> expandAll(WidgetTester tester) async {
+  /// Bütün açılır başlıkları (ExpansionTile) açar (her birine bir kez dokunur).
+  Future<void> expandTiles(WidgetTester tester) async {
     final tapped = <Element>{};
-    Future<bool> tapOne() async {
-      // Ayarlar'ın katlanır kartları: kapalıyken "aşağı ok" simgesi, açılınca "yukarı ok"
-      final folds = find.byIcon(Icons.expand_more, skipOffstage: false);
-      final foldCount = folds.evaluate().length;
-      for (var i = 0; i < foldCount; i++) {
-        final icon = folds.at(i);
-        if (find.ancestor(of: icon, matching: find.byType(ExpansionTile)).evaluate().isNotEmpty) continue;
-        final e = icon.evaluate().first;
-        if (!tapped.add(e)) continue;
-        await tester.ensureVisible(icon);
-        await tester.pump();
-        await tester.tap(icon, warnIfMissed: false);
-        await frames(tester);
-        return true;
-      }
+    for (var n = 0; n < 200; n++) {
       final tiles = find.byType(ExpansionTile, skipOffstage: false);
-      final tileCount = tiles.evaluate().length;
-      for (var i = 0; i < tileCount; i++) {
-        final e = tiles.at(i).evaluate().first;
-        if (!tapped.add(e)) continue;
-        final header = find.descendant(of: tiles.at(i), matching: find.byType(ListTile)).first;
-        await tester.ensureVisible(header);
-        await tester.pump();
-        await tester.tap(header, warnIfMissed: false);
-        await frames(tester);
-        return true;
+      Finder? next;
+      for (var i = 0; i < tiles.evaluate().length; i++) {
+        if (tapped.add(tiles.at(i).evaluate().first)) {
+          next = tiles.at(i);
+          break;
+        }
       }
-      return false;
+      if (next == null) return;
+      final header = find.descendant(of: next, matching: find.byType(ListTile)).first;
+      await tester.ensureVisible(header);
+      await tester.pump();
+      await tester.tap(header, warnIfMissed: false);
+      await frames(tester);
     }
+  }
 
-    for (var n = 0; n < 300; n++) {
-      if (!await tapOne()) return;
+  /// Ayarlar'ın katlanır bölümleri (biri açılınca öteki kapanır): her biri sırayla açılır ve açıkken sayfa sayfa çekilir.
+  Future<int> shootFolds(WidgetTester tester, GlobalKey key, String name) async {
+    bool isFold(Widget w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('fold-');
+    final titles = [
+      for (final e in find.byWidgetPredicate(isFold, skipOffstage: false).evaluate())
+        (e.widget.key! as ValueKey<String>).value.substring(5),
+    ];
+    var pages = 0;
+    for (final title in titles) {
+      final header = find.byKey(ValueKey('fold-$title'), skipOffstage: false);
+      await tester.ensureVisible(header);
+      await tester.pump();
+      await tester.tap(header, warnIfMissed: false);
+      await frames(tester);
+      final card = find.byKey(ValueKey('foldcard-$title'), skipOffstage: false);
+      final pos = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      final view = tester.getRect(find.byType(Scrollable).first);
+      // kartın başı ekranın başına
+      pos.jumpTo((pos.pixels + tester.getRect(card).top - view.top - 8).clamp(0, pos.maxScrollExtent).toDouble());
+      await frames(tester, 2);
+      final safe = title.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+      for (var page = 1; page <= 12; page++) {
+        await shoot(tester, key, '${name}_${safe}_$page');
+        pages++;
+        if (tester.getRect(card).bottom <= view.bottom || pos.pixels >= pos.maxScrollExtent - 1) break;
+        pos.jumpTo((pos.pixels + 680).clamp(0, pos.maxScrollExtent).toDouble());
+        await frames(tester, 2);
+      }
+      // kapat (sonraki açılınca zaten kapanır; son bölüm de kapansın)
+      await tester.ensureVisible(header);
+      await tester.pump();
     }
+    return pages;
   }
 
   Future<void> shoot(WidgetTester tester, GlobalKey key, String name) async {
@@ -127,7 +147,7 @@ void main() {
   }
 
   for (final scale in const [1.0, 1.3]) {
-    for (final screen in const ['ayarlar', 'yapay_zeka']) {
+    for (final screen in const ['ana', 'sinav', 'egitim', 'ayarlar', 'yapay_zeka']) {
       testWidgets('dar ekranda ($screen, yazı ${scale}x) taşan satır yok; ekran görüntüleri', (tester) async {
         await tester.runAsync(loadFonts);
         tester.view.physicalSize = const Size(750, 1624);
@@ -148,6 +168,13 @@ void main() {
           final s = await services(tester);
           final key = GlobalKey();
           final theme = AppTheme.light();
+          final Widget home = switch (screen) {
+            'ana' => ModuleHome(services: s),
+            'sinav' => MainShell(services: s, mode: ShellMode.sinav),
+            'egitim' => MainShell(services: s, mode: ShellMode.egitim),
+            'ayarlar' => SettingsScreen(services: s),
+            _ => EnginesScreen(services: s),
+          };
           await tester.pumpWidget(RepaintBoundary(
             key: key,
             child: MaterialApp(
@@ -155,12 +182,19 @@ void main() {
               theme: theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'Roboto')),
               builder: (c, child) =>
                   MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)), child: child!),
-              home: screen == 'ayarlar' ? SettingsScreen(services: s) : EnginesScreen(services: s),
+              home: home,
             ),
           ));
           await frames(tester, 8);
-          await expandAll(tester);
-          final pages = await shootPages(tester, key, '${screen}_${scale == 1.0 ? '100' : '130'}');
+          final tag = '${screen}_${scale == 1.0 ? '100' : '130'}';
+          var pages = 0;
+          if (screen == 'ayarlar') {
+            pages = await shootPages(tester, key, '${tag}_kapali');
+            pages += await shootFolds(tester, key, tag);
+          } else {
+            if (screen == 'yapay_zeka') await expandTiles(tester);
+            pages = await shootPages(tester, key, tag);
+          }
           debugPrint('EKRAN: $screen yazı $scale: $pages sayfa, ${overflows.length} taşma');
           for (final o in overflows) {
             debugPrint('TAŞMA ($screen, $scale): $o');

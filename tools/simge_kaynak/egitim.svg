@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2FCB8E"/><stop offset="0.55" stop-color="#109368"/><stop offset="1" stop-color="#05493A"/></linearGradient>
+    <radialGradient id="vig" cx="0.5" cy="0.4" r="0.78"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.32"/></radialGradient>
+    <linearGradient id="cover" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F29A2E"/><stop offset="1" stop-color="#C9650C"/></linearGradient>
+    <linearGradient id="cover2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC24D"/><stop offset="1" stop-color="#E8901A"/></linearGradient>
+    <linearGradient id="pl" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#DCE3EE"/><stop offset="0.18" stop-color="#F7F9FC"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
+    <linearGradient id="pr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#DCE3EE"/><stop offset="0.18" stop-color="#F7F9FC"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/><rect width="1024" height="1024" fill="url(#vig)"/>
+  <!-- gölge -->
+  <path d="M150 360 C300 330 430 350 512 400 C594 350 724 330 874 360 L874 780 C724 752 594 770 512 820 C430 770 300 752 150 780 Z" fill="#000" opacity="0.35" filter="url(#sh)" transform="translate(10 30)"/>
+  <!-- kapak (iki katman) -->
+  <path d="M132 376 C292 344 430 366 512 418 C594 366 732 344 892 376 L892 806 C732 780 594 796 512 846 C430 796 292 780 132 806 Z" fill="url(#cover)"/>
+  <path d="M150 364 C300 334 432 354 512 404 C592 354 724 334 874 364 L874 788 C724 762 592 778 512 826 C432 778 300 762 150 788 Z" fill="url(#cover2)"/>
+  <!-- sayfa kenarları -->
+  <path d="M168 350 C310 322 436 342 512 392 L512 808 C436 760 310 746 168 772 Z" fill="#E9EEF5"/>
+  <path d="M856 350 C714 322 588 342 512 392 L512 808 C588 760 714 746 856 772 Z" fill="#E9EEF5"/>
+  <!-- açık sayfalar -->
+  <path d="M182 330 C318 302 440 322 512 374 L512 790 C440 742 318 728 182 754 Z" fill="url(#pl)"/>
+  <path d="M842 330 C706 302 584 322 512 374 L512 790 C584 742 706 728 842 754 Z" fill="url(#pr)"/>
+  <!-- satırlar -->
+  <g fill="none" stroke="#B9C4D6" stroke-width="16" stroke-linecap="round">
+    <path d="M236 404 C320 390 400 398 456 422"/><path d="M236 464 C320 450 400 458 456 482"/><path d="M236 524 C320 510 400 518 456 542"/>
+    <path d="M236 584 C320 570 400 578 456 602"/><path d="M236 644 C300 634 352 638 392 650"/>
+    <path d="M788 404 C704 390 624 398 568 422"/><path d="M788 464 C704 450 624 458 568 482"/><path d="M788 524 C704 510 624 518 568 542"/>
+    <path d="M788 584 C704 570 624 578 568 602"/><path d="M788 644 C724 634 672 638 632 650"/>
+  </g>
+  <!-- orta çizgi -->
+  <path d="M512 374 L512 790" stroke="#C3CEDF" stroke-width="6"/>
+  <!-- kurdele ayraç -->
+  <path d="M600 330 L600 470 L626 446 L652 470 L652 322 C634 322 616 325 600 330 Z" fill="#E0413A"/>
+</svg>

@@ -5,6 +5,7 @@ import '../rag/index_store.dart';
 import 'main_shell.dart';
 import 'mistakes_screen.dart';
 import 'widgets.dart';
+import 'shell_nav.dart';
 
 /// "Bilgi Bankası": kitaplardan çıkarılan kavram ve tanımlar ile kullanıcının
 /// öğrettiği bilgiler. Buradan yeni bilgi öğretilebilir, yanlış öğrenilen
@@ -167,6 +168,7 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
+        leading: ShellNav.leadingOf(context),
         title: const Text('Bilgi Bankası'),
         actions: [
           TextButton.icon(

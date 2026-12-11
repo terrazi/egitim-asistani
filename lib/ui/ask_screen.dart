@@ -24,6 +24,7 @@ import '../rag/sure_vote.dart';
 import 'camera_screen.dart';
 import 'main_shell.dart' show MainShell;
 import 'widgets.dart';
+import 'shell_nav.dart';
 
 enum _Phase { idle, listening, decoding, thinking }
 
@@ -725,7 +726,8 @@ class _AskScreenState extends State<AskScreen> {
     final mode = s.settings.interactionMode; // sesli | goruntulu | hibrit
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sınav · Soru Çöz'),
+        leading: ShellNav.leadingOf(context),
+        title: const Text(kSinav ? 'Soru Çöz' : 'Asistan'),
         actions: [
           IconButton(
             tooltip: _conversation ? 'Sohbet modu açık' : 'Sohbet modu kapalı',

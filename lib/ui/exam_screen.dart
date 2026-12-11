@@ -8,6 +8,7 @@ import '../app_services.dart';
 import '../camera/camera_source.dart';
 import '../camera/lookcam_battery.dart';
 import '../camera/lookcam_camera_source.dart';
+import '../core/edition.dart';
 import '../core/system_channel.dart';
 import '../rag/cloud_engines.dart';
 import '../audio/stt_service.dart';
@@ -20,7 +21,9 @@ import '../sinav/jpeg_pdf.dart';
 import '../sinav/question_spotter.dart';
 import '../sinav/shortcuts.dart';
 import 'app_guard.dart';
+import 'egitim_home.dart' show GuardGroup, ModelPackNotice;
 import 'main_shell.dart';
+import 'shell_nav.dart';
 import 'widgets.dart';
 
 /// Sınav ekranı (Windows programındaki Sınav bölümüyle aynı düzen ve aynı komutlar):
@@ -832,9 +835,11 @@ class _ExamScreenState extends State<ExamScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
+        leading: ShellNav.leadingOf(context),
         title: const Text('Sınav'),
         actions: [
           IconButton(tooltip: 'Ekranı kilitle', icon: const Icon(Icons.lock_outline), onPressed: AppGuard.lock),
+          ...ShellNav.actionsOf(context),
         ],
       ),
       body: ListenableBuilder(
@@ -851,13 +856,14 @@ class _ExamScreenState extends State<ExamScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (kSingleModule) ModelPackNotice(services: s),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(_flow.status, style: theme.textTheme.titleMedium),
+                      Text(_flow.status, style: theme.textTheme.titleLarge),
                       if (scanning)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
@@ -1139,6 +1145,10 @@ class _ExamScreenState extends State<ExamScreen> {
                     ],
                   ),
                 ),
+              const SizedBox(height: 22),
+              // Sesli Kontrol düzeni: bölümün öteki ekranları (Soru Çöz) ana ekranın altındaki satırlardan açılır
+              const ShellLinks(),
+              if (kSingleModule) GuardGroup(services: s),
             ],
           );
         },

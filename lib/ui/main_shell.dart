@@ -2,30 +2,34 @@ import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../core/edition.dart';
-import 'app_theme.dart';
 import 'ask_screen.dart';
 import 'concepts_screen.dart';
+import 'egitim_home.dart';
 import 'exam_screen.dart';
 import 'home_screen.dart';
 import 'learn_screen.dart';
 import 'settings_screen.dart';
+import 'shell_nav.dart';
 
-/// "Eğitim Asistanım"ın iki ayrı modülü. Ana ekrandan (ModuleHome) seçilir.
+/// "Eğitim Asistanım"ın iki ayrı modülü. Tam sürümde ana ekrandan (ModuleHome) seçilir.
 enum ShellMode { sinav, egitim }
 
-/// Bir modülün içi: alt menüden o modülün bölümleri. Bölümler arasında geçince
-/// açık sohbet ve okuma korunur (IndexedStack). Son düğme ("Ana ekran") bölüm
-/// seçimine döner. Her bölüm kendi rengiyle görünür (Sınav mavi, Eğitim yeşil).
-///  - Sınav : Sınav (seri tarama) · Soru Çöz · Ayarlar
-///  - Eğitim: Öğrenme · Kitaplarım · Bilgi Bankası · Ayarlar
+/// Bir modülün içi, eski iPhone "Sesli Kontrol" düzeninde: alt menü yok; modülün tek ana ekranı vardır, sağ üstte "Ayarlar".
+/// Öteki ekranlar ana ekrandaki satırlardan açılır, sol üstteki geri tuşu (ya da telefonun geri hareketi) ana ekrana döndürür.
+/// Ekranlar arasında geçince açık sohbet ve okuma korunur (IndexedStack); bir ekran ilk açılışında kurulur.
+///  - Sınav : Sınav (ana ekran: Sesli Kontrol) · Soru Çöz · Ayarlar
+///  - Eğitim: Eğitim (ana ekran: liste) · Öğrenme · Kitaplarım · Bilgi Bankası · Ayarlar
+///  - Yalnız Eğitim sürümü: Eğitim (ana ekran) · Asistan · Öğrenme · Kitaplarım · Bilgi Bankası · Ayarlar
 class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.services, this.mode = ShellMode.egitim, this.initialIndex = 0});
   final AppServices services;
   final ShellMode mode;
+
+  /// Açılışta gösterilecek ekranın sırası (0: ana ekran).
   final int initialIndex;
 
-  /// Görünen bölümün kimliği (ask / learn / kitaplar / kavram / ayarlar).
-  /// Bölümler kendi kimliği görününce kendini tazeler.
+  /// Görünen ekranın kimliği (sinav / ask / egitim / learn / kitaplar / kavram / ayarlar).
+  /// Ekranlar kendi kimliği görününce kendini tazeler.
   static final ValueNotifier<String> active = ValueNotifier<String>('');
 
   /// Şu an açık olan Sınav modülü sayısı (zamanlayıcı, Sınav zaten açıksa yeniden açmaz).
@@ -36,57 +40,59 @@ class MainShell extends StatefulWidget {
 }
 
 class _Section {
-  const _Section(this.id, this.icon, this.selectedIcon, this.label, this.child);
+  const _Section(this.id, this.icon, this.label, this.subtitle, this.build);
   final String id;
   final IconData icon;
-  final IconData selectedIcon;
   final String label;
-  final Widget child;
+  final String subtitle;
+  final Widget Function() build;
 }
 
 class _MainShellState extends State<MainShell> {
   late final List<_Section> _sections = _build();
+  late final List<Widget?> _built = List<Widget?>.filled(_sections.length, null);
   late int _index = widget.initialIndex.clamp(0, _sections.length - 1).toInt();
+  late final List<ShellLink> _links = [
+    for (final t in _sections.skip(1))
+      if (t.id != 'ayarlar') ShellLink(t.id, t.label, t.icon, t.subtitle),
+  ];
+
+  bool get _exam => kSinav && (widget.mode == ShellMode.sinav || !kEgitim);
 
   List<_Section> _build() {
     final s = widget.services;
-    final settings = _Section('ayarlar', Icons.tune_outlined, Icons.tune, 'Ayarlar', SettingsScreen(services: s));
+    final settings = _Section('ayarlar', Icons.tune_outlined, 'Ayarlar', '', () => SettingsScreen(services: s));
     // Sürüm (lib/core/edition.dart): yalnız Eğitim sürümünde Sınav ekranı derlemeye hiç girmez, yalnız Sınav sürümünde Eğitim
     // ekranları girmez (koşullar sabit).
-    if (kSinav && (widget.mode == ShellMode.sinav || !kEgitim)) {
+    if (_exam) {
       return [
-        _Section('sinav', Icons.document_scanner_outlined, Icons.document_scanner, 'Sınav', ExamScreen(services: s)),
-        _Section('ask', Icons.fact_check_outlined, Icons.fact_check, 'Soru Çöz', AskScreen(services: s)),
+        _Section('sinav', Icons.document_scanner_outlined, 'Sınav', '', () => ExamScreen(services: s)),
+        _Section('ask', Icons.fact_check_outlined, 'Soru Çöz', 'Soruyu yaz, söyle ya da fotoğrafını çek; yapay zeka çözsün',
+            () => AskScreen(services: s)),
         settings,
       ];
     }
     if (kEgitim && !kSinav) {
-      // Yalnız Eğitim sürümü: eski Eğitim Asistanı'nın düzeni (Asistan, Kitaplarım, Bilgi Bankası) ve Öğrenme
+      // Yalnız Eğitim sürümü: eski Eğitim Asistanı'nın bölümleri (Asistan, Kitaplarım, Bilgi Bankası) ve Öğrenme
       return [
-        _Section('ask', Icons.forum_outlined, Icons.forum, 'Asistan', AskScreen(services: s)),
-        _Section('learn', Icons.school_outlined, Icons.school, 'Öğrenme', LearnScreen(services: s)),
-        _Section(
-          'kitaplar',
-          Icons.library_books_outlined,
-          Icons.library_books,
-          'Kitaplarım',
-          HomeScreen(services: s, onOpenAssistant: () => _select(0)),
-        ),
-        _Section('kavram', Icons.psychology_outlined, Icons.psychology, 'Bilgi Bankası', ConceptsScreen(services: s)),
+        _Section('egitim', Icons.school_outlined, 'Eğitim', '', () => EgitimHome(services: s)),
+        _Section('ask', Icons.forum_outlined, 'Asistan', 'Soru sor; kitaplarından ve yapay zekadan cevap al', () => AskScreen(services: s)),
+        _Section('learn', Icons.school_outlined, 'Öğrenme', 'Yapay zeka sana soru sorsun, yanlışını açıklasın',
+            () => LearnScreen(services: s)),
+        _Section('kitaplar', Icons.library_books_outlined, 'Kitaplarım', 'Kitap ve notlarını ekle, oku',
+            () => HomeScreen(services: s, onOpenAssistant: () => _open('ask'))),
+        _Section('kavram', Icons.psychology_outlined, 'Bilgi Bankası', 'Öğrettiğin bilgiler', () => ConceptsScreen(services: s)),
         settings,
       ];
     }
     if (kEgitim) {
       return [
-        _Section('learn', Icons.school_outlined, Icons.school, 'Öğrenme', LearnScreen(services: s)),
-        _Section(
-          'kitaplar',
-          Icons.library_books_outlined,
-          Icons.library_books,
-          'Kitaplarım',
-          HomeScreen(services: s, onOpenAssistant: _openExam),
-        ),
-        _Section('kavram', Icons.psychology_outlined, Icons.psychology, 'Bilgi Bankası', ConceptsScreen(services: s)),
+        _Section('egitim', Icons.school_outlined, 'Eğitim', '', () => EgitimHome(services: s)),
+        _Section('learn', Icons.school_outlined, 'Öğrenme', 'Yapay zeka sana soru sorsun, yanlışını açıklasın',
+            () => LearnScreen(services: s)),
+        _Section('kitaplar', Icons.library_books_outlined, 'Kitaplarım', 'Kitap ve notlarını ekle, oku',
+            () => HomeScreen(services: s, onOpenAssistant: _openExam)),
+        _Section('kavram', Icons.psychology_outlined, 'Bilgi Bankası', 'Öğrettiğin bilgiler', () => ConceptsScreen(services: s)),
         settings,
       ];
     }
@@ -97,55 +103,52 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     MainShell.active.value = _sections[_index].id;
-    if (kSinav && widget.mode == ShellMode.sinav) MainShell.openExams++;
+    if (widget.mode == ShellMode.sinav && _exam) MainShell.openExams++;
   }
 
   @override
   void dispose() {
-    if (widget.mode == ShellMode.sinav && MainShell.openExams > 0) MainShell.openExams--;
+    if (widget.mode == ShellMode.sinav && _exam && MainShell.openExams > 0) MainShell.openExams--;
     super.dispose();
   }
 
-  /// Eğitim modülünden "asistana sor": Sınav modülü (Soru Çöz) açılır (tam sürüm; yalnız Eğitim sürümünde Asistan sekmesi açılır).
+  /// Eğitim modülünden "asistana sor": Sınav modülü (Soru Çöz) açılır (tam sürüm; yalnız Eğitim sürümünde Asistan ekranı açılır).
   void _openExam() {
     if (!kSinav) return;
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => MainShell(services: widget.services, mode: ShellMode.sinav)),
+      MaterialPageRoute<void>(builder: (_) => MainShell(services: widget.services, mode: ShellMode.sinav, initialIndex: 1)),
     );
   }
 
-  void _select(int i) {
-    if (i >= _sections.length) {
-      // "Ana ekran": bölüm seçimine dön.
-      Navigator.of(context).popUntil((r) => r.isFirst);
-      return;
-    }
+  void _open(String id) {
+    final i = _sections.indexWhere((t) => t.id == id);
+    if (i < 0) return;
     setState(() => _index = i);
     MainShell.active.value = _sections[i].id;
   }
 
+  void _back() => _open(_sections.first.id);
+
   @override
   Widget build(BuildContext context) {
-    final color = kSinav && (widget.mode == ShellMode.sinav || !kEgitim) ? AppTheme.sinav : AppTheme.egitim;
-    return Theme(
-      data: AppTheme.module(Theme.of(context).brightness, color),
-      child: Scaffold(
-        body: IndexedStack(
+    final current = _sections[_index].id;
+    _built[_index] ??= _sections[_index].build();
+    return PopScope(
+      // Ana ekran dışındayken telefonun geri hareketi ana ekrana döndürür
+      canPop: _index == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: ShellNav(
+        current: current,
+        mainId: _sections.first.id,
+        links: _links,
+        open: _open,
+        back: _back,
+        child: IndexedStack(
           index: _index,
-          children: [for (final t in _sections) t.child],
+          children: [for (final w in _built) w ?? const SizedBox.shrink()],
         ),
-        // Klavye açıkken alt menü gizlenir (yazı alanı daralmasın).
-        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
-            ? null
-            : NavigationBar(
-                selectedIndex: _index,
-                onDestinationSelected: _select,
-                destinations: [
-                  for (final t in _sections)
-                    NavigationDestination(icon: Icon(t.icon), selectedIcon: Icon(t.selectedIcon), label: t.label),
-                  const NavigationDestination(icon: Icon(Icons.grid_view_outlined), label: 'Ana ekran'),
-                ],
-              ),
       ),
     );
   }
