@@ -55,7 +55,7 @@ LLMS = {
     "guclu": ("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_0.gguf", "Qwen3.5 4B", "Apache-2.0"),
     # Programın 4.672 açıklamalı sorusuyla eğitilmiş 2B (tools/egitim/egit_modal.py: Modal'da A100, 2 tur, LoRA;
     # önem matrisli Q4_0). Samsung ve iPhone'a aynı paket. Eğitimde görülmemiş 116 deneme sorusunda 69 → 88 doğru.
-    "egitimli": (f"{GH_REPO}/releases/download/egitimli-model", "Qwen3.5-2B-egitimli-gpu-Q4_0.gguf", "Qwen3.5 2B (eğitimli)",
+    "egitimli": (f"{GH_REPO}/releases/download/egitimli-model", "Qwen3.5-2B-egitimli-son-Q4_0.gguf", "Qwen3.5 2B (eğitimli)",
                  "Apache-2.0"),
     # Eğitim zincirinin küçük denemesi (yalnız ölçüm için)
     "egitimli-deneme": (f"{GH_REPO}/releases/download/egitimli-model", "Qwen3.5-2B-egitimli-deneme-Q4_0.gguf",

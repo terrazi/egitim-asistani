@@ -56,7 +56,7 @@ jobs:
       - name: Modelleri indir
         run: |
           case "${{ inputs.yapay_zeka }}" in
-            egitimli) F=Qwen3.5-2B-egitimli-gpu-Q4_0.gguf ;;
+            egitimli) F=Qwen3.5-2B-egitimli-son-Q4_0.gguf ;;
             egitimli-deneme) F=Qwen3.5-2B-egitimli-deneme-Q4_0.gguf ;;
             *) F= ;;
           esac
