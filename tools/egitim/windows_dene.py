@@ -66,24 +66,47 @@ def clean_answers(raw, expected=None):
 # ------------------------------------------------------------------------------------------------
 
 
-def chat(url, system, user):
+def chat(url, system, user, max_tokens=160, temperature=0.1, grammar=None):
     body = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "max_tokens": 160, "temperature": 0.1, "stream": False, "chat_template_kwargs": {"enable_thinking": False}}
+            "max_tokens": max_tokens, "temperature": temperature, "stream": False, "chat_template_kwargs": {"enable_thinking": False}}
+    if grammar:
+        body["grammar"] = grammar
     req = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=600) as r:
         obj = json.load(r)
     return obj["choices"][0]["message"]["content"] or ""
 
 
+MODE = "eski"
+
+
 def main() -> None:
+    global MODE
     url, name, files = sys.argv[1], sys.argv[2], sys.argv[3:]
+    if files and files[0] in ("eski", "secenek"):
+        MODE, files = files[0], files[1:]
+    name = f"{name} · {'seçenek seçenek (6.4)' if MODE == 'secenek' else 'eski istem (6.3)'}"
     rows = [json.loads(l) for f in files for l in open(f, encoding="utf-8") if l.strip()]
     ok = fmt = 0
     t0 = time.time()
     samples = []
+    import local_exam as LE  # Windows 6.4 sk/local_exam.py ile aynı dosya
     for i, r in enumerate(rows, 1):
-        raw = chat(url, EXAM_SYSTEM, exam_prompt(f"{i}. {r['soru']}"))
-        clean = clean_answers(raw, i)
+        text = f"{i}. {r['soru']}"
+        if MODE == "secenek":
+            qs = LE.split_questions(text)
+            raw, clean = "", ""
+            if len(qs) == 1 and qs[0][0] == i and 2 <= len(qs[0][2]) <= 5:
+                n, stem, opts = qs[0]
+                system, user, neg = LE.prompt(stem, opts)
+                heads = sum(len(LE.line_head(t)) // 2 + 3 for _, t in opts)
+                raw = chat(url, system, user, max_tokens=min(900, 40 + heads + 58 * len(opts)), temperature=0.2,
+                           grammar=LE.grammar(opts))
+                letter = LE.answer(raw, opts, neg)
+                clean = f"Soru {i}, {letter}" if letter else ""
+        else:
+            raw = chat(url, EXAM_SYSTEM, exam_prompt(text))
+            clean = clean_answers(raw, i)
         m = re.fullmatch(rf"Soru {i}, ([A-E])", clean)
         if m:
             fmt += 1

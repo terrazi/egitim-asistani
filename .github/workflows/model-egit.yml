@@ -98,7 +98,7 @@ jobs:
     # [egitim-windows:gercek] ya da [egitim-windows:deneme]: Windows programının istemiyle hazır ve eğitilen modeli karşılaştırır
     if: contains(github.event.head_commit.message, '[egitim-windows:')
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       GH_TOKEN: ${{ github.token }}
       MSG: ${{ github.event.head_commit.message }}
@@ -125,7 +125,9 @@ jobs:
             llama.cpp/build/bin/llama-server -m $m.gguf --host 127.0.0.1 --port 8090 -c 4096 -t 4 --jinja > server-$m.log 2>&1 &
             P=$!
             for i in $(seq 1 120); do curl -sf http://127.0.0.1:8090/health > /dev/null && break; sleep 2; done
-            python tools/egitim/windows_dene.py http://127.0.0.1:8090 "$m" deneme/sinav/sorular.jsonl deneme/sinav2/sorular.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+            for k in secenek eski; do
+              python tools/egitim/windows_dene.py http://127.0.0.1:8090 "$m" $k deneme/sinav/sorular.jsonl deneme/sinav2/sorular.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+            done
             kill $P; wait $P 2>/dev/null || true
           done
 
