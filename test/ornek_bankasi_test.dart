@@ -67,7 +67,7 @@ void main() {
     // ignore: avoid_print
     print('havuz çözümleri: $sayisal sayısal, $mantik mantık, $sozel sözel');
     expect(sayisal, greaterThanOrEqualTo(600));
-    expect(mantik, 63);
+    expect(mantik, greaterThanOrEqualTo(1063)); // 63 + "ALES Sözel Mantık (yeni)" 1000
     // Sınama: sorunun kendisi (numarası farklı olsa da) örnek olarak gösterilmez; uygulamada gösterilir
     final bank = ExampleBank([])..poolItems = items;
     final it = items.firstWhere((i) => i.solution.startsWith('BİLİNMEYEN:'));
