@@ -228,8 +228,11 @@ jobs:
         env:
           MSG: ${{ github.event.head_commit.message }}
         run: |
-          # [egitim-gpu] → 2 tur; [egitim-gpu:3] → 3 tur (dosya adına tur sayısı eklenir)
-          if [[ "$MSG" =~ \[egitim-gpu:([0-9])\] ]]; then
+          # [egitim-gpu] → 2 tur; [egitim-gpu:3] → 3 tur (dosya adına tur sayısı eklenir);
+          # [egitim-gpu:2:son] → 2 tur, dosya adı Qwen3.5-2B-egitimli-son-Q4_0.gguf
+          if [[ "$MSG" =~ \[egitim-gpu:([0-9]):([a-z0-9-]+)\] ]]; then
+            echo "turlar=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"; echo "ad=Qwen3.5-2B-egitimli-${BASH_REMATCH[2]}-Q4_0.gguf" >> "$GITHUB_OUTPUT"
+          elif [[ "$MSG" =~ \[egitim-gpu:([0-9])\] ]]; then
             echo "turlar=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"; echo "ad=Qwen3.5-2B-egitimli-gpu${BASH_REMATCH[1]}-Q4_0.gguf" >> "$GITHUB_OUTPUT"
           else
             echo "turlar=2" >> "$GITHUB_OUTPUT"; echo "ad=Qwen3.5-2B-egitimli-gpu-Q4_0.gguf" >> "$GITHUB_OUTPUT"
