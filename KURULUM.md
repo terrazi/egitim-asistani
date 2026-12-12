@@ -8,8 +8,14 @@ konuşma tanıma, Türkçe ve İngilizce ses, dil modeli ve anlam araması) ve i
 
 | Telefon | Uygulama | Model paketi |
 | --- | --- | --- |
-| Samsung Galaxy S25 FE | `egitim-asistani.apk` | `egitim-asistani-modeller-samsung.tar.001`, `.002`, … (parçaların **hepsi**, ~3 GB; güçlü Qwen3.5 4B) |
-| iPhone 12 mini | `egitim-asistani-iphone.ipa` | `egitim-asistani-modeller-iphone.tar` ya da `.tar.001`, `.002`, … (parçalıysa **hepsi**, ~1,8 GB; dengeli Qwen3.5 2B) |
+| Samsung Galaxy S25 FE | `egitim-asistani.apk` | `egitim-asistani-modeller-egitimli.tar` (parçalıysa `.001`, `.002`, … **hepsi**; ~1,8 GB) |
+| iPhone 12 mini | `egitim-asistani-iphone.ipa` | aynı paket: `egitim-asistani-modeller-egitimli.tar` |
+
+Paketteki dil modeli, programın 4.672 açıklamalı sorusuyla **eğitilmiş Qwen3.5 2B**'dir; iki telefonda ve
+Windows'ta aynı model çalışır. Eğitimde hiç görülmemiş 116 deneme sorusunda eğitilmemiş 2B 69, eğitilmiş 2B
+88 soruyu doğru çözdü (sayısalda en büyük artış). Boyutu eski 2B ile aynıdır (dil modeli ~1,2 GB), bellek
+kuralları değişmedi. Eski paketler (`-samsung` 4B, `-iphone` 2B) telefonda kuruluysa çalışmaya devam eder;
+yeni paket Ayarlar → *Model paketini değiştir / yeniden kur* ile kurulur.
 
 Kütüphane paketleri (iki telefonda da aynı):
 
@@ -69,7 +75,7 @@ ister. Bunu ücretsiz **Sideloadly** yapar.
    → Apple kimliğin → **Güven**.
 5. **Model paketini iPhone'a kopyala:** iTunes'ta (ya da Apple Aygıtları'nda)
    iPhone → **Dosya Paylaşımı / Dosyalar** → **Eğitim Asistanım** →
-   `egitim-asistani-modeller-iphone.tar` dosyasını (parçalıysa hepsini) bu
+   `egitim-asistani-modeller-egitimli.tar` dosyasını (parçalıysa hepsini) bu
    alana sürükle. Kopyalama birkaç dakika sürer.
    *(Alternatif: dosyayı iCloud Drive'a koyup iPhone'da Dosyalar uygulamasıyla
    indirmek.)*
@@ -307,8 +313,10 @@ Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Sor
     birkaç dakika sürebilir. **Ayarlar → Hızlı çözüm** açılırsa cevap yaklaşık
     2,5 kat hızlı gelir, doğruluk biraz düşer (denemede 33/40). iPhone'daki
     2B modelde hızlı çözüm zaten açıktır (denemede 27/40, sayısal ve mantıkta
-    zayıf). **Soru çözerken derin düşün** daha da yavaştır; çok zor sorularda
-    dene.
+    zayıf). **Eğitilmiş 2B** (yeni model paketi) aynı 40 soruluk zor denemede
+    32/40 (sayısal 9/13), 44 soruluk denemede 36/44, kişisel ders sorularında
+    20/32 doğru çözdü (aynı gün aynı kodla eğitilmemiş 2B: 22, 30, 17). **Soru çözerken derin düşün**
+    daha da yavaştır; çok zor sorularda dene.
 - **Yalnız emin olduklarını cevapla** (Ayarlar → Yapay zeka → *Telefondaki model*): küçük model yanlış cevapta da emin
   konuşur; bu ayar güveni dışarıdan ölçer. Test sorusu şıkların yerleri kaydırılarak 3 (ya da 5) kez çözülür; ayardaki kadar
   çözümde aynı şık çıkmazsa *"Emin değilim: 3 çözümün 2 tanesinde B çıktı. Bu soruyu bırakıyorum."* denir. Cevap çözüm sayısı

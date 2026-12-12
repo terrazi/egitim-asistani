@@ -130,7 +130,7 @@ jobs:
           done
 
   veri:
-    if: contains(github.event.head_commit.message, '[egitim-veri]') || contains(github.event.head_commit.message, '[egitim]') || contains(github.event.head_commit.message, '[egitim-dene]') || contains(github.event.head_commit.message, '[egitim-gpu]')
+    if: contains(github.event.head_commit.message, '[egitim-veri]') || contains(github.event.head_commit.message, '[egitim]') || contains(github.event.head_commit.message, '[egitim-dene]') || contains(github.event.head_commit.message, '[egitim-gpu')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
@@ -182,7 +182,7 @@ jobs:
 
   gpu:
     needs: veri
-    if: contains(github.event.head_commit.message, '[egitim-gpu]')
+    if: contains(github.event.head_commit.message, '[egitim-gpu')
     runs-on: ubuntu-latest
     timeout-minutes: 330
     env:
@@ -204,10 +204,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: egitim-verisi
+      - name: Kaç tur
+        id: tur
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          # [egitim-gpu] → 2 tur; [egitim-gpu:3] → 3 tur (dosya adına tur sayısı eklenir)
+          if [[ "$MSG" =~ \[egitim-gpu:([0-9])\] ]]; then
+            echo "turlar=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"; echo "ad=Qwen3.5-2B-egitimli-gpu${BASH_REMATCH[1]}-Q4_0.gguf" >> "$GITHUB_OUTPUT"
+          else
+            echo "turlar=2" >> "$GITHUB_OUTPUT"; echo "ad=Qwen3.5-2B-egitimli-gpu-Q4_0.gguf" >> "$GITHUB_OUTPUT"
+          fi
       - name: Eğitim (Modal, ekran kartı)
         run: |
           pip install -q modal
-          modal run tools/egitim/egit_modal.py --veri egitim.jsonl --cikti gpu
+          modal run tools/egitim/egit_modal.py --veri egitim.jsonl --cikti gpu --turlar ${{ steps.tur.outputs.turlar }}
       - uses: actions/upload-artifact@v4
         with:
           name: gpu-parca
@@ -218,7 +229,7 @@ jobs:
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           pip install -q -U transformers safetensors huggingface_hub numpy sentencepiece protobuf
       - name: Modele ekle, GGUF'a çevir, sürüme yükle
-        run: tools/egitim/son.sh gpu Qwen3.5-2B-egitimli-gpu-Q4_0.gguf
+        run: tools/egitim/son.sh gpu "${{ steps.tur.outputs.ad }}"
 
   tur1:
     needs: veri
