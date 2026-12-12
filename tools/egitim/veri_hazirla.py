@@ -203,12 +203,14 @@ def math_target(r: dict, answer: str) -> str | None:
     if len(lines) != 4 or not lines["BİLİNMEYEN"].startswith("x = "):
         return None
     unk = lines["BİLİNMEYEN"][4:]
+    if len(unk) > 80:
+        # biçim kuralı en çok 80 karakter: sözcük sınırında kısaltılır, açık parantez kapatılır
+        cut = unk[:78]
+        cut = cut[: max(cut.rfind(" "), cut.rfind(";"), cut.rfind(","))].rstrip(" ,;:(")
+        cut += ")" * max(0, cut.count("(") - cut.count(")"))
+        unk = cut
     if not (2 <= len(unk) <= 80):
-        unk = fit(unk)[:80].rstrip(" ,;(")
-        if unk.count("(") > unk.count(")"):
-            unk += ")"
-        if len(unk) > 80 or len(unk) < 2:
-            return None
+        return None
     eq = lines["DENKLEM"]
     if eq.count("=") < 1:
         return None
