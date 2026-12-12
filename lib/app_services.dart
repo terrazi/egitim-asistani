@@ -749,7 +749,7 @@ class AppServices {
         // yükleme sırasında kapandıysa işlemciyle denenir. Android'de Vulkan cihaza göre
         // yanlış metin üretebildiği için işlemci kullanılır.
         gpu: Platform.isIOS && loadGuard.crashes(LlamaLlmEngine.guardName) == 0,
-      );
+      )..makeRoom = _makeRoomForLlm;
     }
     answerer.llm = llm;
     solver.llm = llm;
@@ -807,6 +807,14 @@ class AppServices {
     if (l == null || !l.loaded || l.busy || localBusy.value) return;
     debugPrint('[bellek] Sinav kamerasi icin dil modeli birakiliyor');
     await _safe(l.release());
+  }
+
+  /// Dil modeli açılırken bellek sınırdaysa: boştaki anlam modeli bırakılır (gerekince yeniden yüklenir).
+  Future<void> _makeRoomForLlm() async {
+    final e = semanticEmbedder;
+    if (e == null || !e.loaded || e.busy) return;
+    debugPrint('[bellek] dil modeline yer acmak icin anlam modeli birakiliyor');
+    await _safe(e.release());
   }
 
   Future<void> releaseModels() async {

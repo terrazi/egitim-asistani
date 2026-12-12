@@ -82,37 +82,79 @@ class LlamaLlmEngine implements LlmEngine {
   int get context => _context > 0 ? _context : contextSize;
   int _context = 0;
 
-  /// Telefon: model açılmadan önce boş belleğe bakılır (Android: sistemin boş belleği; iPhone: programın kapatılmadan
-  /// kullanabileceği bellek, os_proc_available_memory). Bellek sınırdaysa bağlam 2048'e iner (yarı bellek); çok azsa model hiç
-  /// açılmaz — yoksa telefon programı cevabın ortasında kapatıyordu (Android: "BELLEK YETMEDİ"; iPhone: sistemin bellek sınırı).
-  Future<int> _fitContext() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return contextSize;
-    int? free;
+  /// Model açılmadan önce bellek sınırdaysa çağrılır: program öteki modelleri (ör. anlam modeli) bırakıp yer açar.
+  Future<void> Function()? makeRoom;
+
+  /// Android'de modeli açmak için gereken en az boş bellek payı (model dosyasının üstüne): hesaplama arabellekleri, bağlam ve
+  /// Android'in programı kapatmadan bıraktığı pay. Samsung günlüğü (12.12.2026): 2292 MB boşken Qwen3.5 4B (2463 MB) açıldı,
+  /// yarım dakika sonra "BELLEK YETMEDİ" ile kapandı.
+  static const androidHeadroomMb = 400;
+
+  /// Bu paydan azsa bağlam 2048'e iner.
+  static const fullContextHeadroomMb = 1500;
+
+  /// Boş belleğe göre bağlam; null: model açılmamalı. Android'de model dosyası + [androidHeadroomMb] gerekir. iPhone'da
+  /// (os_proc_available_memory: programın kapatılmadan kullanabileceği bellek; okunan model dosyası buna sayılmaz) eski kural
+  /// geçerli: modelin yarısından azsa açılmaz.
+  static int? contextFor({required int freeMb, required int modelMb, required int contextSize, required bool android}) {
+    if (modelMb <= 0) return contextSize;
+    if (android ? freeMb < modelMb + androidHeadroomMb : freeMb < modelMb ~/ 2) return null;
+    if (contextSize > 2048 && freeMb < modelMb + fullContextHeadroomMb) return 2048;
+    return contextSize;
+  }
+
+  static Future<int?> _freeMb() async {
     try {
       final st = await SystemChannel.deviceStatus().timeout(const Duration(seconds: 2));
       final v = st['availRamMb'];
-      if (v is num && v > 0) free = v.toInt();
+      if (v is num && v > 0) return v.toInt();
     } catch (_) {}
+    return null;
+  }
+
+  /// Telefon: model açılmadan önce boş belleğe bakılır (Android: sistemin boş belleği; iPhone: programın kapatılmadan
+  /// kullanabileceği bellek). Sınırdaysa önce öteki modeller bırakılıp yeniden ölçülür ([makeRoom]); yine sınırdaysa bağlam
+  /// 2048'e iner; yetmiyorsa model hiç açılmaz ve neden söylenir — yoksa telefon programı cevabın ortasında kapatıyordu
+  /// (Android: "BELLEK YETMEDİ"; iPhone: sistemin bellek sınırı).
+  Future<int> _fitContext() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return contextSize;
+    var free = await _freeMb();
     if (free == null) return contextSize;
     var modelMb = 0;
     try {
       modelMb = File(modelPath).lengthSync() ~/ (1024 * 1024);
     } catch (_) {}
+    final android = Platform.isAndroid;
     debugPrint('[bellek] bos bellek $free MB, dil modeli $modelMb MB');
-    if (modelMb > 0 && free < modelMb ~/ 2) {
-      throw EngineError('Telefonun boş belleği yerel model için yetmiyor ($free MB). Açık uygulamaları kapatıp yeniden deneyin.');
+    var ctx = contextFor(freeMb: free, modelMb: modelMb, contextSize: contextSize, android: android);
+    final room = makeRoom;
+    if (room != null && (ctx == null || ctx < contextSize)) {
+      try {
+        await room();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      } catch (_) {}
+      final again = await _freeMb();
+      if (again != null && again > free) {
+        debugPrint('[bellek] yer acildi: bos bellek $again MB');
+        free = again;
+        ctx = contextFor(freeMb: free, modelMb: modelMb, contextSize: contextSize, android: android);
+      }
     }
-    if (contextSize > 2048 && free < modelMb + 1500) {
-      debugPrint('[bellek] bellek sinirda: baglam $contextSize yerine 2048');
-      return 2048;
+    if (ctx == null) {
+      final need = android ? modelMb + androidHeadroomMb : modelMb ~/ 2;
+      debugPrint('[bellek] dil modeli acilmadi: bos bellek $free MB, gereken $need MB');
+      throw EngineError('Telefonun boş belleği $displayName için yetmiyor ($free MB boş, en az $need MB gerekli). '
+          'Son uygulamalardan öteki uygulamaları kapatıp yeniden deneyin; sık oluyorsa model paketini "dengeli" (2B) '
+          'seçenekle hazırlayın.');
     }
-    return contextSize;
+    if (ctx < contextSize) debugPrint('[bellek] bellek sinirda: baglam $contextSize yerine $ctx');
+    return ctx;
   }
 
   Future<llama.LlamaEngine> _openOn(llama.ComputeDevice device) async {
-    final engine = llama.LlamaEngine(llama.LlamaBackend());
     final began = DateTime.now();
-    final ctx = await _fitContext();
+    final ctx = await _fitContext(); // bellek yetmiyorsa motor hiç kurulmadan durur
+    final engine = llama.LlamaEngine(llama.LlamaBackend());
     debugPrint('[bellek] dil modeli yukleniyor: $displayName ($device, $threads is parcacigi, baglam $ctx)');
     try {
       await engine.setModel(
@@ -183,7 +225,7 @@ class LlamaLlmEngine implements LlmEngine {
     // Bağlam penceresine sığdır (iPhone 12 mini gibi 4 GB telefonlarda bağlam
     // 2048): istem uzunluğu kabaca tahmin edilir (Türkçe ~3 karakter/token).
     final promptTokens = turns.fold<int>(0, (n, t) => n + t.text.length) ~/ 3 + 16 * turns.length;
-    final room = contextSize - promptTokens - 32;
+    final room = context - promptTokens - 32; // açık modelin bağlamı (bellek sınırdaysa 2048)
     if (maxTokens > room) maxTokens = math.max(64, room);
     if (thinkBudget > room - maxTokens) thinkBudget = room - maxTokens;
     if (thinkBudget < 128) thinkBudget = 0;
@@ -323,6 +365,13 @@ class LlamaEmbedder implements Embedder {
 
   llama.LlamaEngine? _engine;
   Future<llama.LlamaEngine>? _loading;
+  int _active = 0;
+
+  /// Model bellekte mi.
+  bool get loaded => _engine != null;
+
+  /// Yükleniyor ya da vektör hesaplıyor (bu sırada bellekten bırakılmaz).
+  bool get busy => _active > 0 || _loading != null;
 
   @override
   String get id => 'embeddinggemma-$dims';
@@ -383,6 +432,15 @@ class LlamaEmbedder implements Embedder {
   Future<Float32List> embedQuery(String query) => _embed('task: search result | query: $query');
 
   Future<Float32List> _embed(String input) async {
+    _active++;
+    try {
+      return await _embedText(input);
+    } finally {
+      _active--;
+    }
+  }
+
+  Future<Float32List> _embedText(String input) async {
     final engine = await _ensure();
     var text = input;
     for (var attempt = 0;; attempt++) {
