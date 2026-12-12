@@ -17,6 +17,8 @@ Future<void> main() async {
     AppLog.init((await getApplicationDocumentsDirectory()).path);
     final exits = await AppLog.exitReasons();
     if (exits.isNotEmpty) debugPrint('Android son kapanma: ${exits.first}');
+    final opened = await AppLog.launchSource();
+    if (opened != null) debugPrint('[açılış] $opened');
   } catch (_) {}
   MediaKit.ensureInitialized();
   await pdfrxFlutterInitialize();

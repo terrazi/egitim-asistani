@@ -15,6 +15,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.os.StatFs
 import android.provider.DocumentsContract
@@ -38,6 +39,9 @@ class MainActivity : FlutterActivity() {
     private var pendingPick: MethodChannel.Result? = null
     private var pendingPack: MethodChannel.Result? = null
     @Volatile private var packAcici: PaketAcici? = null
+
+    /** Programı kim açtı (günlük için): açan paket (ana ekran, Samsung Rutinler…), son uygulamalardan mı. */
+    @Volatile private var launchInfo: Map<String, Any> = emptyMap()
 
     @Volatile private var playToken = 0
     @Volatile private var activeTrack: AudioTrack? = null
@@ -69,6 +73,32 @@ class MainActivity : FlutterActivity() {
             } catch (_: Throwable) {
             }
             previous?.uncaughtException(t, e)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        recordLaunch(intent, if (savedInstanceState == null) "yeni" else "geri yuklendi")
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        recordLaunch(intent, "one getirildi")
+    }
+
+    /** Açan paket Activity.getReferrer'dan okunur (ör. com.sec.android.app.launcher = ana ekran,
+     *  com.samsung.android.app.routines = Modlar ve Rutinler). */
+    private fun recordLaunch(launch: Intent?, how: String) {
+        launchInfo = try {
+            val ref = referrer
+            mapOf(
+                "referrer" to (if (ref == null) "" else if (ref.scheme == "android-app") (ref.host ?: "") else ref.toString()),
+                "fromHistory" to (((launch?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0),
+                "action" to (launch?.action ?: ""),
+                "how" to how,
+            )
+        } catch (e: Exception) {
+            emptyMap()
         }
     }
 
@@ -128,6 +158,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "thermalLoad" -> result.success(thermalLoad())
                     "exitReasons" -> result.success(exitReasons())
+                    "launchInfo" -> result.success(launchInfo)
                     "listOutputs" -> result.success(listOutputs())
                     "deviceStatus" -> result.success(deviceStatus())
                     "playPcm" -> {

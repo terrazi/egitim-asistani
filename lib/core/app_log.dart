@@ -125,6 +125,38 @@ class AppLog {
         _ => 'bilinmiyor ($reason)',
       };
 
+  /// Programı kim açtı (Android; iPhone'da null): "ana ekrandan, elle (com.sec.android.app.launcher)" gibi.
+  static Future<String?> launchSource() async {
+    final m = await SystemChannel.launchInfo();
+    if (m.isEmpty) return null;
+    return describeLaunch(referrer: '${m['referrer'] ?? ''}', fromHistory: m['fromHistory'] == true, own: kPackageHint);
+  }
+
+  /// Paket adı bilinmeyen açanlar ayırt edilsin diye her zaman yazılır.
+  static String describeLaunch({required String referrer, required bool fromHistory, String own = ''}) {
+    final r = referrer.trim();
+    final String who;
+    if (fromHistory) {
+      who = 'son uygulamalardan, elle';
+    } else if (r == 'com.samsung.android.app.routines' || r.contains('routine')) {
+      who = 'Samsung Modlar ve Rutinler, otomatik';
+    } else if (r.contains('launcher') || r.endsWith('.home') || r == 'com.miui.home') {
+      who = 'ana ekrandan, elle';
+    } else if (r == 'com.android.systemui') {
+      who = 'bildirimden ya da sistem çubuğundan, elle';
+    } else if (r == 'android' || r.isEmpty) {
+      who = 'açan bilinmiyor (sistem)';
+    } else if (own.isNotEmpty && r.startsWith(own)) {
+      who = 'programın kendisi';
+    } else {
+      who = 'başka bir uygulama';
+    }
+    return '$who${r.isEmpty ? '' : ' ($r)'}';
+  }
+
+  /// Programın kendi paket adının başı (tam, Sınav ve Eğitim sürümleri aynı önekle başlar).
+  static const kPackageHint = 'com.ornek.egitim_asistani';
+
   /// Android'in son kapanma kayıtları, okunur metin olarak (en yenisi üstte).
   static Future<List<String>> exitReasons() async {
     try {

@@ -64,6 +64,17 @@ class SystemChannel {
     ];
   }
 
+  /// Programı kim açtı (Android): {referrer: açan paket, fromHistory: son uygulamalardan mı, action, how}. iPhone'da boş
+  /// (orada Kestirmeler otomasyonunun "Yeniden açılsın mı" sorusu zaten günlüğe yazılır).
+  static Future<Map<String, Object?>> launchInfo() async {
+    if (!Platform.isAndroid) return const {};
+    try {
+      return (await _ch.invokeMapMethod<String, Object?>('launchInfo')) ?? const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// Sesli raporlar için cihazın durumu: {battery: 0–100 | -1, charging: bool, lowPower: bool, availRamMb: int | -1,
   /// usedRamMb: int | -1, thermal: 0–3 | -1, outputs: [{name: String, type: speaker|wired|usb|bluetooth|other}]}.
   /// Yerel kod yanıt vermezse boş eşlem döner (rapor "okunamadı" der).

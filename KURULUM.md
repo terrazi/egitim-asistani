@@ -257,6 +257,7 @@ geri tuşu (ya da telefonun geri hareketi) bir önceki ekrana döndürür.
     `egitimasistanimsinav://` (Sınav Modülü), `egitimasistanimegitim://` (Eğitim Modülü).
   - **Samsung:** Ayarlar → Modlar ve Rutinler → Rutinler → **+** → *Eğer:* **Uygulama kapatıldı:** Eğitim Asistanım
     (ya da Sınav Modülü / Eğitim Modülü) (yoksa saat koşulu) → *Sonra:* **Uygulama aç:** aynı uygulama.
+    Rutin çalışınca günlükte "[açılış] Samsung Modlar ve Rutinler, otomatik" yazar; elle açınca "[açılış] ana ekrandan, elle".
 
 Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Soru Çöz** ekranıdır.
 
