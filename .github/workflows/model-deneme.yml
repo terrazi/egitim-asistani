@@ -20,6 +20,10 @@ on:
         type: choice
         options: [hayir, evet]
         default: hayir
+      dosya:
+        description: "(isteğe bağlı) 'egitimli-model' sürümünden denenecek GGUF dosyasının adı; verilirse dil modeli o olur"
+        type: string
+        default: ""
       baglam:
         description: "Bağlam (iPhone 12 mini: 2048, Samsung: 4096)"
         type: choice
@@ -61,6 +65,11 @@ jobs:
             gh release download egitimli-model -p "$F" -D .model_indirme --clobber
           fi
           python3 tools/modelleri_indir.py --yapay-zeka "${{ inputs.yapay_zeka }}" --hedef .modeller
+          if [ -n "${{ inputs.dosya }}" ]; then
+            gh release download egitimli-model -p "${{ inputs.dosya }}" -D .model_indirme --clobber
+            rm -f .modeller/llm.gguf && ln -s "$PWD/.model_indirme/${{ inputs.dosya }}" .modeller/llm.gguf
+            echo "${{ inputs.dosya }}" > .modeller/ad.txt
+          fi
 
       - name: PDF kitapları metne çevir
         run: |
@@ -135,8 +144,9 @@ jobs:
         if: always()
         run: |
           if [ -f deneme-raporu-dokum.json ]; then
-            cp deneme-raporu-dokum.json "dokum-${{ inputs.veri }}-${{ inputs.yapay_zeka }}-${{ github.run_id }}.json"
-            gh release upload veri-kaynaklari "dokum-${{ inputs.veri }}-${{ inputs.yapay_zeka }}-${{ github.run_id }}.json" --clobber
+            AD="${{ inputs.dosya }}"; AD="${AD%.gguf}"; AD="${AD:-${{ inputs.yapay_zeka }}}"
+            cp deneme-raporu-dokum.json "dokum-${{ inputs.veri }}-$AD-${{ github.run_id }}.json"
+            gh release upload veri-kaynaklari "dokum-${{ inputs.veri }}-$AD-${{ github.run_id }}.json" --clobber
           fi
 
       - name: Raporu yükle
