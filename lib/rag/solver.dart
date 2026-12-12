@@ -17,6 +17,7 @@ import 'dart:math' as math;
 import '../core/thermal_guard.dart';
 import '../core/turkish_text.dart';
 import 'answerer.dart';
+import 'cloud_engines.dart' show EngineError;
 import 'dictionary.dart';
 import 'example_bank.dart';
 import 'exam_domain.dart';
@@ -226,6 +227,15 @@ class QuestionSolver {
   /// Çözümlü örnek bankası (uygulamayla gelir).
   ExampleBank? examples;
 
+  /// Telefondaki modelin açık bağlamı (token; model gerekirse önce açılır). 0: bilinmiyor ya da sınır yok.
+  Future<int> Function()? contextLimit;
+
+  /// İstemin kabaca token sayısı (Türkçe ~3 karakter/token; motorun bağlama sığdırma hesabıyla aynı).
+  static int estimateTokens(List<ChatTurn> turns) => turns.fold<int>(0, (n, t) => n + t.text.length) ~/ 3 + 16 * turns.length;
+
+  /// Cevap için bağlamda ayrılan yer (beş şıkta satır satır değerlendirme yaklaşık 300–450 token).
+  static const answerRoom = 520;
+
   /// Hızlı çözüm (kısa bağlam): yöntem ve kullanıcının hata defteri verilir; konu notu,
   /// çözümlü örnek, son denetim cümlesi, kanıt önceliği satırı, sözel mantık koşul dili
   /// ve şıklardan gitme (ikinci model turu) yoktur. Ölçümde uzun bağlam küçük (2B)
@@ -312,9 +322,11 @@ class QuestionSolver {
       final answer = _wrap(checked.solution, ev.sources, lowConfidence: checked.low, note: checked.note);
       onSpeak?.call(answer.speechText);
       return answer;
-    } catch (_) {
+    } catch (e) {
+      // Neden de söylenir (ör. "Telefonun boş belleği … için yetmiyor"); yoksa kullanıcı neden cevap gelmediğini bilemiyordu.
+      final why = e is EngineError ? ' (${e.message})' : '';
       final a = _wrap(guess, ev.sources,
-          lowConfidence: true, note: 'Yapay zeka çalıştırılamadı; kitaptaki bilgilerle eşleştirerek tahmin edildi.');
+          lowConfidence: true, note: 'Yapay zeka çalıştırılamadı$why; kitaptaki bilgilerle eşleştirerek tahmin edildi.');
       if (run == _run) onSpeak?.call(a.speechText);
       return a;
     }
@@ -991,7 +1003,34 @@ Kurallar:
     return words.isEmpty ? '' : words.last;
   }
 
+  /// Bellek sınırdayken model 2048 bağlamla açılır: konu notu ve çözümlü örnekle istem bağlamı doldurunca cevaba yer kalmıyor,
+  /// cevap yarıda kesilip "cevap yok" sayılıyordu. O zaman bu soru kısa istemle (hızlı çözüm gibi) sorulur.
   Future<Solution> _aiSolve(
+    int run,
+    ParsedQuestion q,
+    _Evidence ev,
+    Solution guess,
+    LlmEngine engine,
+    bool deep,
+    void Function(Solution partial) onPartial, {
+    ExamDomain domain = ExamDomain.kitap,
+  }) async {
+    final limit = await (contextLimit?.call() ?? Future<int>.value(0));
+    if (!compact && limit > 0) {
+      final full = [ChatTurn(TurnRole.system, _system(domain)), ChatTurn(TurnRole.user, _userPrompt(q, ev, domain))];
+      if (estimateTokens(full) + answerRoom > limit) {
+        compact = true;
+        try {
+          return await _aiSolveWith(run, q, ev, guess, engine, deep, onPartial, domain: domain);
+        } finally {
+          compact = false;
+        }
+      }
+    }
+    return _aiSolveWith(run, q, ev, guess, engine, deep, onPartial, domain: domain);
+  }
+
+  Future<Solution> _aiSolveWith(
     int run,
     ParsedQuestion q,
     _Evidence ev,

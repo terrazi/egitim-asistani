@@ -62,19 +62,31 @@ class LoadGuard {
 
   /// [load] işlemini işaretle sarar.
   Future<T> run<T>(String name, Future<T> Function() load) async {
-    final m = _marker(name);
-    try {
-      m.writeAsStringSync('${DateTime.now().toIso8601String()}\n', flush: true);
-    } catch (_) {}
+    begin(name);
+    var ok = false;
     try {
       final r = await load();
-      reset(name);
+      ok = true;
       return r;
     } finally {
-      try {
-        if (m.existsSync()) m.deleteSync();
-      } catch (_) {}
+      end(name, ok: ok);
     }
+  }
+
+  /// İzlenen işin başı: işaret yazılır (iş bitmeden program kapanırsa bir sonraki açılışta sayılır).
+  void begin(String name) {
+    try {
+      _marker(name).writeAsStringSync('${DateTime.now().toIso8601String()}\n', flush: true);
+    } catch (_) {}
+  }
+
+  /// İzlenen işin sonu: işaret silinir; iş başardıysa kapanma sayacı sıfırlanır.
+  void end(String name, {bool ok = true}) {
+    if (ok) reset(name);
+    try {
+      final m = _marker(name);
+      if (m.existsSync()) m.deleteSync();
+    } catch (_) {}
   }
 
   void _write(String name, int n) {

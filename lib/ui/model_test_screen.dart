@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../app_services.dart';
 import '../core/system_channel.dart';
 import '../core/thermal_guard.dart';
+import '../rag/cloud_engines.dart' show EngineError;
 import '../rag/question_parser.dart';
 import '../rag/sure_vote.dart';
 
@@ -134,6 +135,21 @@ class _ModelTestScreenState extends State<ModelTestScreen> {
       _stop = false;
     });
     await SystemChannel.keepScreenOn(true);
+    // Model önce açılır: açılamazsa (ör. boş bellek yetmiyor) her soruya çarpı koymak yerine nedeni gösterilir.
+    try {
+      await s.solver.llm!.warmUp();
+    } catch (e) {
+      await SystemChannel.keepScreenOn(false);
+      if (!mounted) return;
+      setState(() => _running = false);
+      await _problem(e is EngineError ? e.message : 'Telefondaki dil modeli açılamadı: $e');
+      return;
+    }
+    if (_stop || !mounted) {
+      await SystemChannel.keepScreenOn(false);
+      if (mounted) setState(() => _running = false);
+      return;
+    }
     s.solver.examples?.skipSame = true; // sınanan sorunun kendisi örnek olarak gösterilmez (cevap sızmasın)
     final voter = SureVoter(s.solver);
     _voter = voter;
@@ -171,6 +187,15 @@ class _ModelTestScreenState extends State<ModelTestScreen> {
     final secs = done == 0 ? 0.0 : _rows.map((r) => r.seconds).reduce((a, b) => a + b) / done / runs;
     return plainScoreLine(done, correct, secs);
   }
+
+  Future<void> _problem(String message) => showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Sınama başlatılamadı'),
+          content: Text(message),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Tamam'))],
+        ),
+      );
 
   void _snack(String m) {
     if (!mounted) return;

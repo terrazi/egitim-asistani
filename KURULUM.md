@@ -320,6 +320,7 @@ Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Sor
   cevap verdiklerinin en az %90'ını doğru bilen en geniş ayar önerilir (**Önerilen ayarı kullan**). Sınama Hata defterine bir
   şey yazmaz. Uzun sürer: telefon şarjdayken çalıştır.
   Sınamada sorulan sorunun kendisi (numarası farklı olsa da) modele örnek olarak gösterilmez; sonuç gerçek başarıyı ölçer.
+  Model açılamazsa (ör. telefonun boş belleği yetmiyorsa) sınama başlamaz ve nedeni yazar.
 - **Örnek havuzu (açıklamalı çözümler):** yerel model bir soruyu çözerken programdaki en benzer çözümlü soruyu örnek alır.
   5.000 yeni sorunun 4.672'sinin çözümü bu havuzdadır: YDS–YÖKDİL 2.000 (İngilizce kısa akıl yürütme), ALES Sözel 1.937
   (Türkçe kısa akıl yürütme), 63 sözel mantık (mantık çözücüsü biçiminde), ALES Sayısal 672 (adım adım denklem).

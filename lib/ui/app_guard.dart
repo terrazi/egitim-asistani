@@ -61,6 +61,7 @@ class AppGuard {
     try {
       await s.settings.setReopenAllowed(false, reason: '"Programı kapat" ile bilerek kapatıldı');
       AppLog.add('[koruma] "Programı kapat" ile bilerek kapatıldı (yeniden açılmaz)');
+      s.loadGuard.clearMarkers(AppServices.guardedModels); // cevap yarıda kalsa da bellek kapanması sayılmaz
       AppLog.flush();
       await s.stopSpeaking();
     } catch (_) {}

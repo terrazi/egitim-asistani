@@ -85,23 +85,43 @@ class LlamaLlmEngine implements LlmEngine {
   /// Model açılmadan önce bellek sınırdaysa çağrılır: program öteki modelleri (ör. anlam modeli) bırakıp yer açar.
   Future<void> Function()? makeRoom;
 
-  /// Android'de modeli açmak için gereken en az boş bellek payı (model dosyasının üstüne): hesaplama arabellekleri, bağlam ve
-  /// Android'in programı kapatmadan bıraktığı pay. Samsung günlüğü (12.12.2026): 2292 MB boşken Qwen3.5 4B (2463 MB) açıldı,
-  /// yarım dakika sonra "BELLEK YETMEDİ" ile kapandı.
+  /// Android: bu kadar pay (model dosyasının üstüne) varsa model rahat açılır (bağlam 2048, olağan parti).
   static const androidHeadroomMb = 400;
 
   /// Bu paydan azsa bağlam 2048'e iner.
   static const fullContextHeadroomMb = 1500;
 
-  /// Boş belleğe göre bağlam; null: model açılmamalı. Android'de model dosyası + [androidHeadroomMb] gerekir. iPhone'da
-  /// (os_proc_available_memory: programın kapatılmadan kullanabileceği bellek; okunan model dosyası buna sayılmaz) eski kural
-  /// geçerli: modelin yarısından azsa açılmaz.
-  static int? contextFor({required int freeMb, required int modelMb, required int contextSize, required bool android}) {
-    if (modelMb <= 0) return contextSize;
-    if (android ? freeMb < modelMb + androidHeadroomMb : freeMb < modelMb ~/ 2) return null;
-    if (contextSize > 2048 && freeMb < modelMb + fullContextHeadroomMb) return 2048;
-    return contextSize;
+  /// Dar bellekte hesaplama arabelleğini küçültmek için istem 256'şar token işlenir (olağan: 512).
+  static const smallBatch = 256;
+
+  /// Önceki açılışta dil modeli yüklenirken ya da ilk cevabı üretirken program kapandıysa dar bellekte açılmaz (yalnız rahat
+  /// payla açılır).
+  bool cautious = false;
+
+  /// Boş belleğe göre ayar; null: model açılmamalı.
+  ///
+  /// Android (Samsung günlüğü, 12.12.2026, Qwen3.5 4B = 2463 MB): 2292 MB boşken açılan model yarım dakika sonra "BELLEK
+  /// YETMEDİ" ile kapandı; 2622 MB boşken çalıştı. Kural: model + 1500 MB → tam bağlam; model + 400 MB → bağlam 2048; en az
+  /// model kadar → bağlam 2048 ve küçük parti ([smallBatch]; [cautious] ise bu basamak yok); daha az → açılmaz.
+  /// iPhone (os_proc_available_memory: programın kapatılmadan kullanabileceği bellek; okunan model dosyası buna sayılmaz):
+  /// modelin yarısından azsa açılmaz, model + 1500 MB'tan azsa bağlam 2048.
+  static ({int context, bool small})? fitFor(
+      {required int freeMb, required int modelMb, required int contextSize, required bool android, bool cautious = false}) {
+    final short = contextSize > 2048 ? 2048 : contextSize;
+    if (modelMb <= 0) return (context: contextSize, small: false);
+    if (!android) {
+      if (freeMb < modelMb ~/ 2) return null;
+      return (context: freeMb < modelMb + fullContextHeadroomMb ? short : contextSize, small: false);
+    }
+    if (freeMb >= modelMb + fullContextHeadroomMb) return (context: contextSize, small: false);
+    if (freeMb >= modelMb + androidHeadroomMb) return (context: short, small: false);
+    if (!cautious && freeMb >= modelMb) return (context: short, small: true);
+    return null;
   }
+
+  /// [fitFor] açılmaz derse gereken en az boş bellek.
+  static int neededMb({required int modelMb, required bool android, bool cautious = false}) =>
+      android ? modelMb + (cautious ? androidHeadroomMb : 0) : modelMb ~/ 2;
 
   static Future<int?> _freeMb() async {
     try {
@@ -114,21 +134,23 @@ class LlamaLlmEngine implements LlmEngine {
 
   /// Telefon: model açılmadan önce boş belleğe bakılır (Android: sistemin boş belleği; iPhone: programın kapatılmadan
   /// kullanabileceği bellek). Sınırdaysa önce öteki modeller bırakılıp yeniden ölçülür ([makeRoom]); yine sınırdaysa bağlam
-  /// 2048'e iner; yetmiyorsa model hiç açılmaz ve neden söylenir — yoksa telefon programı cevabın ortasında kapatıyordu
-  /// (Android: "BELLEK YETMEDİ"; iPhone: sistemin bellek sınırı).
-  Future<int> _fitContext() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return contextSize;
+  /// 2048'e iner (gerekirse küçük partiyle); yetmiyorsa model hiç açılmaz ve neden söylenir — yoksa telefon programı cevabın
+  /// ortasında kapatıyordu (Android: "BELLEK YETMEDİ"; iPhone: sistemin bellek sınırı).
+  Future<({int context, bool small})> _fit() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return (context: contextSize, small: false);
     var free = await _freeMb();
-    if (free == null) return contextSize;
+    if (free == null) return (context: contextSize, small: false);
     var modelMb = 0;
     try {
       modelMb = File(modelPath).lengthSync() ~/ (1024 * 1024);
     } catch (_) {}
     final android = Platform.isAndroid;
-    debugPrint('[bellek] bos bellek $free MB, dil modeli $modelMb MB');
-    var ctx = contextFor(freeMb: free, modelMb: modelMb, contextSize: contextSize, android: android);
+    debugPrint('[bellek] bos bellek $free MB, dil modeli $modelMb MB${cautious ? ' (onceki kapanma: temkinli)' : ''}');
+    ({int context, bool small})? fit(int f) =>
+        fitFor(freeMb: f, modelMb: modelMb, contextSize: contextSize, android: android, cautious: cautious);
+    var got = fit(free);
     final room = makeRoom;
-    if (room != null && (ctx == null || ctx < contextSize)) {
+    if (room != null && (got == null || got.context < contextSize || got.small)) {
       try {
         await room();
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -137,37 +159,51 @@ class LlamaLlmEngine implements LlmEngine {
       if (again != null && again > free) {
         debugPrint('[bellek] yer acildi: bos bellek $again MB');
         free = again;
-        ctx = contextFor(freeMb: free, modelMb: modelMb, contextSize: contextSize, android: android);
+        got = fit(free);
       }
     }
-    if (ctx == null) {
-      final need = android ? modelMb + androidHeadroomMb : modelMb ~/ 2;
+    if (got == null) {
+      final need = neededMb(modelMb: modelMb, android: android, cautious: cautious);
       debugPrint('[bellek] dil modeli acilmadi: bos bellek $free MB, gereken $need MB');
       throw EngineError('Telefonun boş belleği $displayName için yetmiyor ($free MB boş, en az $need MB gerekli). '
           'Son uygulamalardan öteki uygulamaları kapatıp yeniden deneyin; sık oluyorsa model paketini "dengeli" (2B) '
           'seçenekle hazırlayın.');
     }
-    if (ctx < contextSize) debugPrint('[bellek] bellek sinirda: baglam $contextSize yerine $ctx');
-    return ctx;
+    if (got.context < contextSize || got.small) {
+      debugPrint('[bellek] bellek sinirda: baglam ${got.context}${got.small ? ', kucuk parti ($smallBatch)' : ''}');
+    }
+    return got;
   }
 
   Future<llama.LlamaEngine> _openOn(llama.ComputeDevice device) async {
     final began = DateTime.now();
-    final ctx = await _fitContext(); // bellek yetmiyorsa motor hiç kurulmadan durur
+    final fit = await _fit(); // bellek yetmiyorsa motor hiç kurulmadan durur
+    final ctx = fit.context;
     final engine = llama.LlamaEngine(llama.LlamaBackend());
-    debugPrint('[bellek] dil modeli yukleniyor: $displayName ($device, $threads is parcacigi, baglam $ctx)');
+    debugPrint('[bellek] dil modeli yukleniyor: $displayName ($device, $threads is parcacigi, baglam $ctx'
+        '${fit.small ? ', parti $smallBatch' : ''})');
     try {
       await engine.setModel(
         llama.LlamaModel(llama.ModelSource.path(modelPath)),
-        params: llama.ModelParams(
-          contextSize: ctx,
-          device: device,
-          numberOfThreads: threads,
-          numberOfThreadsBatch: threads,
-        ),
+        params: fit.small
+            ? llama.ModelParams(
+                contextSize: ctx,
+                device: device,
+                numberOfThreads: threads,
+                numberOfThreadsBatch: threads,
+                batchSize: smallBatch,
+                microBatchSize: smallBatch,
+              )
+            : llama.ModelParams(
+                contextSize: ctx,
+                device: device,
+                numberOfThreads: threads,
+                numberOfThreadsBatch: threads,
+              ),
       );
       _engine = engine;
       _context = ctx;
+      _proven = false;
       debugPrint('[bellek] dil modeli yuklendi (${DateTime.now().difference(began).inMilliseconds} ms)');
       return engine;
     } catch (e) {
@@ -179,6 +215,9 @@ class LlamaLlmEngine implements LlmEngine {
 
   @override
   Future<void> warmUp() => _ensure();
+
+  /// Açıldıktan sonra en az bir cevabı kapanmadan üretti mi.
+  bool _proven = false;
 
   bool _cancelled = false;
 
@@ -192,11 +231,21 @@ class LlamaLlmEngine implements LlmEngine {
     String? grammar,
   }) async* {
     _active++;
+    // Model açıldıktan sonraki ilk cevap da kapanma işaretiyle izlenir: Android programı modelin yüklenmesinden çok ilk cevabı
+    // üretirken bellek yetmeyince kapatıyor (Samsung günlüğü). Kapanırsa bir sonraki açılışta sayılır, model temkinli açılır.
+    final g = _proven ? null : guard;
+    g?.begin(guardName);
+    var ok = false;
     try {
       yield* _chat(turns,
           maxTokens: maxTokens, temperature: temperature, thinkBudget: thinkBudget, onThinking: onThinking, grammar: grammar);
+      ok = true;
     } finally {
       _active--;
+      if (g != null) {
+        g.end(guardName, ok: ok);
+        if (ok) _proven = true;
+      }
     }
   }
 

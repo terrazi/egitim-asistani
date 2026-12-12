@@ -722,11 +722,11 @@ class AppServices {
     final llmCrashes = loadGuard.crashes(LlamaLlmEngine.guardName);
     llmSuspended = m.hasLlm && llmCrashes >= 2;
     if (llmSuspended) {
-      modelWarning = 'Dil modeli yüklenirken uygulama $llmCrashes kez kapandı; telefonun belleği yetmiyor olabilir. '
+      modelWarning = 'Dil modeli yüklenirken ya da cevap üretirken uygulama $llmCrashes kez kapandı; telefonun belleği yetmiyor olabilir. '
           'Sorular şimdilik yapay zeka olmadan, kitaplardan arayarak cevaplanıyor. '
           'Ayarlar > Yapay zeka > "Dil modelini yeniden dene".';
     } else if (llmCrashes == 1) {
-      modelWarning = 'Dil modeli geçen sefer yüklenirken uygulama kapandı. Yeniden denenecek; '
+      modelWarning = 'Dil modeli geçen sefer yüklenirken ya da cevap üretirken uygulama kapandı. Yeniden, daha temkinli denenecek; '
           'tekrar olursa yapay zeka kapatılır, kitap araması çalışmaya devam eder.';
     }
     if (m.hasLlm && !llmSuspended) {
@@ -749,10 +749,19 @@ class AppServices {
         // yükleme sırasında kapandıysa işlemciyle denenir. Android'de Vulkan cihaza göre
         // yanlış metin üretebildiği için işlemci kullanılır.
         gpu: Platform.isIOS && loadGuard.crashes(LlamaLlmEngine.guardName) == 0,
-      )..makeRoom = _makeRoomForLlm;
+      )
+        ..makeRoom = _makeRoomForLlm
+        ..cautious = llmCrashes >= 1;
     }
     answerer.llm = llm;
     solver.llm = llm;
+    // Bağlam modelin açılışında belleğe göre belirlenir (2048 olabilir): çözücü istemi buna göre kısaltır.
+    solver.contextLimit = () async {
+      final e = llm;
+      if (e == null) return 0;
+      await e.warmUp();
+      return e.context;
+    };
     applySolveMode();
 
     final embedCrashes = loadGuard.crashes(LlamaEmbedder.guardName);
