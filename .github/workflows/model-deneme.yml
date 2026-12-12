@@ -9,7 +9,7 @@ on:
       yapay_zeka:
         description: "Dil modeli: egitimli (programın sorularıyla eğitilmiş 2B) · dengeli (eğitilmemiş 2B) · guclu (4B) · hafif"
         type: choice
-        options: [dengeli, egitimli, guclu, hafif]
+        options: [dengeli, egitimli, egitimli-deneme, guclu, hafif]
         default: dengeli
       veri:
         description: "Deneme verisi klasörü (deneme/ altında): ornek veya kullanici · 'ekran' yazılırsa yalnızca ekran görüntüleri üretilir"
@@ -51,9 +51,14 @@ jobs:
 
       - name: Modelleri indir
         run: |
-          if [ "${{ inputs.yapay_zeka }}" = "egitimli" ]; then
+          case "${{ inputs.yapay_zeka }}" in
+            egitimli) F=Qwen3.5-2B-egitimli-Q4_0.gguf ;;
+            egitimli-deneme) F=Qwen3.5-2B-egitimli-deneme-Q4_0.gguf ;;
+            *) F= ;;
+          esac
+          if [ -n "$F" ]; then
             mkdir -p .model_indirme
-            gh release download egitimli-model -p "Qwen3.5-2B-egitimli-Q4_0.gguf" -D .model_indirme --clobber
+            gh release download egitimli-model -p "$F" -D .model_indirme --clobber
           fi
           python3 tools/modelleri_indir.py --yapay-zeka "${{ inputs.yapay_zeka }}" --hedef .modeller
 

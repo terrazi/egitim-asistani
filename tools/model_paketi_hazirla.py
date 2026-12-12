@@ -56,6 +56,9 @@ LLMS = {
     # Programın 4.672 açıklamalı sorusuyla eğitilmiş 2B (tools/egitim, "Model eğitimi" iş akışı); iki telefona da.
     "egitimli": (f"{GH_REPO}/releases/download/egitimli-model", "Qwen3.5-2B-egitimli-Q4_0.gguf", "Qwen3.5 2B (eğitimli)",
                  "Apache-2.0"),
+    # Eğitim zincirinin küçük denemesi (yalnız ölçüm için)
+    "egitimli-deneme": (f"{GH_REPO}/releases/download/egitimli-model", "Qwen3.5-2B-egitimli-deneme-Q4_0.gguf",
+                        "Qwen3.5 2B (eğitim denemesi)", "Apache-2.0"),
 }
 EMBED = ("ggml-org/embeddinggemma-300M-GGUF", "embeddinggemma-300M-Q8_0.gguf", "EmbeddingGemma 300M",
          "Gemma Kullanım Şartları")
