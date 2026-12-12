@@ -36,6 +36,14 @@ EXTRA=$(python tools/egitim/tur_esle.py hazir.gguf turler.txt)
 # shellcheck disable=SC2086
 llama.cpp/build/bin/llama-quantize --tensor-type-file turler.txt $EXTRA egitimli-f16.gguf "$AD" Q4_0 2>&1 | grep -v "applying manual override" | tail -5
 rm -f egitimli-f16.gguf
+# Sohbet şablonu da hazır modelinki olsun (yalnız araç çağrısı biçiminde ayrılıyor; düşünmeli/düşünmesiz
+# istemler aynı — sablon_karsilastir.py). Uygulama bugün bu şablonla çalışıyor.
+python - <<'PY'
+from gguf import GGUFReader
+open("sablon.jinja", "w", encoding="utf-8").write(GGUFReader("hazir.gguf").fields["tokenizer.chat_template"].contents())
+PY
+python llama.cpp/gguf-py/gguf/scripts/gguf_new_metadata.py "$AD" sablonlu.gguf --chat-template-file sablon.jinja --force > /dev/null
+mv sablonlu.gguf "$AD"
 ls -l "$AD"
 
 python tools/egitim/gguf_karsilastir.py hazir.gguf "$AD" egitim-raporu.md | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
