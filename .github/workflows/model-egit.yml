@@ -5,6 +5,8 @@
 #   [egitim-dene] : bütün zinciri küçük ölçekte dener (2 parça, birkaç dakika).
 #   [egitim]      : asıl eğitim: 16 makinede 2 tur, sonra GGUF (Q4_0) → "egitimli-model" sürümü.
 #   [egitim-son:ÇALIŞMA_NO:tur2:gercek] : yalnız son adım, başka bir çalışmanın parçalarıyla (deneme için :tur1:deneme).
+#   [egitim-devam:ÇALIŞMA_NO] : 1. turu yeniden yapmadan o çalışmanın 1. tur parçalarından devam eder
+#                               ([egitim] ya da [egitim-dene] ile birlikte yazılır).
 #
 # Ekran kartı yok: veri parçalara bölünüp aynı anda 16 ARM makinede eğitilir; her turun
 # sonunda parçaların öğrendikleri ortalanır (FedAvg), ikinci tur bu ortalamadan başlar.
@@ -62,6 +64,7 @@ jobs:
       sayi: ${{ steps.plan.outputs.sayi }}
       sure: ${{ steps.plan.outputs.sure }}
       ad: ${{ steps.plan.outputs.ad }}
+      devam: ${{ steps.plan.outputs.devam }}
     steps:
       - uses: actions/checkout@v4
       - name: Plan
@@ -69,6 +72,7 @@ jobs:
         env:
           MSG: ${{ github.event.head_commit.message }}
         run: |
+          if [[ "$MSG" =~ \[egitim-devam:([0-9]+)\] ]]; then echo "devam=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"; fi
           if [[ "$MSG" == *"[egitim-dene]"* ]]; then
             echo 'parcalar=[0,1]' >> "$GITHUB_OUTPUT"; echo "sayi=2" >> "$GITHUB_OUTPUT"
             echo "sure=0.22" >> "$GITHUB_OUTPUT"; echo "ad=Qwen3.5-2B-egitimli-deneme-Q4_0.gguf" >> "$GITHUB_OUTPUT"
@@ -104,7 +108,7 @@ jobs:
 
   tur1:
     needs: veri
-    if: needs.veri.outputs.sayi != ''
+    if: needs.veri.outputs.sayi != '' && needs.veri.outputs.devam == ''
     strategy:
       fail-fast: false
       matrix:
@@ -135,6 +139,7 @@ jobs:
 
   birlestir:
     needs: [veri, tur1]
+    if: always() && needs.veri.result == 'success' && needs.veri.outputs.sayi != '' && (needs.tur1.result == 'success' || needs.tur1.result == 'failure' || needs.veri.outputs.devam != '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -148,6 +153,8 @@ jobs:
           pattern: tur1-parca-*
           merge-multiple: true
           path: tur1
+          run-id: ${{ needs.veri.outputs.devam || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Ortalama (FedAvg) ve r=32'ye indirme
         run: |
           python tools/egitim/egit.py birlestir --girdi tur1 --cikti baslangic.safetensors | tee birlestir.txt
@@ -164,6 +171,7 @@ jobs:
 
   tur2:
     needs: [veri, birlestir]
+    if: always() && needs.birlestir.result == 'success'
     strategy:
       fail-fast: false
       matrix:
@@ -197,6 +205,7 @@ jobs:
 
   son:
     needs: [veri, tur2]
+    if: always() && (needs.tur2.result == 'success' || needs.tur2.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
