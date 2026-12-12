@@ -1290,21 +1290,13 @@ Kurallar:
     bool deep,
     void Function(Solution partial) onPartial,
   ) async {
-    final b = StringBuffer('SORU:\n')
-      ..writeln(_keepLines(q.raw, q));
-    for (final o in q.options) {
-      b.writeln('${o.letter}) ${o.text}');
-    }
-    b.writeln();
-    _writeMethod(b, q, ExamDomain.mantik);
-    b.writeln(logicFormat.trim());
     final letters = [for (final o in q.options) o.letter];
     final grammar = buildLogicGrammar(letters);
     onPartial(_pending(q).copyWith(thinking: true));
     var out = '';
     try {
       await for (final token in engine.chat(
-        [ChatTurn(TurnRole.system, logicSystemPrompt), ChatTurn(TurnRole.user, b.toString().trim())],
+        [ChatTurn(TurnRole.system, logicSystemPrompt), ChatTurn(TurnRole.user, _logicPrompt(q))],
         maxTokens: 360,
         temperature: 0.1,
         thinkBudget: deep ? 1000 : 384,
@@ -1330,6 +1322,54 @@ Kurallar:
       explanation: 'Koşullar: $rules. ${why.toString()}',
       options: [for (final o in q.options) Verdict(label: o.letter, text: o.text, fits: o.letter == letter)],
     );
+  }
+
+  String _logicPrompt(ParsedQuestion q) {
+    final b = StringBuffer('SORU:\n')
+      ..writeln(_keepLines(q.raw, q));
+    for (final o in q.options) {
+      b.writeln('${o.letter}) ${o.text}');
+    }
+    b.writeln();
+    _writeMethod(b, q, ExamDomain.mantik);
+    b.writeln(logicFormat.trim());
+    return b.toString().trim();
+  }
+
+  /// Yerel modeli eğitmek için (tools/egitim): bu soru için yapay zekâya
+  /// gönderilen istem ve cevap satırlarının biçimi. Kitap sorusunda kitaptan
+  /// bilgi bulunamamış sayılır. [compact] true ise dar bağlamdaki kısa istem.
+  ({String domain, String system, String user, List<String> labels, List<String> heads, bool negative, bool oncullu})
+      trainingPrompt(ParsedQuestion q, {bool compact = false}) {
+    final saved = this.compact;
+    this.compact = compact;
+    try {
+      final domain = detectDomain(q);
+      final isMc = q.kind == QuestionKind.coktanSecmeli;
+      if (!compact && domain == ExamDomain.mantik && isMc) {
+        return (
+          domain: 'mantik-kosul',
+          system: logicSystemPrompt,
+          user: _logicPrompt(q),
+          labels: const <String>[],
+          heads: const <String>[],
+          negative: q.negative,
+          oncullu: false,
+        );
+      }
+      final texts = isMc ? [for (final o in q.options) o.text] : q.statements;
+      return (
+        domain: domain.name,
+        system: _system(domain),
+        user: _userPrompt(q, _Evidence.none(), domain),
+        labels: isMc ? [for (final o in q.options) o.letter] : [for (var i = 0; i < q.statements.length; i++) _stLabel(q, i)],
+        heads: [for (final t in texts) lineHead(t)],
+        negative: q.negative,
+        oncullu: q.kind == QuestionKind.oncullu,
+      );
+    } finally {
+      this.compact = saved;
+    }
   }
 
   /// Koşul dilinin anlatımı (modele verilir).

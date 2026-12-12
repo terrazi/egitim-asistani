@@ -1,6 +1,7 @@
 # Yerel dil modelini (Qwen3.5 2B) programın açıklamalı sorularıyla eğitir.
 # Bu dal varsayılan dal olmadığı için iş, commit mesajındaki etiketle başlar:
-#   [egitim-hiz] : yalnızca eğitim hızını ölçer (x86 ve ARM işlemcide).
+#   [egitim-hiz]  : yalnızca eğitim hızını ölçer (x86 ve ARM işlemcide).
+#   [egitim-veri] : eğitim verisini hazırlar (programın istemleri + açıklamalı çözümlerden cevaplar).
 name: Model eğitimi
 
 on:
@@ -11,6 +12,40 @@ permissions:
   contents: read
 
 jobs:
+  veri:
+    if: contains(github.event.head_commit.message, '[egitim-veri]') || contains(github.event.head_commit.message, '[egitim]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Flutter 3.47
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.x
+          cache: true
+      - name: Paketleri indir
+        run: flutter pub get
+      - name: Programın istemleri
+        env:
+          EGITIM_CIKTI: ${{ github.workspace }}/egitim-istemleri.jsonl
+        run: flutter test tools/egitim/egitim_verisi_test.dart --reporter expanded
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cevaplar ve uzunluklar
+        run: |
+          python tools/egitim/veri_hazirla.py egitim-istemleri.jsonl egitim.jsonl | tee -a veri-raporu.md
+          pip install -q -U transformers jinja2 tokenizers huggingface_hub
+          python tools/egitim/uzunluk.py egitim.jsonl veri-raporu.md
+          cat veri-raporu.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: egitim-verisi
+          path: |
+            egitim.jsonl
+            egitim-istemleri.jsonl
+
   hiz:
     if: contains(github.event.head_commit.message, '[egitim-hiz]')
     strategy:
