@@ -32,7 +32,7 @@ git init -q llama.cpp
   git checkout -q FETCH_HEAD
   pip install -q -r requirements/requirements-convert_hf_to_gguf.txt
   pip install -q ./gguf-py
-  cmake -B build -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF \
+  cmake -B build -DLLAMA_CURL=OFF -DGGML_NATIVE=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF \
     -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_UI=OFF > /dev/null
   cmake --build build --target llama-quantize llama-imatrix -j4 > /dev/null )
 
@@ -53,7 +53,7 @@ EXTRA=$(python tools/egitim/tur_esle.py hazir.gguf turler.txt)
 
 # Önem matrisi (imatrix): programın soruları ve çözümleriyle; 4 bitlik sıkıştırmanın kaybını azaltır
 python tools/egitim/kalibrasyon.py kalibrasyon.txt
-llama.cpp/build/bin/llama-imatrix -m egitimli-f16.gguf -f kalibrasyon.txt -o imatrix.gguf -c 512 --chunks 220 -t 4 2>&1 | tail -3
+llama.cpp/build/bin/llama-imatrix -m egitimli-f16.gguf -f kalibrasyon.txt -o imatrix.gguf -c 512 --chunks 160 -t 4 2>&1 | tail -3
 
 paketle() {  # $1 çıkış adı, $2… ek seçenekler
   local out="$1"; shift
