@@ -55,6 +55,21 @@ jobs:
         if: always()
         run: cat hiz-raporu.md >> "$GITHUB_STEP_SUMMARY" || true
 
+  sablon:
+    if: contains(github.event.head_commit.message, '[egitim-sablon]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Şablonları karşılaştır
+        run: |
+          pip install -q -U transformers jinja2 tokenizers huggingface_hub gguf
+          curl -sSL --retry 3 -o hazir.gguf "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf"
+          python tools/egitim/sablon_karsilastir.py hazir.gguf | tee -a "$GITHUB_STEP_SUMMARY"
+
   veri:
     if: contains(github.event.head_commit.message, '[egitim-veri]') || contains(github.event.head_commit.message, '[egitim]') || contains(github.event.head_commit.message, '[egitim-dene]')
     runs-on: ubuntu-latest
