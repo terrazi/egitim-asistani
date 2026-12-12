@@ -27,13 +27,17 @@ git init -q llama.cpp
   cmake -B build -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF > /dev/null
   cmake --build build --target llama-quantize -j4 > /dev/null )
 
-python llama.cpp/convert_hf_to_gguf.py birlesik --outtype f16 --outfile egitimli-f16.gguf
+# Uygulamadaki hazır model (unsloth): çok-token tahmin katmanı (MTP) yok → --no-mtp; katmanların
+# sayı biçimleri de onunkiyle aynı olsun (bazıları Q8_0/Q5_K/Q4_1).
+python llama.cpp/convert_hf_to_gguf.py birlesik --outtype f16 --no-mtp --outfile egitimli-f16.gguf
 rm -rf birlesik
-llama.cpp/build/bin/llama-quantize egitimli-f16.gguf "$AD" Q4_0 2>&1 | tail -5
+curl -sSL --retry 3 -o hazir.gguf "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf"
+EXTRA=$(python tools/egitim/tur_esle.py hazir.gguf turler.txt)
+# shellcheck disable=SC2086
+llama.cpp/build/bin/llama-quantize --tensor-type-file turler.txt $EXTRA egitimli-f16.gguf "$AD" Q4_0 2>&1 | grep -v "applying manual override" | tail -5
 rm -f egitimli-f16.gguf
 ls -l "$AD"
 
-curl -sSL --retry 3 -o hazir.gguf "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf"
 python tools/egitim/gguf_karsilastir.py hazir.gguf "$AD" egitim-raporu.md | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 gh release view egitimli-model >/dev/null 2>&1 || gh release create egitimli-model --prerelease \
