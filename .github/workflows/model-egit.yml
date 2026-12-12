@@ -1,22 +1,18 @@
 # Yerel dil modelini (Qwen3.5 2B) programın açıklamalı sorularıyla eğitir.
-# islem=hiz : yalnızca eğitim hızını ölçer (x86 ve ARM işlemcide).
+# Bu dal varsayılan dal olmadığı için iş, commit mesajındaki etiketle başlar:
+#   [egitim-hiz] : yalnızca eğitim hızını ölçer (x86 ve ARM işlemcide).
 name: Model eğitimi
 
 on:
-  workflow_dispatch:
-    inputs:
-      islem:
-        description: "hiz: eğitim hızını ölç"
-        type: choice
-        options: [hiz]
-        default: hiz
+  push:
+    branches: [egitim-asistanim]
 
 permissions:
   contents: read
 
 jobs:
   hiz:
-    if: inputs.islem == 'hiz'
+    if: contains(github.event.head_commit.message, '[egitim-hiz]')
     strategy:
       fail-fast: false
       matrix:
