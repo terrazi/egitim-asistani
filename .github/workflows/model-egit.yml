@@ -1,0 +1,45 @@
+# Yerel dil modelini (Qwen3.5 2B) programın açıklamalı sorularıyla eğitir.
+# islem=hiz : yalnızca eğitim hızını ölçer (x86 ve ARM işlemcide).
+name: Model eğitimi
+
+on:
+  workflow_dispatch:
+    inputs:
+      islem:
+        description: "hiz: eğitim hızını ölç"
+        type: choice
+        options: [hiz]
+        default: hiz
+
+permissions:
+  contents: read
+
+jobs:
+  hiz:
+    if: inputs.islem == 'hiz'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, kip: fp32 }
+          - { runner: ubuntu-24.04-arm, kip: fp32 }
+          - { runner: ubuntu-24.04-arm, kip: bf16 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Kütüphaneler
+        run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -U transformers peft accelerate huggingface_hub safetensors
+          python -c "import torch; print(torch.__version__, torch.backends.cpu.get_cpu_capability())"
+          lscpu | grep -iE "model name|flags" | cut -c1-400
+          free -g
+      - name: Hız ölçümü
+        run: python tools/egitim/hiz_olc.py --kip ${{ matrix.kip }} --uzunluk 512 --adim 4
+      - name: Rapor
+        if: always()
+        run: cat hiz-raporu.md >> "$GITHUB_STEP_SUMMARY" || true
