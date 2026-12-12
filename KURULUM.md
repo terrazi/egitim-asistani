@@ -11,9 +11,9 @@ konuşma tanıma, Türkçe ve İngilizce ses, dil modeli ve anlam araması) ve i
 | Samsung Galaxy S25 FE | `egitim-asistani.apk` | `egitim-asistani-modeller-egitimli.tar` (parçalıysa `.001`, `.002`, … **hepsi**; ~1,8 GB) |
 | iPhone 12 mini | `egitim-asistani-iphone.ipa` | aynı paket: `egitim-asistani-modeller-egitimli.tar` |
 
-Paketteki dil modeli, programın 4.672 açıklamalı sorusuyla **eğitilmiş Qwen3.5 2B**'dir; iki telefonda ve
-Windows'ta aynı model çalışır. Eğitimde hiç görülmemiş 116 deneme sorusunda eğitilmemiş 2B 69, eğitilmiş 2B
-88 soruyu doğru çözdü (sayısalda en büyük artış). Boyutu eski 2B ile aynıdır (dil modeli ~1,2 GB), bellek
+Paketteki dil modeli, programın 6.672 açıklamalı sorusuyla (1000 sözel mantık ve 1000 yeni YDS sorusu dahil)
+**eğitilmiş Qwen3.5 2B**'dir; iki telefonda ve Windows'ta aynı model çalışır. Eğitimde hiç görülmemiş 116 deneme
+sorusunda eğitilmemiş 2B 69, eğitilmiş 2B 90 soruyu doğru çözdü (sayısalda ve İngilizcede en büyük artış). Boyutu eski 2B ile aynıdır (dil modeli ~1,2 GB), bellek
 kuralları değişmedi. Eski paketler (`-samsung` 4B, `-iphone` 2B) telefonda kuruluysa çalışmaya devam eder;
 yeni paket Ayarlar → *Model paketini değiştir / yeniden kur* ile kurulur.
 
@@ -314,8 +314,10 @@ Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Sor
     2,5 kat hızlı gelir, doğruluk biraz düşer (denemede 33/40). iPhone'daki
     2B modelde hızlı çözüm zaten açıktır (denemede 27/40, sayısal ve mantıkta
     zayıf). **Eğitilmiş 2B** (yeni model paketi) aynı 40 soruluk zor denemede
-    32/40 (sayısal 9/13), 44 soruluk denemede 36/44, kişisel ders sorularında
-    20/32 doğru çözdü (aynı gün aynı kodla eğitilmemiş 2B: 22, 30, 17). **Soru çözerken derin düşün**
+    32/40 (sayısal 10/13), 44 soruluk denemede 39/44, kişisel ders sorularında
+    19/32 doğru çözdü (aynı gün aynı kodla eğitilmemiş 2B: 22, 30, 17). Sözel
+    mantık hızlı çözümde hâlâ zayıf; mantık sorusunda hızlı çözüm kapalıyken
+    uygulama koşul çözücüsünü kullanır (yavaş ama daha isabetli). **Soru çözerken derin düşün**
     daha da yavaştır; çok zor sorularda dene.
 - **Yalnız emin olduklarını cevapla** (Ayarlar → Yapay zeka → *Telefondaki model*): küçük model yanlış cevapta da emin
   konuşur; bu ayar güveni dışarıdan ölçer. Test sorusu şıkların yerleri kaydırılarak 3 (ya da 5) kez çözülür; ayardaki kadar
