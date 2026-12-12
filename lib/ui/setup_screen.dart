@@ -63,7 +63,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   Future<void> _findCopied() async {
     if (!Platform.isIOS) return;
-    _copied = await ModelPack.findCopiedParts(prefer: 'iphone');
+    _copied = await ModelPack.findCopiedParts(prefer: 'egitimli');
   }
 
   Future<void> _pickAndImport() async {
@@ -265,18 +265,14 @@ class _SetupScreenState extends State<SetupScreen> {
         TextButton(onPressed: _skip, child: const Text('Şimdilik atla (yalnızca yazılı arama)')),
       ];
 
-  /// Bu telefona uygun paket: 8 GB RAM'li Samsung'a güçlü (4B), iPhone 12 mini
-  /// gibi 4 GB'lık telefonlara dengeli (2B) model.
+  /// Bu telefona uygun paket: programın açıklamalı sorularıyla eğitilmiş 2B model
+  /// Samsung'a da iPhone'a da aynı paketle kurulur.
   String _recommendedPack() {
-    final ram = s.profile.totalRamMb;
+    const pack = '"egitim-asistani-modeller-egitimli.tar"';
     if (Platform.isIOS) {
-      return 'Bu iPhone için: "egitim-asistani-modeller-iphone.tar".';
+      return 'Bu iPhone için: $pack.';
     }
-    if (ram >= 7 * 1024) {
-      return 'Bu telefon için: "egitim-asistani-modeller-samsung.tar" (.001 ve .002 parçalarının ikisini de seç).';
-    }
-    return 'Bu telefonun belleği ${ram > 0 ? '${(ram / 1024).toStringAsFixed(0)} GB' : 'az'}: '
-        '"egitim-asistani-modeller-iphone.tar" (dengeli model) paketini seç.';
+    return 'Bu telefon için: $pack (parçalıysa .001, .002 parçalarının hepsini seç).';
   }
 
   List<Widget> _importing(ThemeData theme) => [

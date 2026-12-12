@@ -4,6 +4,7 @@
 #   [egitim-veri] : eğitim verisini hazırlar (programın istemleri + açıklamalı çözümlerden cevaplar).
 #   [egitim-dene] : bütün zinciri küçük ölçekte dener (2 parça, birkaç dakika).
 #   [egitim]      : asıl eğitim: 16 makinede 2 tur, sonra GGUF (Q4_0) → "egitimli-model" sürümü.
+#   [egitim-son:ÇALIŞMA_NO:tur2:gercek] : yalnız son adım, başka bir çalışmanın parçalarıyla (deneme için :tur1:deneme).
 #
 # Ekran kartı yok: veri parçalara bölünüp aynı anda 16 ARM makinede eğitilir; her turun
 # sonunda parçaların öğrendikleri ortalanır (FedAvg), ikinci tur bu ortalamadan başlar.
@@ -15,6 +16,11 @@ on:
 
 permissions:
   contents: write
+  actions: read
+
+defaults:
+  run:
+    shell: bash
 
 env:
   # Uygulamanın kullandığı llama.cpp (llamadart 0.17.5 → llamadart-native v0.8.0-1)
@@ -136,7 +142,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors numpy
       - uses: actions/download-artifact@v4
         with:
           pattern: tur1-parca-*
@@ -214,37 +220,43 @@ jobs:
           pattern: tur2-parca-*
           merge-multiple: true
           path: tur2
-      - name: Ortalamayı modele ekle
+      - name: Ortalamayı modele ekle, GGUF'a çevir, sürüme yükle
+        run: tools/egitim/son.sh tur2 "$AD"
+
+  son-yeniden:
+    if: contains(github.event.head_commit.message, '[egitim-son:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hangi çalışma
+        id: kaynak
+        env:
+          MSG: ${{ github.event.head_commit.message }}
         run: |
-          python tools/egitim/egit.py son --girdi tur2 --cikti birlesik | tee son.txt
-          {
-            echo "### 2. tur"
-            python3 tools/egitim/parca_ozeti.py tur2
-            cat son.txt
-          } | tee egitim-raporu.md >> "$GITHUB_STEP_SUMMARY"
-          rm -rf ~/.cache/huggingface
+          [[ "$MSG" =~ \[egitim-son:([0-9]+):(tur[12]):(gercek|deneme)\] ]] || { echo "biçim: [egitim-son:NO:tur2:gercek]"; exit 1; }
+          echo "no=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"; echo "tur=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+          if [ "${BASH_REMATCH[3]}" = gercek ]; then AD=Qwen3.5-2B-egitimli-Q4_0.gguf; else AD=Qwen3.5-2B-egitimli-deneme-Q4_0.gguf; fi
+          echo "ad=$AD" >> "$GITHUB_OUTPUT"
+      - name: Disk aç
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h / | tail -1
-      - name: llama.cpp (uygulamadaki sürüm)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Kütüphaneler
         run: |
-          git init -q llama.cpp && cd llama.cpp
-          git fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_CPP_COMMIT" && git checkout -q FETCH_HEAD
-          pip install -q ./gguf-py
-          cmake -B build -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF > /dev/null
-          cmake --build build --target llama-quantize -j4 > /dev/null
-          ls -l build/bin/llama-quantize
-      - name: GGUF'a çevir ve Q4_0'a sıkıştır
-        run: |
-          python llama.cpp/convert_hf_to_gguf.py birlesik --outtype f16 --outfile egitimli-f16.gguf
-          rm -rf birlesik
-          llama.cpp/build/bin/llama-quantize egitimli-f16.gguf "$AD" Q4_0
-          rm -f egitimli-f16.gguf
-          ls -l "$AD"
-      - name: Uygulamadaki hazır modelle karşılaştır
-        run: |
-          curl -sSL --retry 3 -o hazir.gguf "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf"
-          python tools/egitim/gguf_karsilastir.py hazir.gguf "$AD" egitim-raporu.md | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Sürüme yükle
-        run: |
-          gh release view egitimli-model >/dev/null 2>&1 || gh release create egitimli-model --prerelease \
-            --title "Eğitilmiş yerel model (Qwen3.5 2B)" --notes "Programın açıklamalı sorularıyla eğitilmiş Qwen3.5 2B (Q4_0, GGUF). Kişisel kullanım."
-          gh release upload egitimli-model "$AD" egitim-raporu.md --clobber
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -U transformers safetensors huggingface_hub numpy sentencepiece protobuf
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ steps.kaynak.outputs.tur }}-parca-*
+          merge-multiple: true
+          path: parcalar
+          run-id: ${{ steps.kaynak.outputs.no }}
+          github-token: ${{ github.token }}
+      - name: Ortalamayı modele ekle, GGUF'a çevir, sürüme yükle
+        run: tools/egitim/son.sh parcalar "${{ steps.kaynak.outputs.ad }}"

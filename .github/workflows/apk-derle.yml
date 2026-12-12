@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       yapay_zeka:
-        description: "Dil modeli: iki_telefon (Samsung S25 FE için güçlü 4B + iPhone 12 mini için dengeli 2B, iki ayrı paket) · dengeli (2B) · guclu (4B, 8 GB+ RAM) · hafif (0.8B) · yok"
+        description: "Dil modeli: egitimli (programın sorularıyla eğitilmiş 2B; Samsung ve iPhone için tek paket) · iki_telefon (Samsung 4B + iPhone 2B, iki paket) · dengeli (2B) · guclu (4B, 8 GB+ RAM) · hafif (0.8B) · yok"
         type: choice
-        options: [iki_telefon, dengeli, guclu, hafif, yok]
-        default: iki_telefon
+        options: [egitimli, iki_telefon, dengeli, guclu, hafif, yok]
+        default: egitimli
       iphone:
         description: "iPhone uygulamasını da derle (.ipa, imzasız). macOS makinesi kullanır: gizli depoda dakika kotasından 10 kat düşer."
         type: choice
@@ -106,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      YAPAY_ZEKA: ${{ inputs.yapay_zeka || 'iki_telefon' }}
+      YAPAY_ZEKA: ${{ inputs.yapay_zeka || 'egitimli' }}
       WHISPER: ${{ inputs.whisper || 'base' }}
       SES: ${{ inputs.ses || 'fahrettin' }}
       ANLAM: ${{ inputs.anlam || 'evet' }}
@@ -198,12 +198,19 @@ jobs:
 
       - name: Yapay zeka model paketini hazırla
         if: env.MODEL_PAKETI == 'evet'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # APK cikti/ klasörüne alındı; derleme artıkları silinip yer açılır.
           rm -rf build android/.gradle ~/.gradle/caches || true
           df -h /
           ORTAK="--whisper $WHISPER --ses $SES --anlam $ANLAM --cikti cikti"
-          if [ "$YAPAY_ZEKA" = "iki_telefon" ]; then
+          if [ "$YAPAY_ZEKA" = "egitimli" ]; then
+            # Eğitilmiş 2B, "Model eğitimi" iş akışının sürümünden (depo gizli olsa da indirilir)
+            mkdir -p .model_indirme
+            gh release download egitimli-model -p "Qwen3.5-2B-egitimli-Q4_0.gguf" -D .model_indirme --clobber
+            python3 tools/model_paketi_hazirla.py --yapay-zeka egitimli --ad egitimli $ORTAK
+          elif [ "$YAPAY_ZEKA" = "iki_telefon" ]; then
             # Samsung Galaxy S25 FE (8 GB RAM): güçlü 4B model
             python3 tools/model_paketi_hazirla.py --yapay-zeka guclu --ad samsung $ORTAK
             # iPhone 12 mini (4 GB RAM): dengeli 2B model
@@ -233,7 +240,9 @@ jobs:
             echo "**iPhone:** **egitim-asistani-iphone.ipa** (tam), **egitim-asistani-iphone-sinav.ipa**, **egitim-asistani-iphone-egitim.ipa** (iPhone derlemesi seçildiyse birkaç dakika sonra eklenir). Kurulum: KURULUM.md, iPhone bölümü."
             echo
             if [ "$MODEL_PAKETI" = "evet" ]; then
-              if [ "$YAPAY_ZEKA" = "iki_telefon" ]; then
+              if [ "$YAPAY_ZEKA" = "egitimli" ]; then
+                echo "**Model paketi** (Samsung ve iPhone için aynı paket): **egitim-asistani-modeller-egitimli.tar** (programın açıklamalı sorularıyla eğitilmiş Qwen3.5 2B; parçalıysa \`.001\`, \`.002\` hepsini indir). Windows programı da yerel modeli bu paketten kurar."
+              elif [ "$YAPAY_ZEKA" = "iki_telefon" ]; then
                 echo "**Model paketi** (her telefona kendi paketi):"
                 echo "- Samsung Galaxy S25 FE → **egitim-asistani-modeller-samsung.tar** (güçlü 4B model; \`.001\`, \`.002\` parçalarının hepsini indir)"
                 echo "- iPhone 12 mini → **egitim-asistani-modeller-iphone.tar** (dengeli 2B model)"

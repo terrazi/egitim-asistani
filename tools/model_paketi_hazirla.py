@@ -5,7 +5,7 @@ Paket (egitim-asistani-modeller.tar) içinde:
   * Konuşma tanıma : OpenAI Whisper (sherpa-onnx int8)          — MIT
   * Seslendirme    : Piper Türkçe ses + Türkçe espeak-ng verisi  — CC0 / GPL-3 (espeak)
                      Piper İngilizce ses (LJ Speech)            — kamu malı veri seti
-  * Dil modeli     : Qwen3.5 (GGUF, llama.cpp)                   — Apache-2.0
+  * Dil modeli     : Qwen3.5 (GGUF, llama.cpp; "egitimli": programın sorularıyla eğitilmiş 2B) — Apache-2.0
   * Anlam araması  : EmbeddingGemma-300M (GGUF)                   — Gemma lisansı
 
 Uygulama bu paketi telefonda bir kez içe aktarır; sonra internet gerekmez.
@@ -29,6 +29,12 @@ from pathlib import Path
 
 GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 HF = "https://huggingface.co"
+GH_REPO = "https://github.com/terrazi/egitim-asistani"
+
+
+def llm_url(repo: str, fname: str) -> str:
+    """Hugging Face deposu ya da tam adres (GitHub sürümü)."""
+    return f"{repo}/{fname}" if repo.startswith("https://") else f"{HF}/{repo}/resolve/main/{fname}"
 
 VOICES = {
     "fahrettin": "CC0",
@@ -47,6 +53,9 @@ LLMS = {
     "dengeli": ("unsloth/Qwen3.5-2B-GGUF", "Qwen3.5-2B-Q4_0.gguf", "Qwen3.5 2B", "Apache-2.0"),
     # 8 GB ve üstü RAM'li telefonlar: soru çözmede daha isabetli, ~2,6 GB.
     "guclu": ("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_0.gguf", "Qwen3.5 4B", "Apache-2.0"),
+    # Programın 4.672 açıklamalı sorusuyla eğitilmiş 2B (tools/egitim, "Model eğitimi" iş akışı); iki telefona da.
+    "egitimli": (f"{GH_REPO}/releases/download/egitimli-model", "Qwen3.5-2B-egitimli-Q4_0.gguf", "Qwen3.5 2B (eğitimli)",
+                 "Apache-2.0"),
 }
 EMBED = ("ggml-org/embeddinggemma-300M-GGUF", "embeddinggemma-300M-Q8_0.gguf", "EmbeddingGemma 300M",
          "Gemma Kullanım Şartları")
@@ -184,7 +193,7 @@ def main() -> None:
     ap.add_argument("--whisper", default="base", choices=WHISPER_SIZES)
     ap.add_argument("--ses", default="fahrettin", choices=sorted(VOICES))
     ap.add_argument("--ingilizce-ses", default="ljspeech", choices=sorted(EN_VOICES) + ["yok"])
-    ap.add_argument("--yapay-zeka", default="dengeli", choices=["hafif", "dengeli", "guclu", "yok"])
+    ap.add_argument("--yapay-zeka", default="dengeli", choices=["hafif", "dengeli", "guclu", "egitimli", "yok"])
     ap.add_argument("--anlam", default="evet", choices=["evet", "hayir"])
     ap.add_argument("--cikti", default="cikti")
     ap.add_argument("--ad", default="", help="paket adına ek: 'samsung' → egitim-asistani-modeller-samsung.tar")
@@ -293,9 +302,10 @@ def main() -> None:
     if args.yapay_zeka != "yok":
         repo, fname, label, lic = LLMS[args.yapay_zeka]
         print(f"Dil modeli: {label}")
-        p = download(f"{HF}/{repo}/resolve/main/{fname}", TMP / fname)
+        p = download(llm_url(repo, fname), TMP / fname)
         entries.append(("llm.gguf", p))
-        llm_info = {"name": label, "file": "llm.gguf", "source": f"{HF}/{repo}", "license": lic,
+        llm_info = {"name": label, "file": "llm.gguf", "source": repo if repo.startswith("https://") else f"{HF}/{repo}",
+                    "license": lic,
                     "contextSize": 4096}
 
     # ------------------------------------------------------------ anlam modeli

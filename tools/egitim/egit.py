@@ -62,8 +62,9 @@ def examples(path: str, shard: int, shards: int, rnd: int, seed: int = 2026) -> 
         if (k + rnd - 1) % shards != shard:
             continue
         variants = by_q[no]
-        # Tam istem (konu notu ve çözümlü örnekle) ile kısa istem (dar bağlam) dönüşümlü
-        want_compact = (k + rnd) % 3 == 0
+        # 2B modelde uygulama varsayılan olarak hızlı çözümü (kısa istem) kullanır: soruların
+        # üçte ikisi kısa, üçte biri tam istemle (konu notu ve çözümlü örnekle); 2. turda yer değişir.
+        want_compact = (k + rnd) % 3 != 0
         r = variants.get(want_compact) or variants.get(not want_compact)
         out.append(r)
     random.Random(seed + rnd * 100 + shard).shuffle(out)
@@ -93,7 +94,13 @@ def cmd_egit(a) -> None:
     path = model_path()
     tok = AutoTokenizer.from_pretrained(path)
     model = AutoModelForCausalLM.from_pretrained(path, dtype=torch.bfloat16)
-    cfg = LoraConfig(r=a.r, lora_alpha=a.r, lora_dropout=0.0, target_modules=TARGET, task_type="CAUSAL_LM")
+    # LoRA yalnız üst katmanlarda: geri yayılım alt katmanlara inmez (işlemcide ~1,6 kat hızlı)
+    n_layers = model.config.num_hidden_layers
+    first = int(n_layers * a.ilk_katman)
+    layers = "|".join(str(i) for i in range(first, n_layers))
+    target = TARGET.replace(r"model\.layers\.\d+\.", rf"model\.layers\.({layers})\.")
+    print(f"LoRA katmanları: {first}–{n_layers - 1} ({n_layers} katmandan)", flush=True)
+    cfg = LoraConfig(r=a.r, lora_alpha=a.r, lora_dropout=0.0, target_modules=target, task_type="CAUSAL_LM")
     model = get_peft_model(model, cfg)
     if a.baslangic:
         init = load_file(a.baslangic)
@@ -285,7 +292,9 @@ def main() -> None:
     e.add_argument("--lr", type=float, default=3e-4)
     e.add_argument("--biriktir", type=int, default=4)
     e.add_argument("--sure-saat", type=float, default=4.6)
-    e.add_argument("--checkpoint-ustu", type=int, default=1400, help="bundan uzun dizilerde ara sonuçlar yeniden hesaplanır")
+    e.add_argument("--checkpoint-ustu", type=int, default=0,
+                   help="bundan uzun dizilerde ara sonuçlar yeniden hesaplanır (saklamak 14 GB'ı aşıyor, hız kazandırmıyor)")
+    e.add_argument("--ilk-katman", type=float, default=0.5, help="LoRA'nın başladığı katman (oran)")
     b = sub.add_parser("birlestir")
     b.add_argument("--girdi", required=True)
     b.add_argument("--cikti", required=True)
