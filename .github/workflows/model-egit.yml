@@ -70,6 +70,41 @@ jobs:
           curl -sSL --retry 3 -o hazir.gguf "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf"
           python tools/egitim/sablon_karsilastir.py hazir.gguf | tee -a "$GITHUB_STEP_SUMMARY"
 
+  windows:
+    # [egitim-windows:gercek] ya da [egitim-windows:deneme]: Windows programının istemiyle hazır ve eğitilen modeli karşılaştırır
+    if: contains(github.event.head_commit.message, '[egitim-windows:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MSG: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: llama-server (uygulamadaki llama.cpp)
+        run: |
+          git init -q llama.cpp && cd llama.cpp
+          git fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_CPP_COMMIT" && git checkout -q FETCH_HEAD
+          cmake -B build -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF > /dev/null
+          cmake --build build --target llama-server -j4 > /dev/null
+      - name: Modeller
+        run: |
+          [[ "$MSG" =~ \[egitim-windows:(gercek|deneme)\] ]]
+          if [ "${BASH_REMATCH[1]}" = gercek ]; then F=Qwen3.5-2B-egitimli-Q4_0.gguf; else F=Qwen3.5-2B-egitimli-deneme-Q4_0.gguf; fi
+          gh release download egitimli-model -p "$F" --clobber && mv "$F" egitimli.gguf
+          curl -sSL --retry 3 -o hazir.gguf "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf"
+      - name: Windows istemiyle dene
+        run: |
+          for m in hazir egitimli; do
+            llama.cpp/build/bin/llama-server -m $m.gguf --host 127.0.0.1 --port 8090 -c 4096 -t 4 --jinja > server-$m.log 2>&1 &
+            P=$!
+            for i in $(seq 1 120); do curl -sf http://127.0.0.1:8090/health > /dev/null && break; sleep 2; done
+            python tools/egitim/windows_dene.py http://127.0.0.1:8090 "$m" deneme/sinav/sorular.jsonl deneme/sinav2/sorular.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+            kill $P; wait $P 2>/dev/null || true
+          done
+
   veri:
     if: contains(github.event.head_commit.message, '[egitim-veri]') || contains(github.event.head_commit.message, '[egitim]') || contains(github.event.head_commit.message, '[egitim-dene]')
     runs-on: ubuntu-latest
