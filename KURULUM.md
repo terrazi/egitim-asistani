@@ -160,6 +160,10 @@ geri tuşu (ya da telefonun geri hareketi) bir önceki ekrana döndürür.
   Sınav (seri tarama, tek soru çekimi, sesle okunan soru, PDF, Soru Çöz) ve Eğitim (öğretmen) bölümlerinde geçerlidir.
   **Yerel model resim göremez:** kameradaki sorunun telefonda okunan yazısını, PDF'in yazısını ya da sesle okunan soruyu
   çözer; şekilli / grafikli soruyu ve yazısı okunamayan kareyi çözemez. Windows programında da aynı ayar vardır.
+  Kameradan okunan yazıda program soruları ayırır: ortak paragrafı ("1. - 3. soruları aşağıdaki parçaya göre…") ilgili her
+  soruya ekler, yan yana şıkları, iki sütunu, iki sayfayı, ardışık yarım kareleri (üst yarı + alt yarı) birleştirir; önceden
+  "Paragrafı çek" ile çekilen paragraf da eklenir. En iyi sonuç için: telefonu sayfaya paralel ve dik tutun, tek sayfa ya da
+  tek sütun çekin, ışık yeterli olsun (ters ya da yan tutulan kareyi program çevirmeyi dener).
   Yerel model Sınav sorusunu düşünürken kamera kapanır, bitince kendiliğinden açılır (otomatik taramada açık kalır).
   Küçük bellekli telefonda (iPhone 12 mini) model işini bitirince bellekten çıkarılır; bu yüzden orada yerel cevap birkaç
   saniye geç gelir. iPhone'da varsayılan "Yalnız ötekilere ulaşılamazsa" en güvenlisidir.
