@@ -345,6 +345,12 @@ class AppServices {
           if (profile.lowMemory && localChat == null && (llm?.loaded ?? false)) {
             // Küçük bellekli telefon: model bırakılır ve kamera ancak bellek gerçekten geri gelince açılır (bırakma bitmeden kamera
             // açılınca ikisi bir an birlikte bellekte durup iPhone programı kapatabiliyor). Günlük hemen diske yazılır.
+            // Son üretimin motor içinde tamamen bitmesi beklenir (en çok 5 sn), sonra bırakılır: üretim sürerken bırakmak
+            // telefonda programı düşürebiliyor.
+            for (var i = 0; i < 20 && (llm?.busy ?? false); i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 250));
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 500));
             final before = await _availMb();
             AppLog.add('[yerel] is bitti; dil modeli birakiliyor (bos bellek ${before ?? '?'} MB)');
             AppLog.flush();
