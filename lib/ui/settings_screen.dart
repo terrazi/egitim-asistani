@@ -1159,6 +1159,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ] else
             const Text('iPhone\'da kulaklık ve Bluetooth çıkışı Denetim Merkezi\'ndeki ses kartından seçilir; '
                 'uygulama seçilen çıkışı kullanır.'),
+          if (kSinav)
+            _SwitchRow(
+                kEgitim ? 'Sınavda ses yalnız kulaklıktan' : 'Ses yalnız kulaklıktan',
+                'Telefonun hoparlörü kullanılmaz; ses yalnız kablolu, USB ya da Bluetooth kulaklıktan çıkar. '
+                    'Kulaklık yoksa ya da koparsa program susar, okunacaklar atılır (eski Sesli Kontrol gibi).',
+                st.examHeadphonesOnly,
+                (v) async => st.setExamHeadphonesOnly(v),
+                () => setState(() {})),
+          if (kEgitim)
+            _SwitchRow(
+                kSinav ? 'Eğitimde ses yalnız kulaklıktan' : 'Ses yalnız kulaklıktan',
+                'Açıkken Eğitim bölümü de telefonun hoparlörünü kullanmaz; kulaklık yoksa sesli okuma susar.',
+                st.tutorHeadphonesOnly,
+                (v) async => st.setTutorHeadphonesOnly(v),
+                () => setState(() {})),
           const SizedBox(height: 8),
           Text('Okuma hızı: ${st.speechSpeed.toStringAsFixed(1)}×'),
           Slider(

@@ -104,12 +104,24 @@ class _MainShellState extends State<MainShell> {
     super.initState();
     MainShell.active.value = _sections[_index].id;
     if (widget.mode == ShellMode.sinav && _exam) MainShell.openExams++;
+    _stack.add(this);
+    _syncContext();
   }
 
   @override
   void dispose() {
     if (widget.mode == ShellMode.sinav && _exam && MainShell.openExams > 0) MainShell.openExams--;
+    _stack.remove(this);
+    _syncContext();
     super.dispose();
+  }
+
+  /// Açık bölümler (üst üste açılabilir: Eğitim'den "asistana sor" Sınav'ı açar). En üstteki hangi bölümse
+  /// sesin "yalnız kulaklık" kuralı onun ayarından okunur.
+  static final List<_MainShellState> _stack = [];
+
+  void _syncContext() {
+    widget.services.examContext = _stack.isNotEmpty && _stack.last._exam;
   }
 
   /// Eğitim modülünden "asistana sor": Sınav modülü (Soru Çöz) açılır (tam sürüm; yalnız Eğitim sürümünde Asistan ekranı açılır).

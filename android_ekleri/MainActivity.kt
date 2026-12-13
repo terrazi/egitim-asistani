@@ -4,8 +4,10 @@
 package com.ornek.egitim_asistani
 
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -46,6 +48,16 @@ class MainActivity : FlutterActivity() {
     @Volatile private var playToken = 0
     @Volatile private var activeTrack: AudioTrack? = null
 
+    /** Çalan ses "yalnız kulaklık" kuralıyla mı çalıyor (kulaklık koparsa hemen kesilir; hoparlöre düşmez). */
+    @Volatile private var headphonesOnlyPlaying = false
+
+    /** Kulaklık çıkınca Android ses hoparlöre dönmeden önce bu yayını gönderir (ACTION_AUDIO_BECOMING_NOISY). */
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && headphonesOnlyPlaying) stopPlayback()
+        }
+    }
+
     companion object {
         private const val PICK_DOCUMENT = 4711
         private const val PICK_PACK = 4712
@@ -79,6 +91,14 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         recordLaunch(intent, if (savedInstanceState == null) "yeni" else "geri yuklendi")
         super.onCreate(savedInstanceState)
+        try {
+            registerReceiver(noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        } catch (e: Exception) { }
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(noisyReceiver) } catch (e: Exception) { }
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -165,8 +185,9 @@ class MainActivity : FlutterActivity() {
                         val pcm = call.argument<ByteArray>("pcm")
                         val rate = call.argument<Int>("sampleRate") ?: 22050
                         val deviceId = call.argument<Int>("deviceId") ?: -1
+                        val headphonesOnly = call.argument<Boolean>("headphonesOnly") ?: false
                         if (pcm == null || pcm.isEmpty()) result.success(true)
-                        else playPcm(pcm, rate, deviceId, result)
+                        else playPcm(pcm, rate, deviceId, headphonesOnly, result)
                     }
                     "stopPlayback" -> {
                         stopPlayback()
@@ -282,14 +303,40 @@ class MainActivity : FlutterActivity() {
             mapOf("id" to d.id, "name" to outputLabel(d), "type" to kind)
         }
 
+    /** Kulaklık sayılan çıkış (kablolu, USB, Bluetooth); telefonun hoparlörü ve ahizesi sayılmaz. */
+    private fun isHeadphone(d: AudioDeviceInfo): Boolean = when (outputKind(d.type)) {
+        "wired", "usb", "bluetooth" -> true
+        else -> false
+    }
+
+    /** "Yalnız kulaklık" kuralında sesin gideceği kulaklık: seçili çıkış kulaklıksa o, değilse bağlı ilk kulaklık; yoksa null. */
+    private fun headphoneTarget(deviceId: Int): AudioDeviceInfo? {
+        val outs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        return outs.firstOrNull { it.id == deviceId && isHeadphone(it) } ?: outs.firstOrNull { isHeadphone(it) }
+    }
+
+    /** Çalan ses kulaklıktan çıkmıyor mu (kulaklık çıkarıldı ya da ses hoparlöre/ahizeye döndü). */
+    private fun leftHeadphones(t: AudioTrack): Boolean {
+        if (audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).none { isHeadphone(it) }) return true
+        val routed = try { t.routedDevice } catch (e: Exception) { null } ?: return false
+        return routed.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || routed.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+    }
+
     /**
      * 16 bit mono PCM'i çalar. deviceId >= 0 ise ses o çıkışa yönlendirilir
      * (setPreferredDevice): Bluetooth kulaklık yüksek kalitede (A2DP) kalır.
-     * Sonuç ses bitince (true) veya durdurulunca (false) döner.
+     * headphonesOnly: ses yalnız kulaklıktan çıkar (eski Sesli Kontrol kuralı): kulaklık yoksa hiç çalınmaz,
+     * çalarken kulaklık çıkarsa ya da ses hoparlöre dönerse hemen kesilir.
+     * Sonuç ses bitince (true) veya durdurulunca / çalınmayınca (false) döner.
      */
-    private fun playPcm(pcm: ByteArray, sampleRate: Int, deviceId: Int, result: MethodChannel.Result) {
+    private fun playPcm(pcm: ByteArray, sampleRate: Int, deviceId: Int, headphonesOnly: Boolean, result: MethodChannel.Result) {
         stopPlayback()
         val token = playToken
+        val target = if (headphonesOnly) headphoneTarget(deviceId) else null
+        if (headphonesOnly && target == null) {
+            result.success(false) // kulaklık yok: telefonun hoparlöründen çalınmaz
+            return
+        }
         Thread {
             var completed = false
             var track: AudioTrack? = null
@@ -316,14 +363,18 @@ class MainActivity : FlutterActivity() {
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
                 track = t
-                if (deviceId >= 0) {
+                if (target != null) {
+                    t.setPreferredDevice(target)
+                } else if (deviceId >= 0) {
                     val dev = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == deviceId }
                     if (dev != null) t.setPreferredDevice(dev)
                 }
                 activeTrack = t
+                headphonesOnlyPlaying = headphonesOnly
                 t.play()
                 var offset = 0
                 while (offset < pcm.size && token == playToken) {
+                    if (headphonesOnly && leftHeadphones(t)) { stopPlayback(); break }
                     val n = t.write(pcm, offset, minOf(8192, pcm.size - offset))
                     if (n <= 0) break
                     offset += n
@@ -331,9 +382,12 @@ class MainActivity : FlutterActivity() {
                 // Tampondaki son sesin çalmasını bekle.
                 val totalFrames = pcm.size / 2
                 val deadline = System.currentTimeMillis() + 1500L + bufSize * 1000L / (sampleRate * 2)
+                var waits = 0
                 while (token == playToken && t.playbackHeadPosition < totalFrames &&
                     System.currentTimeMillis() < deadline
                 ) {
+                    // Kulaklık denetimi ~90 ms'de bir (yayın gelmezse diye; asıl kesme ACTION_AUDIO_BECOMING_NOISY ile).
+                    if (headphonesOnly && waits++ % 6 == 0 && leftHeadphones(t)) { stopPlayback(); break }
                     Thread.sleep(15)
                 }
                 completed = token == playToken
@@ -341,7 +395,10 @@ class MainActivity : FlutterActivity() {
                 completed = false
             } finally {
                 val t = track
-                if (activeTrack === t) activeTrack = null
+                if (activeTrack === t) {
+                    activeTrack = null
+                    headphonesOnlyPlaying = false
+                }
                 if (t != null) {
                     try { t.stop() } catch (e: Exception) { }
                     t.release()

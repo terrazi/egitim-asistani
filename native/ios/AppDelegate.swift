@@ -18,6 +18,9 @@ import UniformTypeIdentifiers
   private var pickingPack = false
   private var player: AVAudioPlayer?
   private var pendingPlay: FlutterResult?
+  /// Çalan ses "yalnız kulaklık" kuralıyla mı çalıyor (kulaklık koparsa hemen kesilir; hoparlöre düşmez).
+  private var headphonesOnlyPlaying = false
+  private var routeObserver: NSObjectProtocol?
   /// Model paketi yerinde (kopyalanmadan) okunur; erişim izni aktarım bitene kadar açık kalır.
   private var packURLs: [URL] = []
 
@@ -143,7 +146,8 @@ import UniformTypeIdentifiers
           return
         }
         let rate = args["sampleRate"] as? Int ?? 22050
-        try playPcm(data.data, sampleRate: rate, result: result)
+        let headphonesOnly = args["headphonesOnly"] as? Bool ?? false
+        try playPcm(data.data, sampleRate: rate, headphonesOnly: headphonesOnly, result: result)
 
       case "stopPlayback":
         stopPlayback()
@@ -238,16 +242,42 @@ import UniformTypeIdentifiers
 
   // MARK: - Ses çalma (16 bit mono PCM)
 
-  private func playPcm(_ pcm: Data, sampleRate: Int, result: @escaping FlutterResult) throws {
+  /// Sesin çıktığı yolda kulaklık (kablolu, USB, Bluetooth) var mı; telefonun hoparlörü ve ahizesi sayılmaz.
+  static func routeHasHeadphones() -> Bool {
+    AVAudioSession.sharedInstance().currentRoute.outputs.contains { port in
+      switch port.portType {
+      case .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio: return true
+      default: return false
+      }
+    }
+  }
+
+  /// headphonesOnly: ses yalnız kulaklıktan çıkar (eski Sesli Kontrol kuralı: `.defaultToSpeaker` kullanılmaz,
+  /// kulaklık yoksa hiç çalınmaz, çalarken kulaklık çıkarsa hemen kesilir).
+  private func playPcm(_ pcm: Data, sampleRate: Int, headphonesOnly: Bool, result: @escaping FlutterResult) throws {
     stopPlayback()
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(.playAndRecord, mode: .default,
-                            options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowBluetooth])
+                            options: headphonesOnly ? [.allowBluetoothA2DP, .allowBluetooth]
+                              : [.defaultToSpeaker, .allowBluetoothA2DP, .allowBluetooth])
     try session.setActive(true)
+    if headphonesOnly && !AppDelegate.routeHasHeadphones() {
+      result(false)  // kulaklık yok: telefonun hoparlöründen çalınmaz
+      return
+    }
+    if routeObserver == nil {
+      routeObserver = NotificationCenter.default.addObserver(
+        forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+      ) { [weak self] _ in
+        guard let self = self, self.headphonesOnlyPlaying, !AppDelegate.routeHasHeadphones() else { return }
+        self.stopPlayback()
+      }
+    }
     let p = try AVAudioPlayer(data: wav(pcm, sampleRate: sampleRate))
     p.delegate = self
     player = p
     pendingPlay = result
+    headphonesOnlyPlaying = headphonesOnly
     if !p.play() {
       finishPlay(false)
     }
@@ -260,6 +290,7 @@ import UniformTypeIdentifiers
   }
 
   private func finishPlay(_ completed: Bool) {
+    headphonesOnlyPlaying = false
     let r = pendingPlay
     pendingPlay = nil
     r?(completed)

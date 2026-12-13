@@ -119,11 +119,14 @@ class SystemChannel {
 
   /// 16 bit mono PCM sesi çalar; ses bitince (true) veya durdurulunca
   /// (false) tamamlanır. [deviceId] verilirse ses o cihaza yönlendirilir.
-  static Future<bool> playPcm(Uint8List pcm16, int sampleRate, int? deviceId) async =>
+  /// [headphonesOnly]: ses yalnız kulaklıktan (kablolu, USB, Bluetooth) çıkar; telefonun hoparlörü
+  /// kullanılmaz. Kulaklık yoksa hiç çalınmaz, çalarken koparsa hemen kesilir (false döner).
+  static Future<bool> playPcm(Uint8List pcm16, int sampleRate, int? deviceId, {bool headphonesOnly = false}) async =>
       (await _ch.invokeMethod<bool>('playPcm', {
         'pcm': pcm16,
         'sampleRate': sampleRate,
         'deviceId': deviceId ?? -1,
+        'headphonesOnly': headphonesOnly,
       })) ??
       false;
 

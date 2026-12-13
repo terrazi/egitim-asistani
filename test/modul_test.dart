@@ -80,6 +80,11 @@ void main() {
     expect(find.text('Öğrenme'), findsNothing, reason: 'Sınav modülünde Eğitim bölümleri yoktur');
     expect(MainShell.openExams, 1);
     expect(MainShell.active.value, 'sinav');
+    // Ses yalnız kulaklıktan: Sınav bölümünde Sınav ayarı (varsayılan açık, eski Sesli Kontrol), Eğitim'de Eğitim ayarı (kapalı)
+    expect(s.examContext, isTrue);
+    expect(s.settings.examHeadphonesOnly, isTrue);
+    expect(s.settings.tutorHeadphonesOnly, isFalse);
+    expect(s.headphonesOnlyNow, isTrue);
 
     // Soru Çöz satırı -> Soru Çöz ekranı; sol üstteki geri tuşu ana ekrana döndürür
     await tester.tap(find.byKey(const Key('link-ask')));
@@ -102,12 +107,18 @@ void main() {
     await settle(tester);
     expect(find.byType(MainShell), findsNothing);
     expect(MainShell.openExams, 0);
+    expect(s.examContext, isFalse);
+    expect(s.headphonesOnlyNow, isFalse, reason: 'Eğitim/ana ekranda Eğitim ayarı (kapalı) geçerli');
 
     await tester.tap(find.text('Eğitim'));
     await settle(tester);
     expect(find.text('Kitaplarım'), findsWidgets);
     expect(find.text('Bilgi Bankası'), findsWidgets);
     expect(find.text('Soru Çöz'), findsNothing, reason: 'Eğitim modülünde Sınav bölümü yoktur');
+    expect(s.examContext, isFalse);
+    await s.settings.setTutorHeadphonesOnly(true);
+    expect(s.headphonesOnlyNow, isTrue, reason: 'Eğitim ayarı açılınca Eğitim bölümünde de yalnız kulaklık');
+    await s.settings.setTutorHeadphonesOnly(false);
     expect(find.byType(LearnScreen), findsNothing, reason: 'ekranlar ilk açılışlarında kurulur');
     await tester.tap(find.byKey(const Key('link-learn')));
     await settle(tester);

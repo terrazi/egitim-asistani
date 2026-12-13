@@ -256,9 +256,33 @@ class _ExamScreenState extends State<ExamScreen> {
   final Stopwatch _watchClock = Stopwatch()..start();
 
   /// Sınav sürerken: internet kopunca ve dönünce, Wi-Fi kameraya ulaşılamayınca, aralıkla ve dönünce söylenir. Sınav başlamamışsa susar.
+  /// "Ses yalnız kulaklıktan" açıkken kulaklık bağlı değil: ekranda yazılır (program susar, okunanlar ekranda kalır).
+  bool _noHeadphones = false;
+  double _lastPhonesCheck = -1e9;
+  bool _phonesProbing = false;
+
+  Future<void> _checkPhonesOnly() async {
+    try {
+      var missing = false;
+      if (s.headphonesOnlyNow) {
+        final outputs = ((await SystemChannel.deviceStatus())['outputs'] as List?) ?? const [];
+        missing = !outputs.any((o) => o is Map && const {'wired', 'bluetooth', 'usb'}.contains(o['type']));
+      }
+      if (!_disposed && mounted && missing != _noHeadphones) setState(() => _noHeadphones = missing);
+    } catch (_) {
+    } finally {
+      _phonesProbing = false;
+    }
+  }
+
   void _watchTick() {
     if (_disposed) return;
     final now = _watchClock.elapsedMilliseconds / 1000.0;
+    if (!_phonesProbing && now - _lastPhonesCheck >= 3) {
+      _lastPhonesCheck = now;
+      _phonesProbing = true;
+      unawaited(_checkPhonesOnly());
+    }
     final session = _flow.session;
     if (!session.started || session.finished) {
       _netWatch = NetWatch();
@@ -857,6 +881,21 @@ class _ExamScreenState extends State<ExamScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               if (kSingleModule) ModelPackNotice(services: s),
+              if (_noHeadphones)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Container(
+                    key: const Key('noHeadphones'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: theme.colorScheme.errorContainer, borderRadius: BorderRadius.circular(12)),
+                    child: Text(
+                      'Kulaklık bağlı değil. “Ses yalnız kulaklıktan” açık olduğu için program telefonun hoparlöründen '
+                      'konuşmaz; söylenecekler yalnız ekranda. Kulaklığı bağlayınca ses kendiliğinden döner.',
+                      style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                    ),
+                  ),
+                ),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

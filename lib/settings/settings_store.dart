@@ -54,6 +54,21 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sınav bölümünde ses yalnız kulaklıktan (kablolu, USB, Bluetooth) çıkar; telefonun hoparlörü
+  /// kullanılmaz, kulaklık yoksa ya da koparsa program susar (eski Sesli Kontrol'ün kuralı; varsayılan açık).
+  bool get examHeadphonesOnly => _p.getBool('examHeadphonesOnly') ?? true;
+  Future<void> setExamHeadphonesOnly(bool v) async {
+    await _p.setBool('examHeadphonesOnly', v);
+    notifyListeners();
+  }
+
+  /// Eğitim bölümünde ses yalnız kulaklıktan çıkar (eski Eğitim Asistanı hoparlörü de kullanırdı; varsayılan kapalı).
+  bool get tutorHeadphonesOnly => _p.getBool('tutorHeadphonesOnly') ?? false;
+  Future<void> setTutorHeadphonesOnly(bool v) async {
+    await _p.setBool('tutorHeadphonesOnly', v);
+    notifyListeners();
+  }
+
   /// Okuma hızı: 1.0 normal, 0.7 yavaş, 1.4 hızlı.
   double get speechSpeed => _p.getDouble('speechSpeed') ?? 1.0;
   Future<void> setSpeechSpeed(double v) async {

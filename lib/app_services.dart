@@ -12,6 +12,7 @@ import 'audio/audio_devices.dart';
 import 'audio/stt_service.dart';
 import 'audio/tts_service.dart';
 import 'camera/ocr_service.dart';
+import 'core/edition.dart';
 import 'core/device_profile.dart';
 import 'core/load_guard.dart';
 import 'core/model_pack.dart';
@@ -53,6 +54,14 @@ class AppServices {
 
   final SettingsStore settings;
   final DeviceProfile profile;
+
+  /// En üstte açık olan bölüm Sınav mı (MainShell günceller). Sınav bölümünde "yalnız kulaklık" kuralı
+  /// Sınav ayarından, Eğitim bölümünde Eğitim ayarından okunur (yalnız Sınav sürümünde her zaman Sınav ayarı).
+  bool examContext = false;
+
+  /// Ses şu an yalnız kulaklıktan mı çıkmalı (telefon hoparlörü kullanılmaz).
+  bool get headphonesOnlyNow =>
+      (kSinav && (!kEgitim || examContext)) ? settings.examHeadphonesOnly : settings.tutorHeadphonesOnly;
   final IndexStore index;
   final SwitchableEmbedder embedder;
   final Retriever retriever;
@@ -716,6 +725,7 @@ class AppServices {
       outputDeviceId: () => audioDevices.resolveOutputId(settings.outputKey),
       threads: profile.ttsThreads,
       volume: () => settings.speechVolume,
+      headphonesOnly: () => headphonesOnlyNow,
     );
     stt = SttService(m, threads: profile.asrThreads, releaseAfterUse: profile.lowMemory, language: () => settings.speechLanguage);
 

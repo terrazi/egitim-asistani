@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:piper_phonemize/piper_phonemize.dart' as piper;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
+import '../core/app_log.dart';
 import '../core/background_worker.dart';
 import '../core/model_pack.dart';
 import '../core/system_channel.dart';
@@ -25,10 +26,40 @@ class TtsService {
     required this.outputDeviceId,
     this.threads = 2,
     this.volume,
+    this.headphonesOnly,
   });
 
   /// Konuşma sesi (yüzde 20–100); null ya da 100: ses aynen çalınır.
   final int Function()? volume;
+
+  /// true dönerse ses yalnız kulaklıktan çıkar (hoparlör kullanılmaz; kulaklık yoksa cümle çalınmaz).
+  /// Her cümlede yeniden sorulur: ayar ya da açık bölüm değişince hemen uyulur.
+  final bool Function()? headphonesOnly;
+
+  /// Kulaklık yokken (yalnız-kulaklık kuralıyla) çalınmayan son cümle sayısı (ekran uyarısı/günlük için).
+  int skippedNoHeadphones = 0;
+
+  Future<bool> _play(Uint8List pcm, int sampleRate, int? deviceId) async {
+    final only = headphonesOnly?.call() ?? false;
+    final ok = await SystemChannel.playPcm(scalePcm16(pcm, volume?.call() ?? 100), sampleRate, deviceId, headphonesOnly: only);
+    if (!ok && only && !await _headphonesPresent()) {
+      skippedNoHeadphones++;
+      if (skippedNoHeadphones == 1 || skippedNoHeadphones % 20 == 0) {
+        AppLog.add('Ses: kulaklık yok, yalnız kulaklık kuralıyla okunmadı ($skippedNoHeadphones)');
+      }
+    }
+    return ok;
+  }
+
+  static Future<bool> _headphonesPresent() async {
+    try {
+      final outs = (await SystemChannel.deviceStatus())['outputs'];
+      if (outs is! List) return true;
+      return outs.any((o) => o is Map && const {'wired', 'usb', 'bluetooth'}.contains(o['type']));
+    } catch (_) {
+      return true;
+    }
+  }
 
   final ModelPack models;
   final double Function() speed;
@@ -102,7 +133,7 @@ class TtsService {
     await stop();
     speaking.value = true;
     try {
-      await SystemChannel.playPcm(scalePcm16(pcm, volume?.call() ?? 100), sampleRate, await outputDeviceId());
+      await _play(pcm, sampleRate, await outputDeviceId());
     } finally {
       speaking.value = false;
     }
@@ -210,7 +241,14 @@ class TtsService {
           _prefetched = nextText;
           next = _synth(worker, nextText);
         }
-        if (pcm != null) await SystemChannel.playPcm(scalePcm16(pcm.bytes, volume?.call() ?? 100), pcm.sampleRate, deviceId);
+        if (pcm != null) {
+          final played = await _play(pcm.bytes, pcm.sampleRate, deviceId);
+          // Yalnız kulaklık kuralı: kulaklık yoksa bekleyenler de atılır (eskiyen cümle sonra okunmasın; eski Sesli Kontrol gibi).
+          if (!played && (headphonesOnly?.call() ?? false) && gen == _generation && !await _headphonesPresent()) {
+            _queue.clear();
+            break;
+          }
+        }
       }
     } catch (e) {
       debugPrint('Seslendirme hatası: $e');
