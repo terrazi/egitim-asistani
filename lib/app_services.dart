@@ -27,6 +27,7 @@ import 'rag/index_store.dart';
 import 'rag/library.dart';
 import 'rag/llm_engine.dart' show ChatTurn, TurnRole;
 import 'rag/local_mode.dart';
+import 'rag/question_parser.dart';
 import 'rag/retriever.dart';
 import 'rag/solver.dart';
 import 'settings/settings_store.dart';
@@ -376,8 +377,11 @@ class AppServices {
           : engine!
               .chat([ChatTurn(TurnRole.system, localExamSystem), ChatTurn(TurnRole.user, prompt)], maxTokens: 160, temperature: 0.1)
               .join();
-      // Bütün parçalar tek iş: kamera arada açılmaz, model arada bellekten bırakılmaz
-      clean = await _runLocal(() => _solveLocal(once, question, expected, cancelled));
+      // Bütün parçalar tek iş: kamera arada açılmaz, model arada bellekten bırakılmaz. Önce telefondaki eğitilmiş biçim: yazı
+      // sorulara bölünür (ortak parça her soruya eklenir), her soru Soru Çöz'deki çözücüyle tek tek çözülür; soru ayrılamazsa eski yol.
+      clean = await _runLocal(() async =>
+          (fake == null && engine != null ? await _solveLocalByQuestion(question, expected, cancelled) : null) ??
+          await _solveLocal(once, question, expected, cancelled));
     } catch (e) {
       if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
       throw EngineError(localFmt(localNoteFailed, _errorText(e)), status: -2);
@@ -387,6 +391,38 @@ class AppServices {
     if (answers.isEmpty && !isNoQuestion(clean)) throw EngineError(localFmt(localNoteFailed, 'cevap satırı yok'), status: -2);
     debugPrint('[yerel] yerel model cevapladi: ${answers.length} soru, ${DateTime.now().difference(began).inSeconds} sn');
     return RaceAnswer(localAiModel, clean);
+  }
+
+  /// Okunan yazıyı sorulara böler ([splitExam]: birkaç soruya ortak parça her birine eklenir) ve her soruyu Soru Çöz'deki çözücüyle
+  /// (eğitilmiş modelin istemi; mantıkta koşul çözücü, sayısalda denklem, bilgi sorusunda kitaplar) tek tek çözer. Cevap satırları
+  /// "Soru N, X"; numaralı ve en az iki şıklı soru ayrılamadıysa ya da hiçbir soru cevaplanamadıysa null (eski yol denenir).
+  Future<String?> _solveLocalByQuestion(String text, int? expected, bool Function()? cancelled) async {
+    final qs = [
+      for (final q in splitQuestions(text, expected))
+        if (q.$1 != null && q.$3.length >= 2 && q.$3.length <= 5) q
+    ];
+    if (qs.isEmpty) return null;
+    debugPrint('[yerel] yazida ${qs.length} soru ayrildi: ${qs.map((q) => q.$1).join(', ')}');
+    final extra = settings.examExtraInstruction.trim();
+    final lines = <String>[];
+    for (final (n, body, opts) in qs) {
+      if (cancelled?.call() ?? false) break;
+      final block = [
+        if (extra.isNotEmpty) 'Ek talimat: $extra',
+        body,
+        for (final (l, t) in opts) '$l) $t',
+      ].join('\n');
+      try {
+        final parsed = parseQuestion(block);
+        if (!parsed.isSolvable || parsed.options.length < 2) continue;
+        final a = await solver.solve(parsed, useAi: true, deepThinking: settings.deepThinking);
+        final letter = a.solution?.answer?.trim().toUpperCase();
+        if (letter != null && RegExp(r'^[A-E]$').hasMatch(letter)) lines.add('Soru $n, $letter');
+      } catch (e) {
+        debugPrint('[yerel] $n. soru cozulemedi: $e');
+      }
+    }
+    return lines.isEmpty ? null : mergeLocalAnswers([lines.join('\n')]);
   }
 
   /// Soru yazısı modelin bağlamına sığmıyorsa soru başlarından parçalara bölünür, parçalar sırayla sorulur, cevaplar birleştirilir;

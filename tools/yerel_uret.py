@@ -7,6 +7,7 @@ import sys
 
 sys.path.insert(0, sys.argv[1])
 import sk.local_ai as L     # noqa: E402
+import sk.local_exam as LE  # noqa: E402
 
 
 def d(v):
@@ -77,6 +78,43 @@ for _ in range(12):
     eq("ocrJoin(%s)" % d(frames), L.ocr_join(frames))
 eq("ocrJoin(%s, limit: 12)" % d([[("abcdefgh", 0.1, 0.1, 1.0, 1.0), ("ijklmnop", 0.1, 0.2, 1.0, 1.0), ("qrs", 0.1, 0.3, 1.0, 1.0)]]),
    L.ocr_join([[("abcdefgh", 0.1, 0.1, 1.0, 1.0), ("ijklmnop", 0.1, 0.2, 1.0, 1.0), ("qrs", 0.1, 0.3, 1.0, 1.0)]], limit=12))
+
+# iki sütunlu karede okuma sırası (önce sol sütun, sonra sağ; iki sütuna yayılan satır bölge sınırı)
+cols = [("Sol 1", 0.05, 0.10, 0.45, 0.13), ("Sağ 1", 0.55, 0.10, 0.95, 0.13), ("Sol 2", 0.05, 0.15, 0.45, 0.18),
+        ("Sağ 2", 0.55, 0.15, 0.95, 0.18), ("Sol 3", 0.05, 0.20, 0.40, 0.23), ("Sağ 3", 0.55, 0.20, 0.90, 0.23),
+        ("BAŞLIK BOYUNCA", 0.05, 0.30, 0.95, 0.33), ("Sol 4", 0.05, 0.40, 0.45, 0.43), ("Sağ 4", 0.55, 0.40, 0.95, 0.43)]
+one = [("Uzun satır bir", 0.05, 0.1, 0.95, 0.13), ("A) 4", 0.05, 0.15, 0.2, 0.18), ("B) 6", 0.05, 0.2, 0.2, 0.23),
+       ("C) 7", 0.05, 0.25, 0.2, 0.28), ("Uzun iki", 0.05, 0.3, 0.9, 0.33), ("D) 9", 0.05, 0.35, 0.2, 0.38)]
+eq("ocrJoin(%s)" % d([cols]), L.ocr_join([cols]))
+eq("ocrJoin(%s)" % d([one]), L.ocr_join([one]))
+eq("ocrJoin(%s)" % d([cols, one]), L.ocr_join([cols, one]))
+for _ in range(14):
+    frame = []
+    for _ in range(rng.randint(0, 14)):
+        x0 = round(rng.choice([0.02, 0.05, 0.1, 0.5, 0.52, 0.55, rng.random()]), 3)
+        x1 = round(min(1.0, x0 + rng.choice([0.1, 0.3, 0.4, 0.45, 0.9, rng.random()])), 3)
+        y0 = round(rng.random(), 3)
+        frame.append((rng.choice(words + ["sağ %d" % rng.randint(1, 9), "sol %d" % rng.randint(1, 9)]), x0, y0, x1, round(y0 + 0.03, 3)))
+    eq("ocrJoin(%s)" % d([frame]), L.ocr_join([frame]))
+
+# yazıyı sorulara bölme (ortak parça, aralık satırı, yan yana şıklar, örtüşen kareler)
+for line in ("1. - 3. soruları aşağıdaki parçaya göre cevaplayınız.", "1-3. sorular", "4 ve 5. soruyu", "Questions 31-34 refer to the passage.",
+             "Answer questions 31 - 34 according to the text", "6'ncı ve 7'nci soruları", "1990-2000 yılları arasında",
+             "1. Bu parçada asıl anlatılmak istenen nedir?", "3-20. sorular", "", "5 - 4. sorular"):
+    eq("groupRange(%s)" % d(line), LE.group_range(line))
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+from yerel_ornekleri import ORNEKLER  # noqa: E402
+texts = list(ORNEKLER.values())
+pieces = ["1. - 3. soruları aşağıdaki parçaya göre cevaplayınız.", "Uzun bir parça metni " * 8, "12. Bu parçaya göre hangisi doğrudur?",
+          "A) bir", "B) iki", "C) üç", "D) dört", "E) beş", "A) x B) y", "C) z D) w E) v", "7. Kök? A) a B) b C) c", "ikinci satır",
+          "Hangisi?", "19. yüzyılda", "Questions 4-5 refer to the text.", "4. According to the passage ----.", "(A) parantezli", "b) küçük"]
+for _ in range(25):
+    texts.append("\n".join(rng.choice(pieces) for _ in range(rng.randint(1, 25))))
+for i, t in enumerate(texts):
+    for expected in (None, 5):
+        out.append("    expect(splitExam(%s, %s).map((q) => [q.$1, q.$2, q.$3, [for (final o in q.$4) [o.$1, o.$2]]]).toList(), %s);"
+                   % (d(t), d(expected), d([[n, p, st, [[l, o] for l, o in opts]] for n, p, st, opts in LE.split_exam(t, expected)])))
+    eq("splitQuestions(%s).map((q) => q.$2).toList()" % d(t), [b for _, b, _ in LE.split_questions(t)])
 
 # uzun soru yazısı: bağlama göre parçalar, cevapların birleşmesi, sığmama hatası
 for ctx in (2048, 4096, 8192, 600, 500, 0):

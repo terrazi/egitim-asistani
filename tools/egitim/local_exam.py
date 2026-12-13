@@ -41,44 +41,150 @@ _NEG_EN = re.compile(r"\b(NOT|EXCEPT|LEAST|CANNOT)\b")
 _EN_WORDS = re.compile(r"\b(the|of|and|to|is|are|was|which|that|with|for|it|be|this|have|has|in|on)\b", re.I)
 
 
-def split_questions(text, expected=None):
-    """Yazıyı sorulara böler: [(numara, gövde, [(harf, şık)])]. Numarası okunamayan ilk soru `expected` alır."""
-    out = []
-    cur = None
-    for raw in (text or "").replace("\r", "\n").split("\n"):
-        line = raw.strip()
-        if not line:
+_GROUP_TR = re.compile(r"(\d{1,3})\s*(?:\.|'?[^\s\d.]{1,4})?\s*(?:-|–|—|ve|ile|ila)\s*(\d{1,3})\s*\.?\s*(?:[^\s\d]{0,6}\s+)?soru", re.I)
+_GROUP_EN = re.compile(r"\bquestions?\s+(\d{1,3})\s*(?:-|–|—|to|and|&)\s*(\d{1,3})\b", re.I)
+_REFERS = re.compile(r"parça|metin|paragraf|yukarıdaki|yazar|passage|text|author|paragraph", re.I)
+PASSAGE_MIN = 120   # bundan kısa, numarasız ara yazı parça sayılmaz (önceki şıkkın devamı ya da üst bilgi)
+
+
+def group_range(line):
+    """"1. - 3. soruları aşağıdaki parçaya göre…" / "Questions 31-34 refer to…" satırındaki soru aralığı; yoksa None."""
+    for rx in (_GROUP_EN, _GROUP_TR):
+        m = rx.search(line or "")
+        if m:
+            a, b = int(m.group(1)), int(m.group(2))
+            if 0 < a < b <= a + 10:
+                return a, b
+    return None
+
+
+def _inline_options(line, first="A"):
+    """Satırdaki yan yana şıklar ("… A) x B) y C) z"): (öndeki yazı, [[harf, şık]]) ya da None. Şıklar [first] harfinden başlayıp
+    sırayla ilerlemeli ve en az ikisi aynı satırda olmalı."""
+    parts = [(mm.start(), mm.group(1)) for mm in _INLINE.finditer(line)]
+    for i, (pos, letter) in enumerate(parts):
+        if letter != first:
             continue
-        m = _NUM.match(line)
-        if m and (cur is None or cur[2]):  # yeni soru (öncekinin şıkları başladıysa ya da ilk soru)
-            cur = [int(m.group(1)), [m.group(2)] if m.group(2) else [], []]
-            out.append(cur)
-            line = ""
-        if not line:
+        run = [parts[i]]
+        for pos2, l2 in parts[i + 1:]:
+            if ord(l2) == ord(run[-1][1]) + 1:
+                run.append((pos2, l2))
+        if len(run) < 2:
             continue
-        # aynı satırda birden çok şık: "A) x B) y"
-        parts = [(mm.start(), mm.group(1)) for mm in _INLINE.finditer(line)]
-        if len(parts) >= 2 and parts[0][0] == 0:
-            if cur is None:
-                cur = [expected, [], []]
-                out.append(cur)
-            for i, (pos, letter) in enumerate(parts):
-                end = parts[i + 1][0] if i + 1 < len(parts) else len(line)
-                cur[2].append([letter, line[pos:end].split(")", 1)[1].strip()])
+        out = []
+        for j, (p0, l0) in enumerate(run):
+            end = run[j + 1][0] if j + 1 < len(run) else len(line)
+            out.append([l0, line[p0:end].split(")", 1)[1].strip()])
+        return line[:pos].strip(), out
+    return None
+
+
+def split_exam(text, expected=None):
+    """Kameradan ya da belgeden okunmuş yazıyı sorulara böler: [(numara, ortak parça, soru gövdesi, [(harf, şık)])].
+
+    Şıklar (A'dan başlayıp sırayla ilerleyen satırlar) soru sonunu belirler; şıklardan önceki yazıda numaralı SON satır sorunun
+    başıdır, ondan önceki uzun yazı birkaç soruya ortak parçadır ("1. - 3. soruları aşağıdaki parçaya göre cevaplayınız" satırı
+    aralığı verir). Parça, aralıktaki sorulara; aralık yoksa hemen sonraki soruya ve parçaya gönderme yapan ("parçaya göre",
+    "passage"…) sonraki sorulara eklenir. Numarası okunamayan soru öncekinin bir fazlası (ilk soruysa `expected`) sayılır; aynı
+    numara iki kez okunduysa (örtüşen kareler) şıkkı çok olan, eşitse gövdesi uzun olan kalır. İkiden az şıkkı olan soru atılır."""
+    lines = [ln.strip() for ln in (text or "").replace("\r", "\n").split("\n") if ln.strip()]
+    segs = []               # [yazı satırları, şıklar]
+    buf, opts = [], []
+    for line in lines:
+        inl = _inline_options(line, chr(ord(opts[-1][0]) + 1)) if opts and opts[-1][0] < "E" else None
+        if inl and not inl[0]:                       # önceki şıkların devamı ("C) z D) w")
+            opts.extend(inl[1])
+            continue
+        inl = _inline_options(line)
+        if inl:                                      # yeni soru: "[3. kök] A) x B) y …"
+            if opts:
+                segs.append([buf, opts])
+                buf = []
+            if inl[0]:
+                buf.append(inl[0])
+            opts = inl[1]
             continue
         o = _OPT.match(line)
-        if o and cur is not None and (not cur[2] and o.group(1).upper() == "A" or cur[2] and
-                                      ord(o.group(1).upper()) == ord(cur[2][-1][0]) + 1):
-            cur[2].append([o.group(1).upper(), o.group(2).strip()])
+        if o:
+            letter = o.group(1).upper()
+            if (not opts and letter == "A") or (opts and ord(letter) == ord(opts[-1][0]) + 1):
+                opts.append([letter, o.group(2).strip()])
+                continue
+        if opts:
+            if _NUM.match(line) or group_range(line) or opts[-1][0] == "E":
+                segs.append([buf, opts])
+                buf, opts = [line], []
+            else:
+                opts[-1][1] = (opts[-1][1] + " " + line).strip()
             continue
-        if cur is None:
-            cur = [expected, [], []]
-            out.append(cur)
-        if cur[2]:
-            cur[2][-1][1] = (cur[2][-1][1] + " " + line).strip()
+        buf.append(line)
+    if opts:
+        segs.append([buf, opts])
+
+    out = []
+    passage, prange, last_n = "", None, None
+    for k, (buf, opts) in enumerate(segs):
+        start = None
+        for i in range(len(buf) - 1, -1, -1):
+            if _NUM.match(buf[i]) and not group_range(buf[i]):
+                start = i
+                break
+        if start is None:
+            pre, stem_lines, n = [], buf, None
         else:
-            cur[1].append(line)
-    return [(n, "\n".join(b).strip(), [(l, t) for l, t in opts]) for n, b, opts in out]
+            m = _NUM.match(buf[start])
+            pre, n = buf[:start], int(m.group(1))
+            stem_lines = ([m.group(2)] if m.group(2) else []) + buf[start + 1:]
+        rng = None
+        body = []
+        for line in pre:
+            r = group_range(line)
+            if r:
+                rng = r
+                body = []        # aralık satırından önceki yazı bu parçaya ait değil
+            else:
+                body.append(line)
+        pre_text = " ".join(body).strip()
+        new_passage = bool(rng) or len(pre_text) >= PASSAGE_MIN
+        if not new_passage and pre_text and out:
+            last = out[-1][3]    # kısa ara yazı: önceki sorunun son şıkkının devamı
+            last[-1] = (last[-1][0], (last[-1][1] + " " + pre_text).strip())
+        if n is None:
+            n = last_n + 1 if last_n is not None else expected
+        stem = "\n".join(stem_lines).strip()
+        if new_passage:
+            passage, prange = pre_text, rng
+            use = passage
+        elif passage and (prange and n is not None and prange[0] <= n <= prange[1] or
+                          not prange and _REFERS.search(stem)):
+            use = passage
+        else:
+            use = ""
+            if not prange or (n is not None and n > prange[1]):
+                passage, prange = "", None
+        if n is not None:
+            last_n = n
+        if len(opts) >= 2:
+            out.append((n, use, stem, [(l, t) for l, t in opts]))
+    best = {}
+    order = []
+    for q in out:
+        key = q[0]
+        if key is None:
+            order.append(q)
+            continue
+        old = best.get(key)
+        if old is None:
+            best[key] = q
+            order.append(key)
+        elif (len(q[3]), len(q[2])) > (len(old[3]), len(old[2])):
+            best[key] = q
+    return [best[x] if not isinstance(x, tuple) else x for x in order]
+
+
+def split_questions(text, expected=None):
+    """split_exam'ın kısa biçimi: [(numara, gövde, [(harf, şık)])]; gövde = ortak parça + soru."""
+    return [(n, ("%s\n\n%s" % (p, stem)).strip() if p else stem, opts) for n, p, stem, opts in split_exam(text, expected)]
 
 
 def is_english(stem, options):
