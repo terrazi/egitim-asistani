@@ -100,14 +100,25 @@ for _ in range(14):
 # yazıyı sorulara bölme (ortak parça, aralık satırı, yan yana şıklar, örtüşen kareler)
 for line in ("1. - 3. soruları aşağıdaki parçaya göre cevaplayınız.", "1-3. sorular", "4 ve 5. soruyu", "Questions 31-34 refer to the passage.",
              "Answer questions 31 - 34 according to the text", "6'ncı ve 7'nci soruları", "1990-2000 yılları arasında",
-             "1. Bu parçada asıl anlatılmak istenen nedir?", "3-20. sorular", "", "5 - 4. sorular"):
+             "1. Bu parçada asıl anlatılmak istenen nedir?", "3-20. sorular", "", "5 - 4. sorular",
+             "1 ile 3 arasındaki soruları bu metne göre cevaplayınız", "1 ve 3 arası soruları bu metne göre cevaplayınız",
+             "1-3 numaralı soruları", "5. ve 8. sorular arasını", "Answer questions 31 through 34", "For questions 4-6, refer to the text",
+             "12. Bu parçada 3-4 kişinin sorusu", "Bu parçada 3-4 kişinin sorusu var", "Aşağıdaki parçaya göre 11.-14. soruları cevaplayınız",
+             "(1-3. sorular)", "1990-2000 yılları arasında soru"):
     eq("groupRange(%s)" % d(line), LE.group_range(line))
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-from yerel_ornekleri import ORNEKLER  # noqa: E402
+from yerel_ornekleri import ORNEKLER, KARELER  # noqa: E402
 texts = list(ORNEKLER.values())
+for frames in ([KARELER["tam"]], [KARELER["sol"]], [KARELER["sag"]], [KARELER["ust"]], [KARELER["sol"], KARELER["sag"]],
+               [KARELER["egik_0"]], [KARELER["egik_1"]], [KARELER["egik_11"]], [KARELER["ust"], KARELER["tam"]]):
+    joined = L.ocr_join(frames)
+    eq("ocrJoin(%s)" % d(frames), joined)
+    texts.append(joined)
 pieces = ["1. - 3. soruları aşağıdaki parçaya göre cevaplayınız.", "Uzun bir parça metni " * 8, "12. Bu parçaya göre hangisi doğrudur?",
           "A) bir", "B) iki", "C) üç", "D) dört", "E) beş", "A) x B) y", "C) z D) w E) v", "7. Kök? A) a B) b C) c", "ikinci satır",
-          "Hangisi?", "19. yüzyılda", "Questions 4-5 refer to the text.", "4. According to the passage ----.", "(A) parantezli", "b) küçük"]
+          "Hangisi?", "19. yüzyılda", "Questions 4-5 refer to the text.", "4. According to the passage ----.", "(A) parantezli", "b) küçük",
+          "Cc) bozuk C", "©) 7", "©7", "8) bozuk B", "0) bozuk D", "€) bozuk E", "A4", "A] köşeli", "B} süslü", "Hangisidir?",
+          "1 ile 3 arasındaki soruları bu metne göre cevaplayınız", "ABD'nin başkenti hangisidir?", "Ö) d"]
 for _ in range(25):
     texts.append("\n".join(rng.choice(pieces) for _ in range(rng.randint(1, 25))))
 for i, t in enumerate(texts):

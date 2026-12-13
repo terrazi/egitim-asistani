@@ -41,20 +41,41 @@ _NEG_EN = re.compile(r"\b(NOT|EXCEPT|LEAST|CANNOT)\b")
 _EN_WORDS = re.compile(r"\b(the|of|and|to|is|are|was|which|that|with|for|it|be|this|have|has|in|on)\b", re.I)
 
 
-_GROUP_TR = re.compile(r"(\d{1,3})\s*(?:\.|'?[^\s\d.]{1,4})?\s*(?:-|–|—|ve|ile|ila)\s*(\d{1,3})\s*\.?\s*(?:[^\s\d]{0,6}\s+)?soru", re.I)
-_GROUP_EN = re.compile(r"\bquestions?\s+(\d{1,3})\s*(?:-|–|—|to|and|&)\s*(\d{1,3})\b", re.I)
+_GROUP_TR = re.compile(r"(\d{1,3})\s*(?:\.|'?[^\s\d.]{1,4})?\s*(?:-|–|—|ve|ile|ila)\s*(\d{1,3})\s*(?:\.|'?[^\s\d.]{1,4})?\s*"
+                       r"(?:[^\s\d]{1,12}\s+){0,2}soru", re.I)
+_GROUP_EN = re.compile(r"\bquestions?\s+(\d{1,3})\s*(?:-|–|—|to|through|and|&)\s*(\d{1,3})\b", re.I)
 _REFERS = re.compile(r"parça|metin|paragraf|yukarıdaki|yazar|passage|text|author|paragraph", re.I)
 PASSAGE_MIN = 120   # bundan kısa, numarasız ara yazı parça sayılmaz (önceki şıkkın devamı ya da üst bilgi)
 
+# Yazı tanımanın şık harflerini bozması: "Cc)", "©)", "©7", "8)", "0)", "€)", "A]", "B}"… Yalnız sıradaki şık beklenirken kabul edilir.
+_OPT_ANY = re.compile(r"^\s*[\(\[]?\s*(Cc|[A-Ea-e©€80OÖ])\s*[\)\]\}\|\.]\s*(.*)$")
+_OPT_BARE_C = re.compile(r"^\s*©\s*(.*)$")
+_ALIASES = {"Cc": "C", "©": "C", "€": "E", "8": "B", "0": "D", "O": "D", "Ö": "D"}
+_BROKEN_A = re.compile(r"^\s*[\(\[]?\s*[A4]\s*[\)\]\}\|\.]?\s*([^a-zçğıöşü\s?].{0,38})$")
+_STEM_END = re.compile(r"(\?|-{3,}\.?|…)\s*$")
+
+
+_CUE = re.compile(r"göre|cevapla|ilgili|bağlı|dayan", re.I)
+
 
 def group_range(line):
-    """"1. - 3. soruları aşağıdaki parçaya göre…" / "Questions 31-34 refer to…" satırındaki soru aralığı; yoksa None."""
+    """"1. - 3. soruları aşağıdaki parçaya göre…" / "1 ile 3 arasındaki soruları bu metne göre…" / "Questions 31-34 refer to…"
+    satırındaki soru aralığı; yoksa None. Türkçede aralık satır başında olmalı ya da satırda "göre, cevaplayınız, ilgili…" geçmeli;
+    satır başka numaralı bir soruyla başlıyorsa (ör. "12. Bu parçada 3-4 kişinin…") aralık sayılmaz."""
+    line = line or ""
     for rx in (_GROUP_EN, _GROUP_TR):
-        m = rx.search(line or "")
-        if m:
-            a, b = int(m.group(1)), int(m.group(2))
-            if 0 < a < b <= a + 10:
-                return a, b
+        m = rx.search(line)
+        if not m:
+            continue
+        a, b = int(m.group(1)), int(m.group(2))
+        if not 0 < a < b <= a + 10:
+            continue
+        if rx is _GROUP_TR and m.start() > 2 and not _CUE.search(line):
+            continue
+        n = _NUM.match(line)
+        if n and int(n.group(1)) != a:
+            continue
+        return a, b
     return None
 
 
@@ -76,6 +97,25 @@ def _inline_options(line, first="A"):
             end = run[j + 1][0] if j + 1 < len(run) else len(line)
             out.append([l0, line[p0:end].split(")", 1)[1].strip()])
         return line[:pos].strip(), out
+    return None
+
+
+def _opt_match(line, expected):
+    """Şık satırı: (harf, metin) ya da None. Düzgün "A) …" her zaman; bozuk okunmuş biçim yalnız [expected] harfi beklenirken."""
+    m = _OPT.match(line)
+    if m:
+        return m.group(1).upper(), m.group(2).strip()
+    if expected is None:
+        return None
+    m = _OPT_ANY.match(line)
+    if m:
+        letter = _ALIASES.get(m.group(1), m.group(1).upper())
+        if letter == expected:
+            return letter, m.group(2).strip()
+    if expected == "C":
+        m = _OPT_BARE_C.match(line)
+        if m:
+            return "C", m.group(1).strip()
     return None
 
 
@@ -104,12 +144,21 @@ def split_exam(text, expected=None):
                 buf.append(inl[0])
             opts = inl[1]
             continue
-        o = _OPT.match(line)
+        o = _opt_match(line, chr(ord(opts[-1][0]) + 1) if opts and opts[-1][0] < "E" else None)
         if o:
-            letter = o.group(1).upper()
+            letter, rest = o
             if (not opts and letter == "A") or (opts and ord(letter) == ord(opts[-1][0]) + 1):
-                opts.append([letter, o.group(2).strip()])
+                opts.append([letter, rest])
                 continue
+            if not opts and letter == "B" and buf:
+                a = _BROKEN_A.match(buf[-1])
+                if a and not _NUM.match(buf[-1]):     # "A4", "A] x": A şıkkı bozuk okunmuş
+                    buf.pop()
+                    opts = [["A", a.group(1).strip()], ["B", rest]]
+                    continue
+                if _STEM_END.search(buf[-1]):         # A şıkkı hiç okunamamış: soru kökünden sonra B ile başlar
+                    opts = [["B", rest]]
+                    continue
         if opts:
             if _NUM.match(line) or group_range(line) or opts[-1][0] == "E":
                 segs.append([buf, opts])

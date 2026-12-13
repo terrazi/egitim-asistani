@@ -232,22 +232,53 @@ String ocrJoin(List<List<(String, double, double, double, double)>> frames, {int
 final RegExp _qNum = RegExp(r'^\s*(?:soru\s*)?(\d{1,3})\s*[\.\)]\s*(.*)$', caseSensitive: false);
 final RegExp _qOpt = RegExp(r'^\s*\(?([A-Ea-e])\s*[\)\.]\s*(.*)$');
 final RegExp _qInline = RegExp(r'(?:(?<=\s)|^)\(?([A-E])\)\s');
-final RegExp _groupTr =
-    RegExp(r"(\d{1,3})\s*(?:\.|'?[^\s\d.]{1,4})?\s*(?:-|–|—|ve|ile|ila)\s*(\d{1,3})\s*\.?\s*(?:[^\s\d]{0,6}\s+)?soru", caseSensitive: false);
-final RegExp _groupEn = RegExp(r'\bquestions?\s+(\d{1,3})\s*(?:-|–|—|to|and|&)\s*(\d{1,3})\b', caseSensitive: false);
+final RegExp _groupTr = RegExp(
+    r"(\d{1,3})\s*(?:\.|'?[^\s\d.]{1,4})?\s*(?:-|–|—|ve|ile|ila)\s*(\d{1,3})\s*(?:\.|'?[^\s\d.]{1,4})?\s*(?:[^\s\d]{1,12}\s+){0,2}soru",
+    caseSensitive: false);
+final RegExp _groupEn = RegExp(r'\bquestions?\s+(\d{1,3})\s*(?:-|–|—|to|through|and|&)\s*(\d{1,3})\b', caseSensitive: false);
 final RegExp _refers = RegExp(r'parça|metin|paragraf|yukarıdaki|yazar|passage|text|author|paragraph', caseSensitive: false);
+final RegExp _cue = RegExp(r'göre|cevapla|ilgili|bağlı|dayan', caseSensitive: false);
+
+// Yazı tanımanın şık harflerini bozması: "Cc)", "©)", "©7", "8)", "0)", "€)", "A]", "B}"… Yalnız sıradaki şık beklenirken kabul edilir.
+final RegExp _optAny = RegExp(r'^\s*[\(\[]?\s*(Cc|[A-Ea-e©€80OÖ])\s*[\)\]\}\|\.]\s*(.*)$');
+final RegExp _optBareC = RegExp(r'^\s*©\s*(.*)$');
+const Map<String, String> _aliases = {'Cc': 'C', '©': 'C', '€': 'E', '8': 'B', '0': 'D', 'O': 'D', 'Ö': 'D'};
+final RegExp _brokenA = RegExp(r'^\s*[\(\[]?\s*[A4]\s*[\)\]\}\|\.]?\s*([^a-zçğıöşü\s?].{0,38})$');
+final RegExp _stemEnd = RegExp(r'(\?|-{3,}\.?|…)\s*$');
 
 /// Bundan kısa, numarasız ara yazı parça sayılmaz (önceki şıkkın devamı ya da üst bilgi).
 const int passageMin = 120;
 
-/// "1. - 3. soruları aşağıdaki parçaya göre…" / "Questions 31-34 refer to…" satırındaki soru aralığı; yoksa null.
+/// "1. - 3. soruları aşağıdaki parçaya göre…" / "1 ile 3 arasındaki soruları bu metne göre…" / "Questions 31-34 refer to…"
+/// satırındaki soru aralığı; yoksa null. Türkçede aralık satır başında olmalı ya da satırda "göre, cevaplayınız, ilgili…" geçmeli;
+/// satır başka numaralı bir soruyla başlıyorsa (ör. "12. Bu parçada 3-4 kişinin…") aralık sayılmaz.
 (int, int)? groupRange(String line) {
   for (final rx in [_groupEn, _groupTr]) {
     final m = rx.firstMatch(line);
-    if (m != null) {
-      final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
-      if (0 < a && a < b && b <= a + 10) return (a, b);
-    }
+    if (m == null) continue;
+    final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
+    if (!(0 < a && a < b && b <= a + 10)) continue;
+    if (identical(rx, _groupTr) && m.start > 2 && !_cue.hasMatch(line)) continue;
+    final n = _qNum.firstMatch(line);
+    if (n != null && int.parse(n.group(1)!) != a) continue;
+    return (a, b);
+  }
+  return null;
+}
+
+/// Şık satırı: (harf, metin) ya da null. Düzgün "A) …" her zaman; bozuk okunmuş biçim yalnız [expected] harfi beklenirken.
+(String, String)? _optMatch(String line, String? expected) {
+  final m = _qOpt.firstMatch(line);
+  if (m != null) return (m.group(1)!.toUpperCase(), m.group(2)!.trim());
+  if (expected == null) return null;
+  final a = _optAny.firstMatch(line);
+  if (a != null) {
+    final letter = _aliases[a.group(1)!] ?? a.group(1)!.toUpperCase();
+    if (letter == expected) return (letter, a.group(2)!.trim());
+  }
+  if (expected == 'C') {
+    final c = _optBareC.firstMatch(line);
+    if (c != null) return ('C', c.group(1)!.trim());
   }
   return null;
 }
@@ -310,12 +341,32 @@ List<(int?, String, String, List<(String, String)>)> splitExam(String text, [int
       opts = inl.$2;
       continue;
     }
-    final o = _qOpt.firstMatch(line);
+    final o = _optMatch(
+        line, opts.isNotEmpty && opts.last[0].compareTo('E') < 0 ? String.fromCharCode(opts.last[0].codeUnitAt(0) + 1) : null);
     if (o != null) {
-      final letter = o.group(1)!.toUpperCase();
+      final (letter, rest) = o;
       if ((opts.isEmpty && letter == 'A') || (opts.isNotEmpty && letter.codeUnitAt(0) == opts.last[0].codeUnitAt(0) + 1)) {
-        opts.add([letter, o.group(2)!.trim()]);
+        opts.add([letter, rest]);
         continue;
+      }
+      if (opts.isEmpty && letter == 'B' && buf.isNotEmpty) {
+        final a = _brokenA.firstMatch(buf.last);
+        if (a != null && !_qNum.hasMatch(buf.last)) {
+          // "A4", "A] x": A şıkkı bozuk okunmuş
+          buf.removeLast();
+          opts = [
+            ['A', a.group(1)!.trim()],
+            ['B', rest]
+          ];
+          continue;
+        }
+        if (_stemEnd.hasMatch(buf.last)) {
+          // A şıkkı hiç okunamamış: soru kökünden sonra B ile başlar
+          opts = [
+            ['B', rest]
+          ];
+          continue;
+        }
       }
     }
     if (opts.isNotEmpty) {
