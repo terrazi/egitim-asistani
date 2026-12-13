@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Görüntüyü doğrudan gören yerel model denemesi (GitHub.da çalışır: Model denemesi, veri = gorme).
+"""Görüntüyü doğrudan gören yerel model denemesi (GitHub'da çalışır: Model denemesi, veri = gorme).
 
 Programın eğitilmiş dil modeli (Qwen3.5 2B) görme bölümüyle (mmproj) llama-server'da açılır; kameradan çekilmiş gibi bozulmuş soru
 kırpıntıları (gorme_veri/sorular.jsonl: resim, doğru cevap, yazı tanımanın okuduğu metin, temiz metin) şu kiplerde çözdürülür:
@@ -26,7 +26,8 @@ PORT = 8099
 SYSTEM = ("Sen dikkatli bir öğretmensin. Çoktan seçmeli sınav sorularını çözersin. Türkçe sorularda Türkçe, İngilizce sorularda "
           "İngilizce düşün. Kısa yaz; madde işareti ve kalın yazı kullanma.")
 END = "Şıkları kısaca değerlendir; en son satıra yalnızca 'CEVAP: <harf>' yaz."
-ANS = re.compile(r"CEVAP\s*[:：]?\s*\(?([A-E])\b", re.I)
+ANS = re.compile(r"(?:CEVAP|ANSWER)[^A-Za-zÇĞİÖŞÜçğıöşü]{0,8}([A-E])\b", re.I)
+LAST = re.compile(r"(?:^|[^A-Za-z])([A-E])\s*[\)\.:]")
 
 
 def image_part(path, side):
@@ -64,7 +65,9 @@ def main(kip, server, model, mmproj, folder):
     rows = [json.loads(l) for l in open(os.path.join(folder, "sorular.jsonl"), encoding="utf-8") if l.strip()]
     side = int(re.sub(r"\D", "", kip) or 0)
     vision = kip.startswith(("gorsel", "karma"))
-    cmd = [server, "-m", model, "-c", "2048", "-t", str(os.cpu_count() or 4), "--port", str(PORT), "--no-warmup"]
+    # telefondaki gibi tek bağlam: tek yuva, istem önbelleği yok
+    cmd = [server, "-m", model, "-c", "2048", "-np", "1", "--cache-ram", "0", "-t", str(os.cpu_count() or 4), "--port", str(PORT),
+           "--no-warmup"]
     if vision:
         cmd += ["--mmproj", mmproj]
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=open("sunucu.log", "w"))
@@ -75,6 +78,9 @@ def main(kip, server, model, mmproj, folder):
                     break
         except Exception:
             time.sleep(1)
+    if proc.poll() is not None:
+        print(open("sunucu.log", encoding="utf-8", errors="replace").read()[-3000:])
+        sys.exit("sunucu açılamadı")
     loaded = peak_mb(proc.pid)
     ok, tot, by, times, toks, out = 0, 0, {}, [], [], []
     for r in rows:
@@ -95,6 +101,9 @@ def main(kip, server, model, mmproj, folder):
             reply, usage = "HATA: %r" % (e,), {}
         dt = time.time() - t0
         found = ANS.findall(reply)
+        if not found:      # "CEVAP" yazmadıysa son satırdaki şık harfi
+            lines = [l for l in reply.strip().splitlines() if l.strip()]
+            found = LAST.findall(lines[-1]) if lines else []
         given = found[-1].upper() if found else "?"
         good = given == r["cevap"]
         ok += good
@@ -106,8 +115,9 @@ def main(kip, server, model, mmproj, folder):
         toks.append(usage.get("prompt_tokens", 0))
         out.append({"id": r["id"], "cevap": r["cevap"], "verilen": given, "sure": round(dt, 1), "istem": usage.get("prompt_tokens"),
                     "yanit": reply[-400:]})
-        print("%s %03d: beklenen %s, verilen %s %s (%.1f sn, %s belirteç, tepe %d MB)" % (
-            kip, r["id"], r["cevap"], given, "✓" if good else "✗", dt, usage.get("prompt_tokens"), peak_mb(proc.pid)), flush=True)
+        print("%s %03d: beklenen %s, verilen %s %s (%.1f sn, %s belirteç, tepe %d MB) | %s" % (
+            kip, r["id"], r["cevap"], given, "✓" if good else "✗", dt, usage.get("prompt_tokens"), peak_mb(proc.pid),
+            reply.strip().replace("\n", " ⏎ ")[-220:]), flush=True)
     peak = peak_mb(proc.pid)
     proc.terminate()
     rep = ["## %s" % kip, "", "**%d sorudan %d doğru** (%%%d)." % (tot, ok, round(100.0 * ok / max(tot, 1))),
