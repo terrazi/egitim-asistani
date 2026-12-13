@@ -147,6 +147,13 @@ for i, t in enumerate(texts):
                    % (d(t), d(expected), d([[n, p, st, [[l, o] for l, o in opts]] for n, p, st, opts in LE.split_exam(t, expected)])))
     eq("splitQuestions(%s).map((q) => q.$2).toList()" % d(t), [b for _, b, _ in LE.split_questions(t)])
 
+# önceden verilmiş ortak paragrafın başı (sorunun kare yazısının önüne eklenir)
+for nums, ptext in (([3, 4, 5], ""), ([5, 3], "Uzun parça yazısı. İkinci cümle."), ([7], "Tek soruya parça."), ([], ""), ([1, 20], "x"),
+                    ([2, 2, 3], "  boşluklu  ")):
+    eq("localPassageHead(%s, %s)" % (d(nums), d(ptext)), LE.passage_head(nums, ptext))
+    eq("splitExam(localPassageHead(%s, %s) + '\\n4. Bu parçaya göre hangisi doğrudur?\\nA) a B) b C) c D) d E) e').map((q) => q.$2).toList()"
+       % (d(nums), d(ptext)), [q[1] for q in LE.split_exam(LE.passage_head(nums, ptext) + "\n4. Bu parçaya göre hangisi doğrudur?\nA) a B) b C) c D) d E) e")])
+
 # uzun soru yazısı: bağlama göre parçalar, cevapların birleşmesi, sığmama hatası
 for ctx in (2048, 4096, 8192, 600, 500, 0):
     eq("localBudget(%d)" % ctx, L.local_budget(ctx))

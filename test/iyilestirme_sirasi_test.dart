@@ -9,6 +9,17 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   Shot shot(int i) => Shot(Uint8List.fromList([i]), i / 2, 100.0 + i, 0.0, true, Float32List(4), null);
 
+  test('yerel model için kareler taramanın her bölümünden seçilir (yarım çekilmiş ardışık kareler birlikte okunur)', () {
+    // 0-4 sayfanın üstü (az net), 5-9 altı (çok net): en net dört kare hep alttan olurdu
+    final shots = [for (var i = 0; i < 10; i++) Shot(Uint8List.fromList([i]), i / 2, i < 5 ? 50.0 + i : 200.0 + i, 0.0, true, Float32List(4), null)];
+    expect([for (final j in bestJpegs(shots, 4)) j.first], [6, 7, 8, 9]);
+    expect([for (final j in spreadJpegs(shots, 4)) j.first], [1, 4, 6, 9]);
+    expect([for (final j in spreadJpegs(shots, 2)) j.first], [4, 9]);
+    expect([for (final j in spreadJpegs(shots.reversed.toList(), 2)) j.first], [4, 9]);
+    expect([for (final j in spreadJpegs(shots.sublist(0, 3), 6)) j.first], [0, 1, 2]);
+    expect(spreadJpegs(const [], 4), isEmpty);
+  });
+
   test('aynı anda en çok [limit] iş; biten işin sonucu fotoğrafın yerine geçer', () async {
     var running = 0, peak = 0;
     final gates = <int, Completer<void>>{};

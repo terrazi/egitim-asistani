@@ -585,6 +585,29 @@ List<Shot> bestShots(List<Shot> shots, int count) {
 
 List<Uint8List> bestJpegs(List<Shot> shots, int count) => [for (final x in bestShots(shots, count)) x.jpeg];
 
+/// Taramanın zamanca eşit [count] diliminin her birinden en iyi kare, çekim sırasıyla (yerel model için): kamera sayfada kaydıysa
+/// (önce üst, sonra alt yarı ya da önce bir sütun, sonra öbürü) her bölümün yazısı okunur; en net kareler hep aynı yerden olabilir.
+/// Yarım çekilmiş ardışık kareler ocrJoin'de birleşir (Windows: spread_jpegs).
+List<Uint8List> spreadJpegs(List<Shot> shots, int count) {
+  final idx = [for (var i = 0; i < shots.length; i++) i]..sort((a, b) {
+      final c = shots[a].time.compareTo(shots[b].time);
+      return c != 0 ? c : a.compareTo(b);
+    });
+  final order = [for (final i in idx) shots[i]];
+  final n = order.isEmpty ? 1 : (count < 1 ? 1 : (count > order.length ? order.length : count));
+  final out = <Uint8List>[];
+  for (var k = 0; k < n; k++) {
+    final part = order.sublist(k * order.length ~/ n, (k + 1) * order.length ~/ n);
+    if (part.isEmpty) continue;
+    var best = part[0];
+    for (final s in part.skip(1)) {
+      if (s.score > best.score) best = s;
+    }
+    out.add(best.jpeg);
+  }
+  return out;
+}
+
 ({List<Shot> shots, List<String> labels, ThinReport report}) selectShots(
   List<Shot> shots,
   int rate, {

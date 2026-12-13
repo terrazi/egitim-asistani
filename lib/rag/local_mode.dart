@@ -842,6 +842,19 @@ class _Item {
   final List<((int, int), String)> found;
 }
 
+/// Yerel model için önceden verilmiş ortak paragrafın başı: birden çok soruysa "3. - 5. soruları aşağıdaki parçaya göre
+/// cevaplayınız." satırı, ardından paragrafın yazısı (sesle / yazıyla verildiyse; kamerayla çekildiyse karelerinin yazısı sorunun
+/// karelerininkiyle birlikte arkasından gelir). [splitExam] bu satırla paragrafı aralıktaki sorulara ekler (Windows: passage_head).
+String localPassageHead(List<int> numbers, [String text = '']) {
+  final nums = {...numbers}.toList()..sort();
+  final lines = <String>[];
+  if (nums.length >= 2 && nums.last - nums.first <= 10) {
+    lines.add('${nums.first}. - ${nums.last}. soruları aşağıdaki parçaya göre cevaplayınız.');
+  }
+  if (text.trim().isNotEmpty) lines.add(text.trim());
+  return lines.join('\n');
+}
+
 /// [splitExam]'ın kısa biçimi: [(numara, gövde, [(harf, şık)])]; gövde = ortak parça + soru.
 List<(int?, String, List<(String, String)>)> splitQuestions(String text, [int? expected]) => [
       for (final (n, p, stem, opts) in splitExam(text, expected)) (n, p.isNotEmpty ? '$p\n\n$stem'.trim() : stem, opts)

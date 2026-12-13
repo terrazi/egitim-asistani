@@ -396,6 +396,18 @@ void main() {
     expect(splitExam("passage below,\n_ A) Sözlük\n4. According to the passage ----.\n8. the level of income\nb) küçük\nD) dört\nA) x B) y", null).map((q) => [q.$1, q.$2, q.$3, [for (final o in q.$4) [o.$1, o.$2]]]).toList(), [[8, "", "the level of income\nb) küçük", [["A", "x"], ["B", "y"], ["D", "dört"]]]]);
     expect(splitExam("passage below,\n_ A) Sözlük\n4. According to the passage ----.\n8. the level of income\nb) küçük\nD) dört\nA) x B) y", 5).map((q) => [q.$1, q.$2, q.$3, [for (final o in q.$4) [o.$1, o.$2]]]).toList(), [[8, "", "the level of income\nb) küçük", [["A", "x"], ["B", "y"], ["D", "dört"]]]]);
     expect(splitQuestions("passage below,\n_ A) Sözlük\n4. According to the passage ----.\n8. the level of income\nb) küçük\nD) dört\nA) x B) y").map((q) => q.$2).toList(), ["the level of income\nb) küçük"]);
+    expect(localPassageHead([3, 4, 5], ""), "3. - 5. soruları aşağıdaki parçaya göre cevaplayınız.");
+    expect(splitExam(localPassageHead([3, 4, 5], "") + '\n4. Bu parçaya göre hangisi doğrudur?\nA) a B) b C) c D) d E) e').map((q) => q.$2).toList(), [""]);
+    expect(localPassageHead([5, 3], "Uzun parça yazısı. İkinci cümle."), "3. - 5. soruları aşağıdaki parçaya göre cevaplayınız.\nUzun parça yazısı. İkinci cümle.");
+    expect(splitExam(localPassageHead([5, 3], "Uzun parça yazısı. İkinci cümle.") + '\n4. Bu parçaya göre hangisi doğrudur?\nA) a B) b C) c D) d E) e').map((q) => q.$2).toList(), ["Uzun parça yazısı. İkinci cümle."]);
+    expect(localPassageHead([7], "Tek soruya parça."), "Tek soruya parça.");
+    expect(splitExam(localPassageHead([7], "Tek soruya parça.") + '\n4. Bu parçaya göre hangisi doğrudur?\nA) a B) b C) c D) d E) e').map((q) => q.$2).toList(), [""]);
+    expect(localPassageHead([], ""), "");
+    expect(splitExam(localPassageHead([], "") + '\n4. Bu parçaya göre hangisi doğrudur?\nA) a B) b C) c D) d E) e').map((q) => q.$2).toList(), [""]);
+    expect(localPassageHead([1, 20], "x"), "x");
+    expect(splitExam(localPassageHead([1, 20], "x") + '\n4. Bu parçaya göre hangisi doğrudur?\nA) a B) b C) c D) d E) e').map((q) => q.$2).toList(), [""]);
+    expect(localPassageHead([2, 2, 3], "  boşluklu  "), "2. - 3. soruları aşağıdaki parçaya göre cevaplayınız.\nboşluklu");
+    expect(splitExam(localPassageHead([2, 2, 3], "  boşluklu  ") + '\n4. Bu parçaya göre hangisi doğrudur?\nA) a B) b C) c D) d E) e').map((q) => q.$2).toList(), [""]);
     expect(localBudget(2048), 3096);
     expect(localBudget(4096), 7192);
     expect(localBudget(8192), 15384);

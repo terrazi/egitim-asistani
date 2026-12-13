@@ -13,7 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import '../app_services.dart';
 import '../core/system_channel.dart';
 import '../rag/cloud_engines.dart';
-import '../rag/local_mode.dart' show ocrJoin;
+import '../rag/local_mode.dart' show ocrJoin, localPassageHead;
 import 'exam_answers.dart';
 import 'exam_frames.dart';
 import 'exam_prompts.dart';
@@ -1646,8 +1646,9 @@ class ExamFlow extends ChangeNotifier {
   /// Yerel model için karenin yazı tanıması (ekran verir; sınamada taklit edilir). Yoksa yerel model kameradan gelen soruyu göremez.
   Future<QuestionSight?> Function(Uint8List jpeg)? ocrReader;
 
-  /// Yerel model için çekilen karelerin yazısı (yazı tanıma; görüntü yönü ayarına göre çevrilerek). Yazı tanıma yoksa "" (Windows: _ocr_text).
-  Future<String> _ocrText(List<Uint8List> jpegs) async {
+  /// Yerel model için çekilen karelerin yazısı (yazı tanıma; görüntü yönü ayarına göre çevrilerek); ardışık yarım kareler birleştirilir
+  /// ([ocrJoin]). [head]: önceden verilen ortak paragrafın başı ([localPassageHead]). Yazı tanıma yoksa "" (Windows: _ocr_text).
+  Future<String> _ocrText(List<Uint8List> jpegs, {String head = ''}) async {
     final reader = ocrReader;
     if (reader == null || jpegs.isEmpty) return '';
     final orientation = _orientation();
@@ -1661,7 +1662,8 @@ class ExamFlow extends ChangeNotifier {
         debugPrint('[yerel] karenin yazisi okunamadi: $e');
       }
     }
-    final text = ocrJoin(frames);
+    var text = ocrJoin(frames);
+    if (head.isNotEmpty && text.isNotEmpty) text = '$head\n$text';
     debugPrint('[yerel] yerel model icin okunan yazi: ${text.length} harf, ${frames.length} kare');
     return text;
   }
@@ -2237,6 +2239,8 @@ class ExamFlow extends ChangeNotifier {
           : lead.isNotEmpty
               ? passagePagesForCapture(lead.length, session.passageAll)
               : (session.passageText.isEmpty ? '' : passageForCapture(session.passageText, session.passageAll));
+      // yerel model: önceden çekilen / verilen ortak paragraf, sorunun karelerinin önüne aralık satırıyla eklenir
+      final head = !session.hasPassage ? '' : localPassageHead(session.passageAll, lead.isNotEmpty ? '' : session.passageText);
       // Soru videosu (eski videoToGemini): her yarım saniyenin en net karesinden saniyede iki karelik video; sığarsa fotoğraflarla gider
       Uint8List? clip;
       if (s.settings.examVideoToGemini) clip = await _questionVideo(shots, [...lead, ...images]);
@@ -2247,7 +2251,7 @@ class ExamFlow extends ChangeNotifier {
         'soru',
         video: clip,
         plain: clip == null ? null : captureText(session.expected, sel.labels.length, extra: s.settings.examExtraInstruction, passage: passage),
-        localText: () => _ocrText(bestJpegs(shots, 3)),
+        localText: () => _ocrText([...lead, ...spreadJpegs(shots, 4)], head: head),
       );
       session.passageAnswered(_lastNumbers);
       await _saveAnswersState();
@@ -2257,7 +2261,7 @@ class ExamFlow extends ChangeNotifier {
     }
     await _say(verdict.bad ? forcedText : 'Tarama bitti. Gönderiliyor.');
     final text = pageText(session.expected, sel.labels.length, sel.labels, extra: s.settings.examExtraInstruction);
-    final sentPage = await _sendScan(images, 'page', text, 'kamera', localText: () => _ocrText(bestJpegs(shots, 4)));
+    final sentPage = await _sendScan(images, 'page', text, 'kamera', localText: () => _ocrText(spreadJpegs(shots, 6)));
     // Sayfanın cevaplarından sonra: aradaki atlanan sorular ve taramada tam görülmeyen sorular (eski pageMissingNote)
     if (sentPage && !_cancel) {
       final note = pageNote([..._lastNumbers]..sort(), _scanIncomplete, auto: auto);

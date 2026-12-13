@@ -447,6 +447,19 @@ def split_exam(text, expected=None):
     return [best[x] if not isinstance(x, tuple) else x for x in order]
 
 
+def passage_head(numbers, text=""):
+    """Yerel model için önceden verilmiş ortak paragrafın başı: birden çok soruysa "3. - 5. soruları aşağıdaki parçaya göre
+    cevaplayınız." satırı, ardından paragrafın yazısı (sesle / yazıyla verildiyse; kamerayla çekildiyse karelerinin yazısı
+    sorunun karelerininkiyle birlikte arkasından gelir). split_exam bu satırla paragrafı aralıktaki sorulara ekler."""
+    nums = sorted({int(n) for n in (numbers or [])})
+    lines = []
+    if len(nums) >= 2 and nums[-1] - nums[0] <= 10:
+        lines.append("%d. - %d. soruları aşağıdaki parçaya göre cevaplayınız." % (nums[0], nums[-1]))
+    if text and text.strip():
+        lines.append(text.strip())
+    return "\n".join(lines)
+
+
 def split_questions(text, expected=None):
     """split_exam'ın kısa biçimi: [(numara, gövde, [(harf, şık)])]; gövde = ortak parça + soru."""
     return [(n, ("%s\n\n%s" % (p, stem)).strip() if p else stem, opts) for n, p, stem, opts in split_exam(text, expected)]
