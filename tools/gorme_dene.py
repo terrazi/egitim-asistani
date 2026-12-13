@@ -22,6 +22,9 @@ from collections import Counter
 
 from PIL import Image
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "egitim"))
+import local_exam as LE  # noqa: E402  (programın yerel çözüm istemi, GBNF kuralı ve cevap seçimi)
+
 PORT = 8099
 SYSTEM = ("Sen dikkatli bir öğretmensin. Çoktan seçmeli sınav sorularını çözersin. Türkçe sorularda Türkçe, İngilizce sorularda "
           "İngilizce düşün. Kısa yaz; madde işareti ve kalın yazı kullanma.")
@@ -41,9 +44,11 @@ def image_part(path, side):
     return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}}
 
 
-def ask(content, max_tokens=600):
-    body = {"messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}], "temperature": 0,
+def ask(content, max_tokens=600, system=SYSTEM, grammar=None):
+    body = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": content}], "temperature": 0.2,
             "max_tokens": max_tokens, "chat_template_kwargs": {"enable_thinking": False}}
+    if grammar:
+        body["grammar"] = grammar
     req = urllib.request.Request("http://127.0.0.1:%d/v1/chat/completions" % PORT, data=json.dumps(body).encode("utf-8"),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=1200) as r:
@@ -84,27 +89,45 @@ def main(kip, server, model, mmproj, folder):
     loaded = peak_mb(proc.pid)
     ok, tot, by, times, toks, out = 0, 0, {}, [], [], []
     for r in rows:
-        if kip == "temiz":
-            content = [{"type": "text", "text": "Soruyu çöz.\n\n" + r["temiz"] + "\n\n" + END}]
-        elif kip == "yazi":
-            content = [{"type": "text", "text": "Soruyu çöz (yazı tanımayla okunmuştur, hatalı olabilir).\n\n" + (r["yazi"] or "(okunamadı)")
-                        + "\n\n" + END}]
+        # Programın yolu: yazı sorulara ayrılır, her şık için "X) baş: gerekçe | DOĞRU/YANLIŞ" satırı (GBNF ile), cevap LE.answer
+        source = r["temiz"] if kip == "temiz" else r["yazi"]
+        qs = [q for q in LE.split_questions(source or "") if 2 <= len(q[2]) <= 5]
+        stem, opts = (qs[0][1], qs[0][2]) if qs else ("", [])
+        neg = False
+        if kip in ("temiz", "yazi") or (kip.startswith("karma") and opts):
+            if not opts:
+                reply, usage, dt = "(soru ayrılamadı)", {}, 0.0
+                given = "?"
+                t0 = None
+            else:
+                system, user, neg = LE.prompt(stem, opts)
+                gram = LE.grammar(opts)
+                content = [{"type": "text", "text": user}]
+                if kip.startswith("karma"):
+                    content = [image_part(os.path.join(folder, r["resim"]), side),
+                               {"type": "text", "text": "Görüntüdeki soru aşağıda yazı tanımayla okunmuştur; okunan yazıda hata "
+                                                        "varsa görüntüye göre düzelterek değerlendir.\n\n" + user}]
         else:
-            text = "Görüntüde %d. soru (varsa paragrafıyla) var. Soruyu ve şıkları görüntüden oku ve çöz. " % r["numara"]
-            if kip.startswith("karma") and r["yazi"]:
-                text += "\nYazı tanımanın okuduğu metin (hatalı olabilir; görüntüye göre düzelt):\n" + r["yazi"] + "\n"
-            content = [image_part(os.path.join(folder, r["resim"]), side), {"type": "text", "text": text + END}]
-        t0 = time.time()
-        try:
-            reply, usage = ask(content)
-        except Exception as e:
-            reply, usage = "HATA: %r" % (e,), {}
-        dt = time.time() - t0
-        found = ANS.findall(reply)
-        if not found:      # "CEVAP" yazmadıysa son satırdaki şık harfi
-            lines = [l for l in reply.strip().splitlines() if l.strip()]
-            found = LAST.findall(lines[-1]) if lines else []
-        given = found[-1].upper() if found else "?"
+            # yalnız görüntü: şıkların yazısı bilinmez; satırlar serbest başlıkla
+            letters = "ABCDE"
+            system = LE.GENERAL_SYSTEM
+            user = ("Görüntüde %d. soru (varsa paragrafıyla) var. Soruyu ve şıkları görüntüden oku. Her seçenek için bir satır yaz: "
+                    "önce seçeneğin kısa yazısı ve kısa gerekçe, sonra | işareti ve kararın (DOĞRU ya da YANLIŞ). Son satıra CEVAP: harf "
+                    "yaz:\n" % r["numara"]) + "\n".join("%s) ...: kısa gerekçe | DOĞRU ya da YANLIŞ" % l for l in letters) + "\nCEVAP: harf"
+            opts = [(l, "") for l in letters]
+            gram = "\n".join(["root ::= " + " ".join("l%d" % i for i in range(5)) + " ans"] +
+                               ['l%d ::= "%s) " r " | " v "\\n"' % (i, l) for i, l in enumerate(letters)] +
+                               ['v ::= "DOĞRU" | "YANLIŞ"', r'r ::= [^\n|]{16,180}', 'ans ::= "CEVAP: " ("A" | "B" | "C" | "D" | "E")'])
+            content = [image_part(os.path.join(folder, r["resim"]), side), {"type": "text", "text": user}]
+        if not (kip in ("temiz", "yazi") and not opts):
+            t0 = time.time()
+            try:
+                heads = sum(len(LE.line_head(t)) // 2 + 3 for _, t in opts)
+                reply, usage = ask(content, max_tokens=min(900, 40 + heads + 70 * len(opts)), system=system, grammar=gram)
+            except Exception as e:
+                reply, usage = "HATA: %r" % (e,), {}
+            dt = time.time() - t0
+            given = LE.answer(reply, opts, neg) or "?"
         good = given == r["cevap"]
         ok += good
         tot += 1
