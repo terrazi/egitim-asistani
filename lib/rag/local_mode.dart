@@ -772,7 +772,8 @@ List<(int?, String, String, List<(String, String)>)> splitExam(String text, [int
       use = hit.last;
       if (own.length > use.length) use = own; // aralığın parçası eksik okunmuş, sorunun önünde daha uzunu var
       chain = '';
-    } else if (own.isNotEmpty && refers) {
+    } else if (own.isNotEmpty && (refers || bridges(k))) {
+      // parçanın ilk sorusu parçayı anmasa da sonraki anıyorsa
       use = chain = own;
     } else if (chain.isNotEmpty && (refers || bridges(k))) {
       use = chain;

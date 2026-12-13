@@ -397,7 +397,7 @@ def split_exam(text, expected=None):
             if len(own) > len(use):     # aralığın parçası eksik okunmuş, sorunun önünde daha uzunu var
                 use = own
             chain = ""
-        elif own and refers:
+        elif own and (refers or bridges(k)):     # parçanın ilk sorusu parçayı anmasa da sonraki anıyorsa
             use = chain = own
         elif chain and (refers or bridges(k)):
             use = chain
