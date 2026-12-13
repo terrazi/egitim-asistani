@@ -34,7 +34,7 @@ Kurallar:
 
 _NUM = re.compile(r"^\s*(?:soru\s*)?(\d{1,3})\s*[\.\)]\s*(.*)$", re.I)
 _OPT = re.compile(r"^\s*\(?([A-Ea-e])\s*[\)\.]\s*(.*)$")
-_INLINE = re.compile(r"(?:(?<=\s)|^)\(?([A-E])\)\s")
+_INLINE = re.compile(r"(?:(?<=\s)|^)\(?([A-E])\)\s*(?=\S)")
 _NEG_TR = re.compile(r"(değildir|değildi|yanlıştır|çıkarılamaz|söylenemez|ulaşılamaz|yoktur|değinilmemiştir|yer verilmemiştir|"
                      r"olamaz|bulunmamaktadır|gösterilemez|getirilemez|kullanılmamıştır|yoktu)\s*\??\s*$", re.I)
 _NEG_EN = re.compile(r"\b(NOT|EXCEPT|LEAST|CANNOT)\b")
@@ -43,14 +43,23 @@ _EN_WORDS = re.compile(r"\b(the|of|and|to|is|are|was|which|that|with|for|it|be|t
 
 _GROUP_TR = re.compile(r"(\d{1,3})\s*(?:\.|'?[^\s\d.]{1,4})?\s*(?:-|–|—|ve|ile|ila)\s*(\d{1,3})\s*(?:\.|'?[^\s\d.]{1,4})?\s*"
                        r"(?:[^\s\d]{1,12}\s+){0,2}soru", re.I)
-_GROUP_EN = re.compile(r"\bquestions?\s+(\d{1,3})\s*(?:-|–|—|to|through|and|&)\s*(\d{1,3})\b", re.I)
+_GROUP_EN = re.compile(r"\b[qgo]uestions?\s+(\d{1,3})\s*(?:-|–|—|to|through|and|&)\s*(\d{1,3})\b", re.I)
 _REFERS = re.compile(r"parça|metin|paragraf|yukarıdaki|yazar|passage|text|author|paragraph", re.I)
 PASSAGE_MIN = 120   # bundan kısa, numarasız ara yazı parça sayılmaz (önceki şıkkın devamı ya da üst bilgi)
+OPTION_MAX = 200    # şıkkın devamı sayılan yazı bundan uzunsa şık değil, sonraki sorunun yazısıdır (araya girmiş parça)
 
 # Yazı tanımanın şık harflerini bozması: "Cc)", "©)", "©7", "8)", "0)", "€)", "A]", "B}"… Yalnız sıradaki şık beklenirken kabul edilir.
-_OPT_ANY = re.compile(r"^\s*[\(\[]?\s*(Cc|[A-Ea-e©€80OÖ])\s*[\)\]\}\|\.]\s*(.*)$")
+_OPT_ANY = re.compile(r"^\s*[\(\[]?\s*(Cc|GC|[A-Ea-e©€£&pGOÖ068])\s*([\)\]\}\|\.,])\s*(.*)$")
+# Ayracı okunamamış şık ("C5", "E 32", "E describe…"): yalnız sıradaki şıksa
+_OPT_BARE = re.compile(r"^\s*(Cc|GC|[B-E©€£&pGOÖ])(?:\s+(?=[a-zçğıöşü0-9])|(?=[0-9]))(.*)$")
 _OPT_BARE_C = re.compile(r"^\s*©\s*(.*)$")
-_ALIASES = {"Cc": "C", "©": "C", "€": "E", "8": "B", "0": "D", "O": "D", "Ö": "D"}
+# Bozuk okunmuş harfin olası şıkları ("©" C ya da E olabilir); rakamlar yalnız sıradaki şık beklenirken ve ")" ile kabul edilir
+_ALIASES = {"Cc": "C", "GC": "C", "G": "C", "6": "C", "©": "CE", "€": "EC", "£": "E", "&": "E", "p": "D", "O": "D", "Ö": "D", "0": "D", "8": "B"}
+# Satır içindeki şık işaretleri: "B) x", "©)25", "c) 48", "p) 36" (önünde boşluk ya da satır başı)
+_TOK = re.compile(r"(?:(?<=\s)|^)\(?(Cc|GC|[A-Ea-e©€£&pGOÖ068])([\)\]\}])")
+# Satır başındaki bir-iki karakterlik gürültü ("7 B) …", "i E) …", "_ A) …", "'B) …"); numara ("7.") gürültü sayılmaz
+_NOISE = re.compile(r"^\s*(\S{1,2}\s+|[^A-Za-z0-9_\s(]{1,2})(?=\(?[A-E]\))")
+_SENT_END = (".", "!", ":", '"', "”", "’", "'")
 _BROKEN_A = re.compile(r"^\s*[\(\[]?\s*[A4]\s*[\)\]\}\|\.]?\s*([^a-zçğıöşü\s?].{0,38})$")
 _STEM_END = re.compile(r"(\?|-{3,}\.?|…)\s*$")
 
@@ -79,142 +88,323 @@ def group_range(line):
     return None
 
 
-def _inline_options(line, first="A"):
-    """Satırdaki yan yana şıklar ("… A) x B) y C) z"): (öndeki yazı, [[harf, şık]]) ya da None. Şıklar [first] harfinden başlayıp
-    sırayla ilerlemeli ve en az ikisi aynı satırda olmalı."""
-    parts = [(mm.start(), mm.group(1)) for mm in _INLINE.finditer(line)]
-    for i, (pos, letter) in enumerate(parts):
-        if letter != first:
+def _cands(raw):
+    if raw in "ABCDE":
+        return raw
+    if raw in "abcde":
+        return raw.upper()
+    return _ALIASES.get(raw, "")
+
+
+def _next(letter):
+    return chr(ord(letter) + 1) if letter else "A"
+
+
+def _pick(raw, allowed, prev, seq):
+    """İşaretin şık harfi: [allowed] içinde ve [prev]'den sonra gelen aday; [seq]'in ardılı (sıradaki şık) öncelikli. Rakam
+    ("8)", "0)", "6)") yalnız sıradaki şıksa kabul edilir. Uymuyorsa None."""
+    ok = [c for c in _cands(raw) if c in allowed and (prev is None or c > prev)]
+    nxt = _next(seq)
+    if nxt in ok:
+        return nxt
+    if raw.isdigit() or not ok:
+        return None
+    return ok[0]
+
+
+def _tokens(line):
+    """Satırdaki şık işaretleri: [(başlangıç, bitiş, ham işaret, düzgün mü)]; düzgün = büyük harf + ")"."""
+    return [(m.start(), m.end(), m.group(1), m.group(1) in "ABCDE" and m.group(2) == ")") for m in _TOK.finditer(line)]
+
+
+def _run(toks, allowed, prev, seq):
+    """İlk işaretten başlayıp harfi sırayla artan şıklar: [(başlangıç, bitiş, harf, düzgün mü)]; ilk işaret uymuyorsa []. Uymayan
+    ara işaretler önceki şıkkın metninde kalır."""
+    run = []
+    for start, end, raw, proper in toks:
+        letter = _pick(raw, allowed, prev, seq)
+        if letter is None:
+            if not run:
+                return []
             continue
-        run = [parts[i]]
-        for pos2, l2 in parts[i + 1:]:
-            if ord(l2) == ord(run[-1][1]) + 1:
-                run.append((pos2, l2))
-        if len(run) < 2:
+        run.append((start, end, letter, proper))
+        prev = seq = letter
+    return run
+
+
+def _texts(line, run):
+    return [[l, line[e:(run[j + 1][0] if j + 1 < len(run) else len(line))].strip()] for j, (s, e, l, p) in enumerate(run)]
+
+
+_GROUP_TAIL = re.compile(r"cevaplay|göre|parça|metn|paragraf|passage|text|below|according|refer", re.I)
+
+
+def _group_at(lines, i):
+    """[i]. satırdaki soru aralığı ve aralık yönergesinin kapladığı satır sayısı: (aralık, satır sayısı) ya da (None, 0). Satır
+    ikiye bölünmüş okunduysa ("Answer questions 38-41 according" / "to the passage below.") sonrakiyle birlikte; yönergenin
+    kısa, küçük harfle başlayan son parçası ("göre cevaplayınız.", "passage below.") da yönergeye sayılır."""
+    r, k = group_range(lines[i]), 1
+    if not r and i + 1 < len(lines) and not group_range(lines[i + 1]):
+        r, k = group_range(lines[i] + " " + lines[i + 1]), 2
+    if not r:
+        return None, 0
+    if i + k < len(lines):
+        t = lines[i + k].strip()
+        if len(t) < 35 and t[:1].islower() and t.endswith((".", ":", ",")) and _GROUP_TAIL.search(t):
+            k += 1
+    return r, k
+
+
+def _inline_options(line):
+    """Satırdaki yan yana şıklar ("[3. kök] A) x B) y C) z"): (öndeki yazı, [[harf, şık]]) ya da None. Düzgün "A)" ile başlayıp
+    sırayla ilerlemeli ve en az ikisi düzgün okunmuş olmalı; aradaki bozuk okunmuş harfler ("c) 48", "p) 36", "©)25") de alınır."""
+    toks = _tokens(line)
+    for i, t in enumerate(toks):
+        if t[2] != "A":
             continue
-        out = []
-        for j, (p0, l0) in enumerate(run):
-            end = run[j + 1][0] if j + 1 < len(run) else len(line)
-            out.append([l0, line[p0:end].split(")", 1)[1].strip()])
-        return line[:pos].strip(), out
+        run = _run(toks[i:], "ABCDE", None, None)
+        if len(run) >= 2 and sum(1 for r in run if r[3]) >= 2:
+            return line[:t[0]].strip(), _texts(line, run)
     return None
 
 
-def _opt_match(line, expected):
-    """Şık satırı: (harf, metin) ya da None. Düzgün "A) …" her zaman; bozuk okunmuş biçim yalnız [expected] harfi beklenirken."""
+def _tail(letter, text, allowed):
+    """Bir şıkkın metni içinde okunmuş sonraki şıklar ("89 D) 97"): [[harf, şık]…]; ilki [letter]. Sonraki şıklar [allowed]
+    içinde olmalı; düzgün değillerse sıradaki şık olmalı."""
+    toks = _tokens(text)
+    for i in range(len(toks)):
+        run = _run(toks[i:], allowed, letter, letter)
+        if run and (any(r[3] for r in run) or run[0][2] == _next(letter)):
+            return [[letter, text[:run[0][0]].strip()]] + _texts(text, run)
+    return [[letter, text.strip()]]
+
+
+def _opt_match(line, allowed, seq=None):
+    """Satır başındaki şık ve aynı satırda ardından okunan şıklar: [[harf, şık]…] ya da None. Düzgün "A) …" her zaman; bozuk
+    okunmuş biçim ("Cc)", "©)", "p)", "8)"…) ve başında bir-iki karakter gürültü olan satır ("7 B) …") yalnız harfi [allowed]
+    içindeyken (sorunun henüz okunmamış şıkları); [seq] son okunan şık."""
+    letter, rest = None, None
     m = _OPT.match(line)
     if m:
-        return m.group(1).upper(), m.group(2).strip()
-    if expected is None:
+        letter, rest = m.group(1).upper(), m.group(2)
+    else:
+        nz = _NOISE.match(line)
+        m = _OPT.match(line[nz.end():]) if nz and not re.match(r"^[0-9]+[.)]\s*$", nz.group(1)) else None
+        if m and m.group(1) in (allowed + "A" if allowed else "AB"):
+            letter, rest = m.group(1), m.group(2)
+        elif allowed:
+            m = _OPT_ANY.match(line)
+            if m:
+                raw, closer, rest = m.group(1), m.group(2), m.group(3)
+                letter = _pick(raw, allowed, None, seq)
+                if letter and closer == "," and letter != _next(seq):
+                    letter = None
+                if letter and raw.isdigit():     # "8)", "0)", "8.3": soru numarası olmasın
+                    if rest.rstrip().endswith("?") or len(rest) > 80 or (closer == "." and not (rest[:1].islower() or len(rest) <= 12)):
+                        letter = None
+            if letter is None:
+                m = _OPT_BARE.match(line)
+                if m and _pick(m.group(1), allowed, None, seq) == _next(seq):
+                    letter, rest = _next(seq), m.group(2)
+            if letter is None and "C" in allowed:
+                m = _OPT_BARE_C.match(line)
+                if m:
+                    letter, rest = "C", m.group(1)
+    if letter is None:
         return None
-    m = _OPT_ANY.match(line)
-    if m:
-        letter = _ALIASES.get(m.group(1), m.group(1).upper())
-        if letter == expected:
-            return letter, m.group(2).strip()
-    if expected == "C":
-        m = _OPT_BARE_C.match(line)
-        if m:
-            return "C", m.group(1).strip()
-    return None
+    return _tail(letter, rest, allowed if letter in allowed else "ABCDE")
+
+
+def _free(opts):
+    """Sorunun henüz okunmamış şık harfleri."""
+    have = {o[0] for o in opts}
+    return "".join(l for l in "ABCDE" if l not in have)
+
+
+def _close(segs, buf, opts):
+    segs.append([buf, sorted(opts, key=lambda o: o[0])])
 
 
 def split_exam(text, expected=None):
     """Kameradan ya da belgeden okunmuş yazıyı sorulara böler: [(numara, ortak parça, soru gövdesi, [(harf, şık)])].
 
-    Şıklar (A'dan başlayıp sırayla ilerleyen satırlar) soru sonunu belirler; şıklardan önceki yazıda numaralı SON satır sorunun
-    başıdır, ondan önceki uzun yazı birkaç soruya ortak parçadır ("1. - 3. soruları aşağıdaki parçaya göre cevaplayınız" satırı
-    aralığı verir). Parça, aralıktaki sorulara; aralık yoksa hemen sonraki soruya ve parçaya gönderme yapan ("parçaya göre",
-    "passage"…) sonraki sorulara eklenir. Numarası okunamayan soru öncekinin bir fazlası (ilk soruysa `expected`) sayılır; aynı
-    numara iki kez okunduysa (örtüşen kareler) şıkkı çok olan, eşitse gövdesi uzun olan kalır. İkiden az şıkkı olan soru atılır."""
+    Şıklar (A'dan başlayan satırlar; yan yana basılmış şıklar yazı tanımada "A, C, E, B, D" sırasıyla da gelebilir) soru sonunu
+    belirler; şıklardan önceki yazıda numaralı SON satır sorunun başıdır, ondan önceki uzun yazı birkaç soruya ortak parçadır
+    ("1. - 3. soruları aşağıdaki parçaya göre cevaplayınız" satırı aralığı verir). Parça, aralıktaki sorulara; aralık yoksa hemen
+    sonraki soruya ve parçaya gönderme yapan ("parçaya göre", "passage"…) sonraki sorulara eklenir. Numarası okunamayan soru,
+    parçanın aralığının başı, öncekinin bir fazlası ya da sonrakinin bir eksiği (ilk soruysa `expected`) sayılır; aynı numara iki
+    kez okunduysa (örtüşen kareler) şıkkı çok olan, eşitse gövdesi uzun olan kalır. İkiden az şıkkı olan soru atılır."""
     lines = [ln.strip() for ln in (text or "").replace("\r", "\n").split("\n") if ln.strip()]
     segs = []               # [yazı satırları, şıklar]
     buf, opts = [], []
     for line in lines:
-        inl = _inline_options(line, chr(ord(opts[-1][0]) + 1)) if opts and opts[-1][0] < "E" else None
-        if inl and not inl[0]:                       # önceki şıkların devamı ("C) z D) w")
-            opts.extend(inl[1])
-            continue
+        free = _free(opts) if opts else ""
+        seq = opts[-1][0] if opts else None
         inl = _inline_options(line)
         if inl:                                      # yeni soru: "[3. kök] A) x B) y …"
             if opts:
-                segs.append([buf, opts])
+                _close(segs, buf, opts)
                 buf = []
             if inl[0]:
                 buf.append(inl[0])
             opts = inl[1]
             continue
-        o = _opt_match(line, chr(ord(opts[-1][0]) + 1) if opts and opts[-1][0] < "E" else None)
+        # önceki satır bozuk okunmuş A şıkkı olabilir ("A6", "A] x"): B şıkkı bozuk okunmuş olsa da aranır
+        broken = not opts and buf and not _NUM.match(buf[-1]) and _BROKEN_A.match(buf[-1])
+        o = _opt_match(line, free if opts else ("BCDE" if broken else ""), seq if opts else ("A" if broken else None))
         if o:
-            letter, rest = o
-            if (not opts and letter == "A") or (opts and ord(letter) == ord(opts[-1][0]) + 1):
-                opts.append([letter, rest])
+            letter = o[0][0]
+            if not opts and letter == "A":
+                opts = o
+                continue
+            if opts and all(l in free for l, _ in o):    # sıradaki şık(lar) (yan yana basılmışlar "A, C, E, B, D" sırasıyla da gelebilir)
+                opts.extend(o)
+                continue
+            if opts and letter == "A":               # yeni sorunun şıkları (önceki sorunun kalan şıkları okunamamış)
+                _close(segs, buf, opts)
+                buf, opts = [], o
                 continue
             if not opts and letter == "B" and buf:
                 a = _BROKEN_A.match(buf[-1])
                 if a and not _NUM.match(buf[-1]):     # "A4", "A] x": A şıkkı bozuk okunmuş
                     buf.pop()
-                    opts = [["A", a.group(1).strip()], ["B", rest]]
+                    opts = [["A", a.group(1).strip()]] + o
                     continue
                 if _STEM_END.search(buf[-1]):         # A şıkkı hiç okunamamış: soru kökünden sonra B ile başlar
-                    opts = [["B", rest]]
+                    opts = o
                     continue
         if opts:
-            if _NUM.match(line) or group_range(line) or opts[-1][0] == "E":
-                segs.append([buf, opts])
+            if _NUM.match(line) or group_range(line) or "E" not in free or len(opts[-1][1]) + len(line) > OPTION_MAX:
+                _close(segs, buf, opts)
                 buf, opts = [line], []
             else:
                 opts[-1][1] = (opts[-1][1] + " " + line).strip()
             continue
         buf.append(line)
     if opts:
-        segs.append([buf, opts])
+        _close(segs, buf, opts)
 
-    out = []
-    passage, prange, last_n = "", None, None
-    for k, (buf, opts) in enumerate(segs):
+    items = []              # [numara, aralık, parça yazısı, kök, şıklar]
+    for buf, opts in segs:
+        have = {o[0] for o in opts}
+        kept = []
+        for line in buf:    # okuma sırası karışıp kökün önüne/içine düşmüş eksik şıklar ("B) …", "D) …")
+            m = _OPT.match(line)
+            if m and m.group(1).upper() not in have and not _NUM.match(line):
+                opts = sorted(opts + [[m.group(1).upper(), m.group(2).strip()]], key=lambda o: o[0])
+                have.add(m.group(1).upper())
+            else:
+                kept.append(line)
         start = None
-        for i in range(len(buf) - 1, -1, -1):
-            if _NUM.match(buf[i]) and not group_range(buf[i]):
+        for i in range(len(kept) - 1, -1, -1):
+            if _NUM.match(kept[i]) and not _group_at(kept, i)[0]:
                 start = i
                 break
         if start is None:
-            pre, stem_lines, n = [], buf, None
+            pre, stem_lines, n = [], kept, None
+            for i in range(len(kept)):
+                r, used = _group_at(kept, i)
+                if r:       # numarası okunamamış, aralık satırından sonra gelen soru: son (en çok üç) satır kök, öncesi parça
+                    k = i + used
+                    rest = kept[k:]
+                    j = len(rest) - 1
+                    while j > 0 and len(rest) - j < 3 and not rest[j - 1].rstrip().endswith(_SENT_END):
+                        j -= 1
+                    j = max(j, 0)
+                    pre, stem_lines = kept[:k] + rest[:j], rest[j:]
+                    break
         else:
-            m = _NUM.match(buf[start])
-            pre, n = buf[:start], int(m.group(1))
-            stem_lines = ([m.group(2)] if m.group(2) else []) + buf[start + 1:]
+            m = _NUM.match(kept[start])
+            pre, n = kept[:start], int(m.group(1))
+            stem_lines = ([m.group(2)] if m.group(2) else []) + kept[start + 1:]
         rng = None
         body = []
-        for line in pre:
-            r = group_range(line)
+        found = []          # bu sorunun önündeki yazıda biten parçalar (okuma sırası karışmış): [(aralık, yazı)]
+        i = 0
+        while i < len(pre):
+            r, used = _group_at(pre, i)
             if r:
+                if rng and body:
+                    found.append((rng, " ".join(body).strip()))
                 rng = r
                 body = []        # aralık satırından önceki yazı bu parçaya ait değil
-            else:
-                body.append(line)
+                i += used
+                continue
+            if rng and _NUM.match(pre[i]):   # şıkları okunamamış numaralı soru: aralığın parçası burada biter
+                found.append((rng, " ".join(body).strip()))
+                rng, body = None, []
+                i += 1
+                continue
+            body.append(pre[i])
+            i += 1
         pre_text = " ".join(body).strip()
-        new_passage = bool(rng) or len(pre_text) >= PASSAGE_MIN
-        if not new_passage and pre_text and out:
-            last = out[-1][3]    # kısa ara yazı: önceki sorunun son şıkkının devamı
-            last[-1] = (last[-1][0], (last[-1][1] + " " + pre_text).strip())
-        if n is None:
-            n = last_n + 1 if last_n is not None else expected
-        stem = "\n".join(stem_lines).strip()
-        if new_passage:
-            passage, prange = pre_text, rng
-            use = passage
-        elif passage and (prange and n is not None and prange[0] <= n <= prange[1] or
-                          not prange and _REFERS.search(stem)):
-            use = passage
+        if not rng and len(pre_text) < PASSAGE_MIN:
+            if pre_text and items and len(body) <= 2 and not any(_NUM.match(l) for l in body):
+                # kısa ara yazı: önceki sorunun son şıkkının devamı
+                last = items[-1][4]
+                last[-1] = (last[-1][0], (last[-1][1] + " " + pre_text).strip())
+            pre_text = ""
+        items.append([n, rng, pre_text, "\n".join(stem_lines).strip(), [(l, t) for l, t in opts], found])
+
+    # numaralar: okunamayan, parçanın aralığının başı ya da öncekinin bir fazlası (ilk soruysa expected) sayılır
+    last_n = None
+    for it in items:
+        if it[0] is None:
+            it[0] = it[1][0] if it[1] else (last_n + 1 if last_n is not None else expected)
+        if it[0] is not None:
+            last_n = it[0]
+    # öncekinden çıkarılamadıysa sonrakinin bir eksiği
+    for i in range(len(items) - 2, -1, -1):
+        if items[i][0] is None and items[i + 1][0] is not None and items[i + 1][0] > 1:
+            items[i][0] = items[i + 1][0] - 1
+    # yanlış okunmuş numara ("34." yerine "54."): iki yanındaki sorular ardışık bir boşluk bırakıyorsa o boşluğun numarasıdır
+    for i in range(1, len(items) - 1):
+        p, n, q = items[i - 1][0], items[i][0], items[i + 1][0]
+        if p is not None and q is not None and q - p == 2 and n != p + 1:
+            items[i][0] = p + 1
+
+    # ortak parçalar: aralık satırı okunduysa aralıktaki HER soruya (yazıdaki sırası ne olursa olsun; iki karede okunduysa uzunu);
+    # aralık okunamadıysa parça, hemen sonraki ve onu izleyen, parçaya gönderme yapan sorulara
+    ranges = []
+    for n, rng, pre_text, stem, opts, found in items:
+        for r, t in found + ([(rng, pre_text)] if rng and pre_text else []):
+            if not t:
+                continue
+            same = [x for x in ranges if x[0] == r]
+            if same:
+                if len(t) > len(same[0][1]):
+                    same[0][1] = t
+            else:
+                ranges.append([r, t])
+
+    def bridges(k):
+        """Parçaya gönderme yapmayan soru, hemen sonraki soru (kendi parçası yok, numarası ardışık) parçaya gönderme yapıyorsa
+        aynı parçanın sorusudur."""
+        if k + 1 >= len(items):
+            return False
+        a, b = items[k], items[k + 1]
+        return (not b[2] and not b[1] and bool(_REFERS.search(b[3]))
+                and (a[0] is None or b[0] is None or b[0] == a[0] + 1))
+
+    out = []
+    chain = ""
+    for k, (n, rng, pre_text, stem, opts, found) in enumerate(items):
+        hit = [r[1] for r in ranges if n is not None and r[0][0] <= n <= r[0][1]]
+        own = pre_text if not rng else ""
+        refers = bool(_REFERS.search(stem))
+        if hit:
+            use = hit[-1]
+            if len(own) > len(use):     # aralığın parçası eksik okunmuş, sorunun önünde daha uzunu var
+                use = own
+            chain = ""
+        elif own and refers:
+            use = chain = own
+        elif chain and (refers or bridges(k)):
+            use = chain
         else:
-            use = ""
-            if not prange or (n is not None and n > prange[1]):
-                passage, prange = "", None
-        if n is not None:
-            last_n = n
+            use = chain = ""
         if len(opts) >= 2:
-            out.append((n, use, stem, [(l, t) for l, t in opts]))
+            out.append((n, use, stem, opts))
     best = {}
     order = []
     for q in out:

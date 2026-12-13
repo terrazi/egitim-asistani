@@ -107,19 +107,31 @@ for line in ("1. - 3. soruları aşağıdaki parçaya göre cevaplayınız.", "1
              "(1-3. sorular)", "1990-2000 yılları arasında soru"):
     eq("groupRange(%s)" % d(line), LE.group_range(line))
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-from yerel_ornekleri import ORNEKLER, KARELER  # noqa: E402
+from yerel_ornekleri import ORNEKLER, KARELER, KARE_TAKIMLARI  # noqa: E402
 texts = list(ORNEKLER.values())
 for frames in ([KARELER["tam"]], [KARELER["sol"]], [KARELER["sag"]], [KARELER["ust"]], [KARELER["sol"], KARELER["sag"]],
                [KARELER["egik_0"]], [KARELER["egik_1"]], [KARELER["egik_11"]], [KARELER["ust"], KARELER["tam"]]):
     joined = L.ocr_join(frames)
     eq("ocrJoin(%s)" % d(frames), joined)
     texts.append(joined)
+for frames in KARE_TAKIMLARI.values():
+    frames = [[tuple(l) for l in f] for f in frames]
+    for fs in (frames, frames[::-1], frames[:1]):
+        joined = L.ocr_join(fs)
+        eq("ocrJoin(%s)" % d(fs), joined)
+    texts.append(L.ocr_join(frames))
 pieces = ["1. - 3. soruları aşağıdaki parçaya göre cevaplayınız.", "Uzun bir parça metni " * 8, "12. Bu parçaya göre hangisi doğrudur?",
           "A) bir", "B) iki", "C) üç", "D) dört", "E) beş", "A) x B) y", "C) z D) w E) v", "7. Kök? A) a B) b C) c", "ikinci satır",
           "Hangisi?", "19. yüzyılda", "Questions 4-5 refer to the text.", "4. According to the passage ----.", "(A) parantezli", "b) küçük",
           "Cc) bozuk C", "©) 7", "©7", "8) bozuk B", "0) bozuk D", "€) bozuk E", "A4", "A] köşeli", "B} süslü", "Hangisidir?",
-          "1 ile 3 arasındaki soruları bu metne göre cevaplayınız", "ABD'nin başkenti hangisidir?", "Ö) d"]
-for _ in range(25):
+          "1 ile 3 arasındaki soruları bu metne göre cevaplayınız", "ABD'nin başkenti hangisidir?", "Ö) d",
+          "SE A) meticulous B) sporadic", "6) negligent D) superficial", "i E) reluctant", "7 B) was destroyed", "_ A) Sözlük",
+          "'B) Şiir", "GC) would not have", "A) 44 B) 40 c) 48 p) 36 E) 52", "Cc) 89 D) 97", "£) Türkmen", "&) 83", "C, 48", "C5",
+          "E 32", "8.3", "8. the level of income", "A6", "MI B) Il", "Answer guestions 38-41 according", "to the passage below.",
+          "göre cevaplayınız.", "passage below,", "38. - 39. soruları", "aşağıdaki parçaya göre cevaplayınız.",
+          "Göç uzun bir parçadır ve çok satır sürer " * 6, "an aşağıdakilerin hangisi çıkarılabilir?", "kurallarına bağlı değildir.",
+          "The passage mainly discusses ----.", "The Athenians preferred selection by lot ----.", "46) The idea of commerce held that"]
+for _ in range(40):
     texts.append("\n".join(rng.choice(pieces) for _ in range(rng.randint(1, 25))))
 for i, t in enumerate(texts):
     for expected in (None, 5):
