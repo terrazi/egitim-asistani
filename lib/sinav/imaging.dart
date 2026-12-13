@@ -405,6 +405,9 @@ Uint8List rotateJpeg(Uint8List jpeg, String orientation) {
 
 // =============================================================================== yazı yönü
 const int enoughChars = 80, minChars = 60, ratio = 3, minSense = 3;
+
+/// Okunan harf sayısı işlev sözcüğü sayısının bundan katıysa yazı zayıf anlamlıdır (yan ya da ters okunmuş olabilir).
+const int weakRatio = 80;
 const Set<String> commonWords = {
   'the', 'of', 'and', 'to', 'in', 'is', 'that', 'for', 'it', 'as', 'with', 'was', 'on', 'are', 'be', 'by', 'this', 'which', 'from', 'or', 'an',
   'not', 'have', 'has', 'but', 'they', 'their', 'at', 'were', 'can', 'been', 'these', 'such', 'than', 'more', 'also', 'may', 'will', 'would',
@@ -448,8 +451,9 @@ int textSense(String text) {
   int senseOf(String o) => sense == null ? minSense : sense(reading(o).$1);
   bool meaningful(String o) => senseOf(o) >= minSense;
   bool clearlyBetter(String cand, String cur) => senseOf(cand) >= minSense && senseOf(cand) >= 2 * senseOf(cur);
-  String verified(String chosen, bool deep) {
-    if (meaningful(chosen)) return chosen;
+  String verified(String chosen, bool deep, [int chars = 0]) {
+    // çok harf okunup az işlev sözcüğü çıktıysa (yan ya da ters çekimin anlamsız harfleri) öteki yönlere de bakılır
+    if (meaningful(chosen) && !(sense != null && senseOf(chosen) * weakRatio < chars)) return chosen;
     final opp = g.oppositeOrientation[chosen]!;
     final alts = [opp, if (deep) ...g.orientations.where((o) => o != chosen && o != opp)];
     var best = chosen;
@@ -462,7 +466,8 @@ int textSense(String text) {
 
   final first = reading(preferred);
   if (first.$2 >= enoughChars) {
-    final r = verified(preferred, false);
+    // Çok harf okundu ama anlamsızsa (yan ya da ters çekim) dört yön de denenir.
+    final r = verified(preferred, true, first.$2);
     return (r, reading(r).$1, null);
   }
   final needed = math.max(minChars, ratio * math.max(first.$2, 1));

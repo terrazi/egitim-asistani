@@ -481,6 +481,12 @@ TABLES = [
     {"normal": (30, 0), "right90": (70, 3), "left90": (95, 0), "rotate180": (10, 0)},
     {"normal": (0, 0), "right90": (0, 0), "left90": (0, 0), "rotate180": (0, 0)},
     {"normal": (70, 1), "right90": (65, 4), "left90": (61, 4), "rotate180": (50, 0)},
+    # yan çekim: her yönde çok harf okunur ama yalnız doğru yön anlamlıdır
+    {"normal": (1800, 2), "right90": (2000, 2), "left90": (2400, 92), "rotate180": (2030, 2)},
+    {"normal": (1500, 1), "right90": (2300, 80), "left90": (1600, 0), "rotate180": (1400, 2)},
+    # anlamsız harflere birkaç işlev sözcüğü denk gelmiş (zayıf) / az işlev sözcüklü ama gerçek Türkçe yazı (güçlü)
+    {"normal": (1800, 13), "right90": (2000, 4), "left90": (2400, 92), "rotate180": (2030, 5)},
+    {"normal": (2000, 30), "right90": (1900, 3), "left90": (2100, 70), "rotate180": (1800, 2)},
 ]
 for k, table in enumerate(TABLES):
     tdart = "{%s}" % ", ".join("'%s': (%d, %d)" % (o, v[0], v[1]) for o, v in table.items())

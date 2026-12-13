@@ -7426,6 +7426,246 @@ void main() {
       final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
     expect([r.$1, r.$2, r.$3], ["rotate180", 0, null]);
     }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 2), 'right90': (2000, 2), 'left90': (2400, 92), 'rotate180': (2030, 2)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1500, 1), 'right90': (2300, 80), 'left90': (1600, 0), 'rotate180': (1400, 2)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["right90", 80, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 92, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["normal", 13, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["normal", 13, null]);
+    }
+    {
+      final t = {'normal': (1800, 13), 'right90': (2000, 4), 'left90': (2400, 92), 'rotate180': (2030, 5)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["normal", 13, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["normal", 30, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["normal", 30, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('normal', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["normal", 30, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 70, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 70, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('right90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 70, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 70, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 70, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('left90', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["left90", 70, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => null, sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["normal", 30, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["right90", "left90"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["normal", 30, null]);
+    }
+    {
+      final t = {'normal': (2000, 30), 'right90': (1900, 3), 'left90': (2100, 70), 'rotate180': (1800, 2)};
+      final r = imaging.findOrientation<int>('rotate180', (q) => (t[q]!.$2, t[q]!.$1), hint: () => ["normal", "rotate180"], sense: (v) => v ?? 0);
+    expect([r.$1, r.$2, r.$3], ["normal", 30, null]);
+    }
   });
   test('sayfa denetimi ve kamera ayarı cümleleri', () {
     expect(reviewQualityText(2, valid: 12, damaged: 9, blurry: 0, issues: {"cut_right": 2, "cut_left": 2, "tilt_rising": 9}, fast: false), "İkinci sayfa okunamadı: yeterli görüntü gelmedi. Bu sayfayı yeniden, yavaşça tarayın.");
