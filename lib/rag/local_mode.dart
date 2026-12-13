@@ -153,15 +153,15 @@ typedef OcrLine = (String, double, double, double, double);
 
 int _row(OcrLine l) => (l.$3 * 100 + 0.5).floor();
 
-/// İki sütunlu karede sütunları ayıran dikey boşluğun yeri (kare oranı); tek sütunsa null. Boşluk: karenin ortasına yakın
-/// (0,30–0,70), hiçbir (ya da satırların %10'undan azı) satırın kesmediği, iki yanında en az üçer satır olan ve iki yandaki
+/// [lo, hi] aralığında (kare oranı) iki sütunu ayıran dikey boşluğun yeri; tek sütunsa null. Boşluk: aralığın ortasına yakın
+/// (%30–%70), hiçbir (ya da satırların %10'undan azı) satırın kesmediği, iki yanında en az üçer satır olan ve iki yandaki
 /// satırların aynı yüksekliklerde yan yana durduğu yer (Windows: _gutter).
-double? _gutter(List<OcrLine> rows) {
+double? _gutter(List<OcrLine> rows, [double lo = 0.0, double hi = 1.0]) {
   if (rows.length < 6) return null;
   (int, double, double)? best; // (kesen, ortaya uzaklık, x)
   final limit = rows.length ~/ 10 > 1 ? rows.length ~/ 10 : 1;
   for (var step = 30; step <= 70; step++) {
-    final x = step / 100.0;
+    final x = lo + (hi - lo) * step / 100.0;
     final cross = rows.where((r) => r.$2 < x && x < r.$4).length;
     if (cross > limit) continue;
     final left = rows.where((r) => r.$4 <= x).toList();
@@ -169,7 +169,7 @@ double? _gutter(List<OcrLine> rows) {
     if (left.length < 3 || right.length < 3) continue;
     final side = right.where((r) => left.any((l) => l.$3 < r.$5 && r.$3 < l.$5)).length;
     if (side < 2) continue;
-    final dist = (x - 0.5).abs();
+    final dist = (x - (lo + hi) / 2.0).abs();
     if (best == null || cross < best.$1 || (cross == best.$1 && dist < best.$2)) best = (cross, dist, x);
   }
   return best?.$3;
@@ -229,11 +229,12 @@ List<List<OcrLine>> _rows(List<List<OcrLine>> blocks) {
   return out..addAll(_stableSorted(row, (x) => x[0].$2));
 }
 
-/// Bir karenin satırları okuma sırasıyla: yazı tanımanın blokları korunur, bloklar yukarıdan aşağı (yan yana olanlar soldan
-/// sağa); iki sütunlu karede önce sol sütunun, sonra sağ sütunun blokları. İki sütuna yayılan blok (başlık, ortak yönerge) bölge
-/// sınırıdır: önceki bölgenin sol ve sağ sütunu ondan önce yazılır (Windows: _frame_order).
-List<OcrLine> _frameOrder(List<OcrLine> lines) {
-  final blocks = _blocks(lines);
+/// Blokların okuma sırası: yukarıdan aşağı (yan yana olanlar soldan sağa); aralıkta iki sütun varsa önce sol sütunun, sonra
+/// sağ sütunun blokları; her yan kendi içinde yeniden bölünür (iki sayfa yan yana: dört sütun). İki sütuna yayılan blok
+/// (başlık, ortak yönerge) bölge sınırıdır: önceki bölgenin sol ve sağ sütunu ondan önce yazılır (Windows: _columns).
+List<List<OcrLine>> _columns(List<List<OcrLine>> blocks, [double lo = 0.0, double hi = 1.0, int depth = 0]) {
+  final rows = _rows(blocks);
+  final lines = [for (final b in blocks) ...b];
   final idx = [for (var i = 0; i < lines.length; i++) i]..sort((i, j) {
       final a = lines[i], b = lines[j];
       final ya = _row(a), yb = _row(b);
@@ -241,9 +242,8 @@ List<OcrLine> _frameOrder(List<OcrLine> lines) {
       final c = a.$2.compareTo(b.$2);
       return c != 0 ? c : i.compareTo(j);
     });
-  final x = _gutter([for (final i in idx) lines[i]]);
-  final rows = _rows(blocks);
-  if (x == null) return [for (final b in rows) ...b];
+  final x = depth < 3 ? _gutter([for (final i in idx) lines[i]], lo, hi) : null;
+  if (x == null) return rows;
   final out = <List<OcrLine>>[];
   var left = <List<OcrLine>>[], right = <List<OcrLine>>[];
   for (final b in rows) {
@@ -258,17 +258,22 @@ List<OcrLine> _frameOrder(List<OcrLine> lines) {
       right.add(b);
     } else {
       out
-        ..addAll(left)
-        ..addAll(right)
+        ..addAll(_columns(left, lo, x, depth + 1))
+        ..addAll(_columns(right, x, hi, depth + 1))
         ..add(b);
       left = [];
       right = [];
     }
   }
-  return [
-    for (final b in [...out, ...left, ...right]) ...b
-  ];
+  return out
+    ..addAll(_columns(left, lo, x, depth + 1))
+    ..addAll(_columns(right, x, hi, depth + 1));
 }
+
+/// Bir karenin satırları okuma sırasıyla: yazı tanımanın blokları korunur, sütunlar soldan sağa ([_columns]; Windows: _frame_order).
+List<OcrLine> _frameOrder(List<OcrLine> lines) => [
+      for (final b in _columns(_blocks(lines))) ...b
+    ];
 
 final RegExp _keep = RegExp(r'[^0-9a-zçğıöşüâêîôû]');
 
@@ -395,6 +400,32 @@ bool _isLower(String c) => c.isNotEmpty && c.toLowerCase() == c && c.toUpperCase
     }
   }
   return (r, k);
+}
+
+final RegExp _word = RegExp(r'[A-Za-zÇĞİÖŞÜçğıöşüâîû]+');
+final RegExp _proper = RegExp(r'(?<=[a-zçğıöşü,;] )([A-ZÇĞİÖŞÜ][a-zçğıöşü]{3,})');
+final RegExp _cap = RegExp(r'^[A-ZÇĞİÖŞÜ]');
+const Set<String> _common = {'according', 'although', 'anlatılmak', 'another', 'arasında', 'author', 'aşağıdaki', 'aşağıdakilerden', 'because', 'become', 'believed', 'between', 'birlikte', 'completes', 'cümlesinde', 'described', 'değildir', 'different', 'düşünce', 'example', 'following', 'hangisi', 'hangisidir', 'however', 'important', 'inferred', 'istenen', 'mentioned', 'olarak', 'olduğu', 'olduğunu', 'others', 'paragraph', 'parçada', 'parçadan', 'parçanın', 'parçaya', 'passage', 'people', 'question', 'questions', 'sentence', 'should', 'stated', 'statement', 'suggests', 'söylenebilir', 'therefore', 'through', 'vurgulanan', 'without', 'yalnızca', 'yukarıdaki', 'çıkarılabilir'};
+
+String _low(String w) => w.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+
+/// Parçayı anmayan soru kökü parçayla aynı konuda mı: parçada cümle ortasında büyük harfle geçen bir özel ad kökte de büyük
+/// harfle geçiyor ("Lombroso's ideas", "the First World War") ya da kökle parçanın altı ve daha uzun harfli en az iki ortak
+/// sözcüğü var (Windows: _related).
+bool _related(String stem, String passage) {
+  final stemWords = [for (final m in _word.allMatches(stem)) m.group(0)!];
+  final words = {for (final w in stemWords) _low(w)};
+  final caps = {
+    for (final w in stemWords)
+      if (w.length >= 4 && _cap.hasMatch(w)) _low(w)
+  };
+  final proper = {for (final m in _proper.allMatches(passage)) _low(m.group(1)!)};
+  if (caps.any(proper.contains)) return true;
+  final longP = {
+    for (final m in _word.allMatches(passage))
+      if (m.group(0)!.length >= 6) _low(m.group(0)!)
+  };
+  return words.where((w) => w.length >= 6 && longP.contains(w) && !_common.contains(w)).length >= 2;
 }
 
 String _cands(String raw) {
@@ -775,7 +806,7 @@ List<(int?, String, String, List<(String, String)>)> splitExam(String text, [int
     } else if (own.isNotEmpty && (refers || bridges(k))) {
       // parçanın ilk sorusu parçayı anmasa da sonraki anıyorsa
       use = chain = own;
-    } else if (chain.isNotEmpty && (refers || bridges(k))) {
+    } else if (chain.isNotEmpty && (refers || bridges(k) || _related(it.stem, chain))) {
       use = chain;
     } else {
       use = chain = '';

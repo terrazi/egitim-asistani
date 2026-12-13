@@ -417,10 +417,11 @@ final RegExp _letter = RegExp(r'\p{L}', unicode: true);
 String _lower(String s) => s.replaceAll('I', 'i').replaceAll('İ', 'i̇').toLowerCase();
 
 int textSense(String text) {
-  var total = 0;
+  var total = 0, words = 0;
   final word = StringBuffer();
   void flush() {
     final w = word.toString();
+    if (w.length >= 2) words++;
     if (w.length >= 2 && w.length <= 5 && commonWords.contains(w)) total++;
     word.clear();
   }
@@ -433,6 +434,9 @@ int textSense(String text) {
     }
   }
   flush();
+  // Uzun yazıda işlev sözcükleri iki harfli ve daha uzun sözcüklerin %5'inden azsa (ters okunmuş tam sayfanın yüzlerce anlamsız
+  // sözcüğüne de birkaç "de", "an", "in" denk gelir) yazı anlamsız sayılır.
+  if (total * 20 < words) return total < minSense - 1 ? total : minSense - 1;
   return total;
 }
 

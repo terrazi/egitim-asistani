@@ -88,6 +88,32 @@ def group_range(line):
     return None
 
 
+_WORD = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşüâîû]+")
+_PROPER = re.compile(r"(?<=[a-zçğıöşü,;] )([A-ZÇĞİÖŞÜ][a-zçğıöşü]{3,})")
+_CAP = re.compile(r"[A-ZÇĞİÖŞÜ]")
+_COMMON = {"according", "passage", "following", "sentence", "paragraph", "author", "statement", "completes", "question",
+           "questions", "mentioned", "stated", "inferred", "example", "because", "important", "people", "between", "however",
+           "therefore", "although", "without", "another", "through", "should", "described", "suggests", "believed", "become",
+           "different", "others", "aşağıdakilerden", "hangisidir", "hangisi", "parçada", "parçaya", "parçanın", "parçadan",
+           "cümlesinde", "yukarıdaki", "aşağıdaki", "söylenebilir", "çıkarılabilir", "değildir", "olarak", "olduğu", "olduğunu",
+           "arasında", "yalnızca", "birlikte", "anlatılmak", "istenen", "vurgulanan", "düşünce"}
+
+
+def _low(word):
+    return word.replace("İ", "i").replace("I", "ı").lower()
+
+
+def _related(stem, passage):
+    """Parçayı anmayan soru kökü parçayla aynı konuda mı: parçada cümle ortasında büyük harfle geçen bir özel ad kökte de geçiyor
+    (kökte de büyük harfle: "Lombroso's ideas", "the First World War") ya da kökle parçanın altı ve daha uzun harfli en az iki ortak sözcüğü var."""
+    words = {_low(w) for w in _WORD.findall(stem)}
+    caps = {_low(w) for w in _WORD.findall(stem) if len(w) >= 4 and _CAP.match(w)}
+    if caps & {_low(w) for w in _PROPER.findall(passage)}:
+        return True
+    long_p = {_low(w) for w in _WORD.findall(passage) if len(w) >= 6}
+    return len({w for w in words if len(w) >= 6 and w in long_p and w not in _COMMON}) >= 2
+
+
 def _cands(raw):
     if raw in "ABCDE":
         return raw
@@ -399,7 +425,7 @@ def split_exam(text, expected=None):
             chain = ""
         elif own and (refers or bridges(k)):     # parçanın ilk sorusu parçayı anmasa da sonraki anıyorsa
             use = chain = own
-        elif chain and (refers or bridges(k)):
+        elif chain and (refers or bridges(k) or _related(stem, chain)):
             use = chain
         else:
             use = chain = ""

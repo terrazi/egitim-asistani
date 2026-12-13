@@ -414,6 +414,10 @@ for text in TEXTS:
     near("fr.plausibleRatio(%s)" % d(text), FR.plausible_ratio(text))
     eq("imaging.textSense(%s)" % d(text), I.text_sense(text))
     eq("(fr.rowWords(%s).toList()..sort())" % d(text), sorted(FR.row_words(text)))
+# ters okunmuş tam sayfa: yüzlerce anlamsız sözcüğe birkaç işlev sözcüğü denk gelir (yoğunluk %5'in altı)
+for text in ("de an in " + "xqzt " * 120, "de da ve in on it " + "ızağ rbek " * 70, "the of and to in " * 3 + "lorem " * 40,
+             "Bu bir deneme ve çok güzel bir metin için yazıldı " * 12, "de " + "xq " * 19, "de " + "xq " * 20, "de da " + "xq " * 39):
+    eq("imaging.textSense(%s)" % d(text), I.text_sense(text))
 pieces_frames = []
 METS = [(0.2, 0.8, 0.2, 0.85, None), (0.2, 0.8, 0.2, 0.85, 1), (0.0, 0.6, 0.2, 0.8, None), (0.3, 0.6, 0.55, 0.8, 2), (0.2, 0.8, 0.1, 0.5, 2),
         (0.2, 0.8, 0.2, 0.85, 2)]

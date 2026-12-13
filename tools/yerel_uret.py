@@ -114,6 +114,14 @@ for frames in ([KARELER["tam"]], [KARELER["sol"]], [KARELER["sag"]], [KARELER["u
     joined = L.ocr_join(frames)
     eq("ocrJoin(%s)" % d(frames), joined)
     texts.append(joined)
+# iki sayfa yan yana (dört sütun; sol sayfanın başlığı iki sütununa yayılır), satırlar yukarıdan aşağı karışık sırada
+spread = [("SOL SAYFA BAŞLIĞI", 0.03, 0.02, 0.47, 0.035)]
+for row in range(12):
+    for col, x in enumerate((0.03, 0.27, 0.53, 0.77)):
+        spread.append(("s%d satır %d %s" % (col + 1, row + 1, "abcdefghij"[row % 10] * (3 + row % 4)), x, round(0.05 + row * 0.07, 3),
+                       x + 0.2, round(0.07 + row * 0.07, 3)))
+for fs in ([spread], [spread[::-1]], [sorted(spread, key=lambda l: (l[2], -l[1]))]):
+    eq("ocrJoin(%s)" % d(fs), L.ocr_join(fs))
 for frames in KARE_TAKIMLARI.values():
     frames = [[tuple(l) for l in f] for f in frames]
     for fs in (frames, frames[::-1], frames[:1]):
