@@ -366,6 +366,12 @@ Aşağıdaki maddelerde "Asistan" diye geçen ekran, Sınav bölümündeki **Sor
   okuma hızı, cevap uzunluğu, yapay zeka seçenekleri (*Soru çözerken derin
   düşün*: zor sorularda daha isabetli ama 2-4 kat yavaş). **Mikrofonu dene** ve
   **Sesi dene** ile seçtiğin cihazı hemen sınayabilirsin.
+- **Ses yalnız kulaklıktan** (Ayarlar → Ses): açıkken telefonun hoparlörü hiç
+  kullanılmaz; ses yalnız kablolu, USB ya da Bluetooth kulaklıktan çıkar. Kulaklık
+  yoksa program susar (Sınav ekranında "Kulaklık bağlı değil" uyarısı çıkar,
+  söylenecekler ekranda kalır); okurken kulaklık çıkarsa ses hemen kesilir, hoparlöre
+  düşmez. Sınav ve Eğitim için ayrı ayardır: Sınav'da varsayılan **açık** (eski Sesli
+  Kontrol böyle çalışırdı), Eğitim'de varsayılan **kapalı**.
 
 Cevap türleri ekranda etiketlidir (test sorularında: **Soru çözümü · yapay
 zeka**, **· kitaptan tahmin** (yapay zeka yokken) veya **· öğrettiğin cevap**):
