@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   dene:
-    if: inputs.veri != 'ekran' && inputs.veri != 'ses' && inputs.veri != 'pdf' && !startsWith(inputs.veri, 'meb-') && inputs.veri != 'vikipedi-indir' && inputs.veri != 'sinav-indir' && inputs.veri != 'sozluk-indir'
+    if: inputs.veri != 'gorme' && inputs.veri != 'ekran' && inputs.veri != 'ses' && inputs.veri != 'pdf' && !startsWith(inputs.veri, 'meb-') && inputs.veri != 'vikipedi-indir' && inputs.veri != 'sinav-indir' && inputs.veri != 'sozluk-indir'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
@@ -263,3 +263,56 @@ jobs:
           path: deneme/goldens/*.png
           if-no-files-found: warn
 
+  # Görüntüyü doğrudan gören yerel model denemesi (veri: gorme): tools/gorme_dene.py
+  gorme:
+    if: inputs.veri == 'gorme'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        kip: [temiz, yazi, gorsel512, gorsel768, karma512, karma768]
+    steps:
+      - uses: actions/checkout@v4
+      - name: llama.cpp (resmî Linux CPU sürümü)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list -R ggml-org/llama.cpp --limit 30 --json tagName --jq '.[].tagName' > etiketler.txt
+          TAG=""; NAME=""
+          while read -r t; do
+            gh release view "$t" -R ggml-org/llama.cpp --json assets --jq '.assets[].name' > adlar.txt || continue
+            n=$(grep -iE 'ubuntu' adlar.txt | grep -iE 'x64' | grep -viE 'vulkan|rocm|cuda|sycl|openvino|s390|arm' | grep -iE '\.(zip|tar\.gz)$' | head -1 || true)
+            if [ -n "$n" ]; then TAG="$t"; NAME="$n"; break; fi
+          done < etiketler.txt
+          echo "seçilen: $TAG / $NAME"
+          test -n "$NAME"
+          gh release download "$TAG" -R ggml-org/llama.cpp --pattern "$NAME" -D .ll
+          cd .ll && (unzip -q "$NAME" 2>/dev/null || tar xzf "$NAME") && cd ..
+          S=$(find .ll -name llama-server -type f | head -1)
+          chmod +x "$S"; echo "SUNUCU=$PWD/$S" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PWD/$(dirname "$S"):$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+      - name: Model ve görme bölümü
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p .m
+          gh release download egitimli-model -p "Qwen3.5-2B-egitimli-son-Q4_0.gguf" -D .m
+          ok=""
+          for f in mmproj-F16.gguf mmproj-BF16.gguf mmproj-F32.gguf; do
+            if curl -fsSL --retry 3 "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/$f" -o .m/mmproj.gguf; then ok=$f; break; fi
+          done
+          echo "görme bölümü: $ok"; test -n "$ok"; ls -l .m
+      - name: Dene (${{ matrix.kip }})
+        run: |
+          pip install -q pillow
+          python3 tools/gorme_dene.py "${{ matrix.kip }}" "$SUNUCU" .m/Qwen3.5-2B-egitimli-son-Q4_0.gguf .m/mmproj.gguf deneme/gorme
+      - name: Sunucu günlüğü
+        if: always()
+        run: tail -n 60 sunucu.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gorme-${{ matrix.kip }}
+          path: gorme-${{ matrix.kip }}.json

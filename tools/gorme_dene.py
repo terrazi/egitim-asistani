@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Görüntüyü doğrudan gören yerel model denemesi (GitHub'da çalışır; .github/workflows/gorme-deneme.yml).
+"""Görüntüyü doğrudan gören yerel model denemesi (GitHub.da çalışır: Model denemesi, veri = gorme).
 
 Programın eğitilmiş dil modeli (Qwen3.5 2B) görme bölümüyle (mmproj) llama-server'da açılır; kameradan çekilmiş gibi bozulmuş soru
 kırpıntıları (gorme_veri/sorular.jsonl: resim, doğru cevap, yazı tanımanın okuduğu metin, temiz metin) şu kiplerde çözdürülür:
