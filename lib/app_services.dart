@@ -16,6 +16,7 @@ import 'core/edition.dart';
 import 'core/device_profile.dart';
 import 'core/load_guard.dart';
 import 'core/model_pack.dart';
+import 'core/app_log.dart';
 import 'core/system_channel.dart';
 import 'rag/answerer.dart';
 import 'rag/cloud_answerer.dart';
@@ -334,17 +335,25 @@ class AppServices {
       _localRuns++;
       localBusy.value = true;
       try {
+        if (_localRuns == 1) await _semanticOff();
         done.complete(await work());
       } catch (e, st) {
         done.completeError(e, st);
       } finally {
         _localRuns--;
         if (_localRuns == 0) {
-          if (profile.lowMemory && localChat == null) {
+          if (profile.lowMemory && localChat == null && (llm?.loaded ?? false)) {
+            // Küçük bellekli telefon: model bırakılır ve kamera ancak bellek gerçekten geri gelince açılır (bırakma bitmeden kamera
+            // açılınca ikisi bir an birlikte bellekte durup iPhone programı kapatabiliyor). Günlük hemen diske yazılır.
+            final before = await _availMb();
+            AppLog.add('[yerel] is bitti; dil modeli birakiliyor (bos bellek ${before ?? '?'} MB)');
+            AppLog.flush();
             try {
               await llm?.release();
             } catch (_) {}
+            await _waitMemoryBack(before);
           }
+          _semanticOn();
           localBusy.value = false;
         }
       }
@@ -353,6 +362,53 @@ class AppServices {
   }
 
   static String _errorText(Object e) => e is EngineError ? e.message : '$e';
+
+  Embedder? _semanticSaved;
+
+  /// Küçük bellekli telefonda yerel model çalışırken anlam modeli (kitap araması için) bellekte durmaz ve yeniden yüklenmez: soru
+  /// başına kitap kanıtı aranırken anlam modeli dil modelinin yanına yüklenince iPhone programı kapatabiliyordu. Arama bu sürede
+  /// kelime eşleşmesiyle yapılır; iş bitince anlam modeli yeniden kullanılır (gerekince yüklenir).
+  Future<void> _semanticOff() async {
+    if (!profile.lowMemory) return;
+    final e = semanticEmbedder;
+    if (e == null) return;
+    if (identical(embedder.inner, e)) {
+      _semanticSaved = e;
+      embedder.inner = HashingEmbedder();
+    }
+    if (e.loaded && !e.busy) {
+      debugPrint('[bellek] yerel model calisirken anlam modeli birakiliyor');
+      await _safe(e.release());
+    }
+  }
+
+  void _semanticOn() {
+    final e = _semanticSaved;
+    _semanticSaved = null;
+    if (e != null && identical(semanticEmbedder, e)) embedder.inner = e;
+  }
+
+  /// Programın kullanabileceği boş bellek (iPhone) / sistemin boş belleği (Android), MB; okunamazsa null.
+  static Future<int?> _availMb() async {
+    try {
+      final st = await SystemChannel.deviceStatus().timeout(const Duration(seconds: 2));
+      final v = st['availRamMb'];
+      if (v is num && v > 0) return v.toInt();
+    } catch (_) {}
+    return null;
+  }
+
+  /// Model bırakıldıktan sonra belleğin geri gelmesi beklenir (en çok 4 sn): bırakma arka planda sürerken kamera açılmasın.
+  Future<void> _waitMemoryBack(int? before) async {
+    int? now;
+    for (var i = 0; i < 16; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      now = await _availMb();
+      if (before == null || (now != null && now >= before + 600)) break;
+    }
+    AppLog.add('[bellek] dil modeli birakildi: bos bellek ${before ?? '?'} -> ${now ?? '?'} MB');
+    AppLog.flush();
+  }
 
   /// Yerel modelin cevabı (Windows: _local_reply). Soru yazısı yoksa ya da model cevap veremezse EngineError (status -2).
   Future<RaceAnswer> _localReply(Future<String?> Function() localText, int? expected, bool Function()? cancelled) async {
@@ -407,6 +463,8 @@ class AppServices {
     final lines = <String>[];
     for (final (n, body, opts) in qs) {
       if (cancelled?.call() ?? false) break;
+      final sw = Stopwatch()..start();
+      String? got;
       final block = [
         if (extra.isNotEmpty) 'Ek talimat: $extra',
         body,
@@ -417,9 +475,16 @@ class AppServices {
         if (!parsed.isSolvable || parsed.options.length < 2) continue;
         final a = await solver.solve(parsed, useAi: true, deepThinking: settings.deepThinking);
         final letter = a.solution?.answer?.trim().toUpperCase();
-        if (letter != null && RegExp(r'^[A-E]$').hasMatch(letter)) lines.add('Soru $n, $letter');
+        if (letter != null && RegExp(r'^[A-E]$').hasMatch(letter)) {
+          lines.add('Soru $n, $letter');
+          got = letter;
+        }
       } catch (e) {
         debugPrint('[yerel] $n. soru cozulemedi: $e');
+      }
+      // her soruda süre ve boş bellek (kapanma olursa günlükte nerede olduğu görünsün)
+      if (profile.lowMemory) {
+        debugPrint('[yerel] $n. soru: ${got ?? '-'} (${sw.elapsed.inSeconds} sn, bos bellek ${await _availMb() ?? '?'} MB)');
       }
     }
     return lines.isEmpty ? null : mergeLocalAnswers([lines.join('\n')]);
