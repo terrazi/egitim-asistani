@@ -417,7 +417,9 @@ class AppServices {
   }
 
   /// Yerel modelin cevabı (Windows: _local_reply). Soru yazısı yoksa ya da model cevap veremezse EngineError (status -2).
-  Future<RaceAnswer> _localReply(Future<String?> Function() localText, int? expected, bool Function()? cancelled) async {
+  /// [onLine]: tam sayfada her soru çözülür çözülmez cevap satırı ("Soru N, X") verilir (hepsi bitmeden söylenebilsin).
+  Future<RaceAnswer> _localReply(Future<String?> Function() localText, int? expected, bool Function()? cancelled,
+      {void Function(String line)? onLine}) async {
     if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
     String? text;
     try {
@@ -442,7 +444,7 @@ class AppServices {
       // Bütün parçalar tek iş: kamera arada açılmaz, model arada bellekten bırakılmaz. Önce telefondaki eğitilmiş biçim: yazı
       // sorulara bölünür (ortak parça her soruya eklenir), her soru Soru Çöz'deki çözücüyle tek tek çözülür; soru ayrılamazsa eski yol.
       clean = await _runLocal(() async =>
-          (fake == null && engine != null ? await _solveLocalByQuestion(question, expected, cancelled) : null) ??
+          (fake == null && engine != null ? await _solveLocalByQuestion(question, expected, cancelled, onLine: onLine) : null) ??
           await _solveLocal(once, question.split(frameSep).first, expected, cancelled));
     } catch (e) {
       if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
@@ -458,7 +460,8 @@ class AppServices {
   /// Okunan yazıyı sorulara böler ([splitExam]: birkaç soruya ortak parça her birine eklenir) ve her soruyu Soru Çöz'deki çözücüyle
   /// (eğitilmiş modelin istemi; mantıkta koşul çözücü, sayısalda denklem, bilgi sorusunda kitaplar) tek tek çözer. Cevap satırları
   /// "Soru N, X"; numaralı ve en az iki şıklı soru ayrılamadıysa ya da hiçbir soru cevaplanamadıysa null (eski yol denenir).
-  Future<String?> _solveLocalByQuestion(String text, int? expected, bool Function()? cancelled) async {
+  Future<String?> _solveLocalByQuestion(String text, int? expected, bool Function()? cancelled,
+      {void Function(String line)? onLine}) async {
     // kareler arası oylama için harf üçlüsü modeli (bir kez yüklenir)
     if (!qualityTableLoaded) {
       try {
@@ -490,6 +493,11 @@ class AppServices {
         if (letter != null && RegExp(r'^[A-E]$').hasMatch(letter)) {
           lines.add('Soru $n, $letter');
           got = letter;
+          if (n != null) {
+            try {
+              onLine?.call('Soru $n, $letter');
+            } catch (_) {}
+          }
         }
       } catch (e) {
         debugPrint('[yerel] $n. soru cozulemedi: $e');
@@ -573,9 +581,10 @@ class AppServices {
     if (localMode == 'only' || alone) {
       // Yalnız yerel model: öteki modeller hiç sorulmaz
       if (localText == null) throw const EngineError(localNoteOnlyUnsupported, status: -2);
-      var local = await _localReply(localText, expected, cancelled);
+      final live = _LiveLocal(onAnswer);
+      var local = await _localReply(localText, expected, cancelled, onLine: live.line);
       if (alone) local = local.withNotes([...local.notes, localNoteNoCloud]);
-      onAnswer?.call(local, first: true, speak: true);
+      live.finish(local);
       return local;
     }
     final mode = localText == null ? 'off' : localMode;
@@ -588,14 +597,15 @@ class AppServices {
       } catch (e, st) {
         if (cancelled?.call() ?? false) rethrow;
         final RaceAnswer local;
+        final live = _LiveLocal(onAnswer);
         try {
-          local = await _localReply(localText!, expected, cancelled);
+          local = await _localReply(localText!, expected, cancelled, onLine: live.line);
         } catch (le) {
           debugPrint('[yerel] ötekiler cevap veremedi, yerel model de veremedi: ${_errorText(le)}');
           Error.throwWithStackTrace(e, st);
         }
         final out = local.withNotes([localNoteFallback, 'Ötekilerin hatası: ${_errorText(e)}']);
-        onAnswer?.call(out, first: true, speak: true);
+        live.finish(out);
         return out;
       }
     }
@@ -622,13 +632,14 @@ class AppServices {
     } catch (e, st) {
       if (cancelled?.call() ?? false) rethrow;
       final RaceAnswer local;
+      final live = _LiveLocal(onAnswer);
       try {
-        local = await _localReply(localText, expected, cancelled);
+        local = await _localReply(localText, expected, cancelled, onLine: live.line);
       } catch (_) {
         Error.throwWithStackTrace(e, st);
       }
       final out = local.withNotes([localNoteFallback, 'Ötekilerin hatası: ${_errorText(e)}']);
-      onAnswer?.call(out, first: true, speak: true);
+      live.finish(out);
       return out;
     }
     if (!streamed) onAnswer?.call(reply, first: true, speak: true);
@@ -969,4 +980,21 @@ class AppServices {
       await tts?.stop();
     } catch (_) {}
   }
+}
+
+/// Yerel modelin tam sayfa cevaplarını soru soru iletir: her soru çözülür çözülmez "Soru N, X" kaydedilip söylenir; iş bitince
+/// bütün cevap (notlarıyla) bir kez daha kaydedilir ama yeniden söylenmez (soru soru söylendiyse).
+class _LiveLocal {
+  _LiveLocal(this.onAnswer);
+  final void Function(RaceAnswer answer, {required bool first, required bool speak})? onAnswer;
+  var _count = 0;
+
+  void Function(String line)? get line => onAnswer == null
+      ? null
+      : (String l) {
+          onAnswer!(RaceAnswer(AppServices.localAiModel, l), first: _count == 0, speak: true);
+          _count++;
+        };
+
+  void finish(RaceAnswer answer) => onAnswer?.call(answer, first: _count == 0, speak: _count == 0);
 }

@@ -141,9 +141,10 @@ geri tuşu (ya da telefonun geri hareketi) bir önceki ekrana döndürür.
   sayfaların üzerinde yavaşça gezdir → süre dolunca (varsayılan 60 sn) uygulama en net kareleri seçer, Sınav için
   işaretli modellere gönderir, cevapları kaydeder ve "Soru 5, B şıkkı, …" diye sırayla okur. **Durdur**, **Cevapları
   yeniden oku** (yalnız numara ve şık), **Sustur**, **Yeni test**. Okunamayan tarama gönderilmez; aynı soru yeniden
-  taranırsa cevabı yenilenir, aynı numaralı başka soru "Başka Bölüm" diye ayrı saklanır. Kayıtlar uygulamanın
-  `Sinav/<tarih-saat>` klasörüne yazılır (`cevaplar.txt`, `tarama_*.pdf`); uygulama kapanıp açılınca kaldığı yerden
-  devam eder. Tarama ayarları: Ayarlar → Sınav → Tarama.
+  taranırsa cevabı yenilenir, aynı numaralı başka soru "Başka Bölüm" diye ayrı saklanır. Kayıtlar `Sinav/<tarih-saat>`
+  klasörüne yazılır (`cevaplar.txt`, `tarama_*.pdf`): **Samsung'da** Dâhili depolama → Documents → EgitimAsistanim → Sinav
+  ("Dosyalarım"da ve bilgisayarda görünür; eski kayıtlar ilk açılışta buraya taşınır), **iPhone'da** Dosyalar → iPhone'umda →
+  Eğitim Asistanım → Sinav. Uygulama kapanıp açılınca kaldığı yerden devam eder. Tarama ayarları: Ayarlar → Sınav → Tarama.
 - **PDF'i gönder:** Sınav ana ekranında soru PDF'ini seçersin; belge az sayfalı parçalar hâlinde (Ayarlar > Sınav >
   "PDF: istek başına sayfa") yapay zekaya gider, cevaplar belge sırasıyla kaydedilir ve okunur.
 - **Yerel model listede** (Ayarlar → Yapay zeka → Yapay zeka firmaları ve modelleri → en altta **Yerel model**):

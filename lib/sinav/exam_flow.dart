@@ -12,6 +12,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
 import '../app_services.dart';
+import '../core/app_log.dart';
 import '../core/system_channel.dart';
 import '../rag/cloud_engines.dart';
 import '../rag/local_mode.dart'
@@ -163,12 +164,87 @@ class ExamFlow extends ChangeNotifier {
 
   bool get busy => phase != ExamPhase.idle || auto;
 
+  /// Sınav kayıtlarının (cevaplar.txt, tarama PDF'leri) kök klasörü. iPhone'da programın Belgeler klasörü (Dosyalar uygulamasında
+  /// görünür). Android'de programın kendi klasörü telefonda hiçbir yerden görünmediği için kayıtlar telefonun ortak Belgeler
+  /// klasörüne yazılır: Dâhili depolama/Documents/EgitimAsistanim/Sinav ("Dosyalarım"da ve bilgisayarda görünür); oraya
+  /// yazılamazsa (eski Android) programın kendi klasörü.
   static Future<Directory?> _defaultRoot() async {
+    Directory? private;
     try {
-      return Directory('${(await getApplicationDocumentsDirectory()).path}/Sinav');
-    } catch (_) {
-      return null;
+      private = Directory('${(await getApplicationDocumentsDirectory()).path}/Sinav');
+    } catch (_) {}
+    if (Platform.isAndroid) {
+      final shared = await _sharedRoot(private);
+      if (shared != null) return shared;
     }
+    return private;
+  }
+
+  static bool _sharedTried = false;
+  static Directory? _shared;
+
+  /// Android: ortak Belgeler klasöründeki kayıt kökü (yazılabildiği denenir; ilk kullanımda eski kayıtlar programın kendi
+  /// klasöründen buraya taşınır). Yazılamazsa null.
+  static Future<Directory?> _sharedRoot(Directory? private) async {
+    if (_sharedTried) return _shared;
+    _sharedTried = true;
+    try {
+      final ext = await getExternalStorageDirectory(); // /storage/emulated/0/Android/data/<paket>/files
+      if (ext == null || !ext.path.contains('/Android/')) return null;
+      final base = ext.path.substring(0, ext.path.indexOf('/Android/'));
+      final dir = Directory('$base/Documents/EgitimAsistanim/Sinav');
+      await dir.create(recursive: true);
+      final probe = File('${dir.path}/yazma_denemesi.txt');
+      await probe.writeAsString('1', flush: true);
+      await probe.delete();
+      _shared = dir;
+      AppLog.add('[kayit] sinav kayitlari: ${dir.path}');
+      if (private != null) await _moveOld(private, dir);
+    } catch (e) {
+      AppLog.add('[kayit] ortak Belgeler klasorune yazilamadi, programin kendi klasoru kullaniliyor: $e');
+    }
+    return _shared;
+  }
+
+  /// Programın kendi klasöründeki eski kayıtlar (adı 14 rakamlı klasörler) ortak klasöre taşınır: dosyalar kopyalanır, kopya
+  /// tamamsa eskisi silinir; ortak klasörde aynı adlı dosya varsa üzerine yazılmaz.
+  static Future<void> _moveOld(Directory from, Directory to) async {
+    try {
+      if (!await from.exists()) return;
+      var moved = 0;
+      await for (final e in from.list()) {
+        if (e is! Directory) continue;
+        final name = e.uri.pathSegments.where((p) => p.isNotEmpty).last;
+        if (!RegExp(r'^\d{14}$').hasMatch(name)) continue;
+        try {
+          if (await _copyTree(e, Directory('${to.path}/$name'))) {
+            await e.delete(recursive: true);
+            moved++;
+          }
+        } catch (_) {}
+      }
+      if (moved > 0) AppLog.add('[kayit] $moved eski sinav kaydi ortak Belgeler klasorune tasindi');
+    } catch (_) {}
+  }
+
+  static Future<bool> _copyTree(Directory src, Directory dst) async {
+    await dst.create(recursive: true);
+    var ok = true;
+    await for (final e in src.list()) {
+      final name = e.uri.pathSegments.where((p) => p.isNotEmpty).last;
+      if (e is Directory) {
+        ok = await _copyTree(e, Directory('${dst.path}/$name')) && ok;
+      } else if (e is File) {
+        final target = File('${dst.path}/$name');
+        try {
+          if (!await target.exists()) await e.copy(target.path);
+          if (await target.length() != await e.length()) ok = false;
+        } catch (_) {
+          ok = false;
+        }
+      }
+    }
+    return ok;
   }
 
   static final Set<ExamFlow> _busyFlows = {};
@@ -2462,6 +2538,9 @@ class ExamFlow extends ChangeNotifier {
           final items = parseAnswerLines(answersPart(answer.text));
           if (items.isEmpty) return;
           found = true;
+          // cevaplar gelmeye başladı: "cevap bekleniyor" uyarıları susar
+          _noticeTimer?.cancel();
+          _noticeTimer = null;
           final rows = session.record(items, origin: origin, model: answer.model.label, time: _clock());
           _lastNumbers = [for (final r in rows) r.number];
           _takeNotes();
