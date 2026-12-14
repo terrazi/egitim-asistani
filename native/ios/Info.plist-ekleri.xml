@@ -17,6 +17,9 @@
     </array>
   </dict>
 </array>
+<!-- Adresler (kestirme dönüşü) programın kendi kodunda işlenir; Flutter onları ekran adı sanıp "ekran bulunamadı" hatası vermesin -->
+<key>FlutterDeepLinkingEnabled</key>
+<false/>
 <key>NSAppTransportSecurity</key>
 <dict>
   <!-- Wi-Fi kameraların çoğu yerel ağda şifresiz HTTP kullanır -->

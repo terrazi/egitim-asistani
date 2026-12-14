@@ -293,6 +293,28 @@ void main() {
       expect(store.pendingEmbeddings, 0);
     });
 
+    test('anlam modeli bellek azlığından açılmazsa parçalar boş vektörle kalıcı kaydedilmez, bekleyen kalır', () async {
+      final dir = Directory.systemTemp.createTempSync('ertele');
+      final f = File('${dir.path}/kitap.txt')..writeAsStringSync('$_page12\n\f$_page14');
+      final emb = _ErteleyenEmbedder();
+      final ing = DocumentIngestor(store: store, embedder: emb, ocr: OcrService(), docsDir: dir.path)..deferEmbeddings = true;
+      await for (final _ in ing.ingest(f.path, 'Biyoloji 10', ext: 'txt')) {}
+      final pending = store.pendingEmbeddings;
+      expect(pending, greaterThan(0));
+      emb.refuse = true;
+      expect(await ing.embedPending(), 0); // döngüye girmeden durur
+      expect(store.pendingEmbeddings, pending);
+      await ing.teach(text: 'Ribozom protein sentezler.', heading: 'Düzeltme'); // hata vermez, sonra vektörlenir
+      expect(store.pendingEmbeddings, pending + 1);
+      emb.refuse = false;
+      expect(await ing.embedPending(), pending + 1);
+      expect(store.pendingEmbeddings, 0);
+      // arama da anlam modeli açılamazken kelime eşleşmesiyle çalışır
+      emb.refuse = true;
+      final r = Retriever(store, emb);
+      expect(await r.search('Ribozom ne yapar?'), isNotNull);
+    });
+
     test('tanım sorusu ("nedir") bilgi bankasındaki tanımla cevaplanır', () async {
       final answerer = Answerer(retriever: retriever);
       final a = await answerer.answer('Mitoz nedir?');
@@ -376,4 +398,27 @@ class DocumentPagesFixture {
     store.setDocumentStatus(docId, 'ready', pages: 14);
     return DocumentPagesFixture(store.conceptCount());
   }
+}
+
+/// Anlam modelinin bellek azlığından açılamamasını taklit eder ([EmbedderDeferred]).
+class _ErteleyenEmbedder implements Embedder {
+  final _inner = HashingEmbedder();
+  var refuse = false;
+
+  @override
+  String get id => _inner.id;
+
+  @override
+  int get dim => _inner.dim;
+
+  @override
+  double get strongMatchThreshold => _inner.strongMatchThreshold;
+
+  @override
+  Future<Float32List> embedDocument({required String title, required String text}) =>
+      refuse ? Future.error(const EmbedderDeferred()) : _inner.embedDocument(title: title, text: text);
+
+  @override
+  Future<Float32List> embedQuery(String query) =>
+      refuse ? Future.error(const EmbedderDeferred()) : _inner.embedQuery(query);
 }

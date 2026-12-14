@@ -908,7 +908,7 @@ class AppServices {
         dims: m.embedDims,
         threads: math.max(2, profile.llmThreads - 2),
         guard: loadGuard,
-      );
+      )..mayLoad = () => _embedderMayLoad(m.embedModel);
       semanticEmbedder = e;
       embedder.inner = e;
       ingestor.deferEmbeddings = true;
@@ -950,6 +950,28 @@ class AppServices {
     if (l == null || !l.loaded || l.busy || localBusy.value) return;
     debugPrint('[bellek] Sinav kamerasi icin dil modeli birakiliyor');
     await _safe(l.release());
+  }
+
+  /// Anlam modeli yüklenmeden önce (küçük bellekli telefon): dil modeli bellekteyken programa kalan bellek anlam modeline
+  /// yetmiyorsa iki model yan yana açılmaz (iPhone'da programın kapanma nedeni). Dil modeli boştaysa bırakılır (gerekince yeniden
+  /// yüklenir); çalışıyorsa bu arama kelime eşleşmesiyle yapılır.
+  Future<bool> _embedderMayLoad(String path) async {
+    if (!profile.lowMemory) return true;
+    final l = llm;
+    if (l == null || !l.loaded) return true;
+    var fileMb = 330;
+    try {
+      fileMb = File(path).lengthSync() ~/ (1024 * 1024);
+    } catch (_) {}
+    final free = await _availMb();
+    if (free != null && free >= fileMb * 2 + 400) return true;
+    if (l.busy || localBusy.value) {
+      debugPrint('[bellek] dil modeli calisiyor, bellek az ($free MB): anlam modeli acilmadi');
+      return false;
+    }
+    debugPrint('[bellek] anlam modeline yer acmak icin bostaki dil modeli birakiliyor ($free MB bos)');
+    await _safe(l.release());
+    return true;
   }
 
   /// Dil modeli açılırken bellek sınırdaysa: boştaki anlam modeli bırakılır (gerekince yeniden yüklenir).

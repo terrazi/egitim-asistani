@@ -194,7 +194,8 @@ class ExamFlow extends ChangeNotifier {
       final base = ext.path.substring(0, ext.path.indexOf('/Android/'));
       final dir = Directory('$base/Documents/EgitimAsistanim/Sinav');
       await dir.create(recursive: true);
-      final probe = File('${dir.path}/yazma_denemesi.txt');
+      // her seferinde yeni ad: program silinip yeniden kurulunca eski kurulumun bıraktığı dosyaya yazılamaz
+      final probe = File('${dir.path}/.yazma_denemesi_${DateTime.now().microsecondsSinceEpoch}.txt');
       await probe.writeAsString('1', flush: true);
       await probe.delete();
       _shared = dir;
@@ -481,14 +482,17 @@ class ExamFlow extends ChangeNotifier {
     final out = <Directory>[];
     if (root == null || !await root.exists()) return out;
     final limit = entry.$3 == null ? null : (now ?? DateTime.now()).subtract(Duration(seconds: entry.$3!));
-    await for (final e in root.list()) {
-      if (e is! Directory) continue;
-      final name = e.uri.pathSegments.where((p) => p.isNotEmpty).last;
-      if (!RegExp(r'^\d{14}$').hasMatch(name)) continue;
-      try {
-        if (limit == null || !(await e.stat()).modified.isBefore(limit)) out.add(e);
-      } catch (_) {}
-    }
+    try {
+      // ortak Belgeler klasöründe başka kurulumun bıraktığı klasörler okunamayabilir: liste yarıda kalırsa bulunanlarla devam
+      await for (final e in root.list()) {
+        if (e is! Directory) continue;
+        final name = e.uri.pathSegments.where((p) => p.isNotEmpty).last;
+        if (!RegExp(r'^\d{14}$').hasMatch(name)) continue;
+        try {
+          if (limit == null || !(await e.stat()).modified.isBefore(limit)) out.add(e);
+        } catch (_) {}
+      }
+    } catch (_) {}
     out.sort((a, b) => a.path.compareTo(b.path));
     return out;
   }

@@ -416,6 +416,10 @@ class LlamaEmbedder implements Embedder {
   Future<llama.LlamaEngine>? _loading;
   int _active = 0;
 
+  /// Yüklemeden önce sorulur; false ise yüklenmez (küçük bellekli telefonda dil modeli bellekteyken anlam modeli yanına
+  /// yüklenince iPhone programı kapatabiliyor). Arama bu durumda kelime eşleşmesiyle yapılır.
+  Future<bool> Function()? mayLoad;
+
   /// Model bellekte mi.
   bool get loaded => _engine != null;
 
@@ -439,6 +443,10 @@ class LlamaEmbedder implements Embedder {
 
   Future<llama.LlamaEngine> _load() async {
     try {
+      final may = mayLoad;
+      if (may != null && !await may()) {
+        throw const EmbedderDeferred();
+      }
       final g = guard;
       return g == null ? await _open() : await g.run(guardName, _open);
     } finally {

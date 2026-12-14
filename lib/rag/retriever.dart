@@ -66,9 +66,14 @@ class Retriever {
     // Karma vektörleyici yazım benzerliğine baktığı için düzeltilmiş sorguyu,
     // anlam modeli ise doğal cümleyi daha iyi anlar.
     final vectorQuery = embedder.id.startsWith('hashing') ? query : _naturalQuery(question, previousQuestion);
-    final vec = useVectors
-        ? store.vectorSearch(await embedder.embedQuery(vectorQuery), limit: 20)
-        : const <({int id, double score})>[];
+    var vec = const <({int id, double score})>[];
+    if (useVectors) {
+      try {
+        vec = store.vectorSearch(await embedder.embedQuery(vectorQuery), limit: 20);
+      } catch (_) {
+        // anlam modeli yüklenemedi / yüklenmedi (bellek az): kelime eşleşmesiyle devam edilir
+      }
+    }
 
     final fused = <int, double>{};
     for (var i = 0; i < kw.length; i++) {

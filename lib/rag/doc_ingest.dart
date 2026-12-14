@@ -176,7 +176,12 @@ class DocumentIngestor {
   /// "Öğrettiklerin" belgesine eklenir; benzer sorularda önce bu bilgi kullanılır.
   Future<void> teach({required String text, String heading = 'Düzeltme', String? term, String? definition}) async {
     final docId = store.notesDocumentId();
-    final v = await embedder.embedDocument(title: heading, text: text);
+    Float32List v;
+    try {
+      v = await embedder.embedDocument(title: heading, text: text);
+    } on EmbedderDeferred {
+      v = Float32List(0); // vektör sonra (arka planda) hesaplanır
+    }
     store.addChunks(docId, [(page: 1, heading: heading, text: text, vector: v)]);
     if (term != null && term.trim().isNotEmpty && definition != null && definition.trim().isNotEmpty) {
       store.addConcept(docId, term: term.trim(), definition: definition.trim());
@@ -193,12 +198,19 @@ class DocumentIngestor {
       final batch = store.chunksWithoutEmbedding(limit: 8);
       if (batch.isEmpty) break;
       final items = <({int id, Float32List vector})>[];
+      var deferred = false;
       for (final c in batch) {
-        items.add((id: c.id, vector: await _embedSafe(c.heading, c.text)));
+        final v = await _embedSafe(c.heading, c.text);
+        if (v.isEmpty) {
+          deferred = true; // anlam modeli şimdi açılamıyor: kalanlar bekleyen kalır, sonra yeniden denenir
+          break;
+        }
+        items.add((id: c.id, vector: v));
       }
-      store.updateEmbeddings(items);
+      if (items.isNotEmpty) store.updateEmbeddings(items);
       done += items.length;
       onProgress?.call(done, total);
+      if (deferred) break;
       await ThermalGuard.waitUntilCool();
     }
     return done;
@@ -209,6 +221,8 @@ class DocumentIngestor {
   Future<Float32List> _embedSafe(String title, String text) async {
     try {
       return await embedder.embedDocument(title: title, text: text);
+    } on EmbedderDeferred {
+      return Float32List(0); // boş: parça bekleyen kalır (sonra hesaplanır)
     } catch (e) {
       debugPrint('Parça vektörlenemedi: $e');
       return Float32List(embedder.dim);

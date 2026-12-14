@@ -3,6 +3,15 @@ import 'dart:typed_data';
 
 import '../core/turkish_text.dart';
 
+/// Anlam modeli şimdi açılmadı (küçük bellekli telefonda dil modeli bellekte, bellek az). Arama kelime eşleşmesiyle yapılır;
+/// kitap parçalarının vektörü sonra hesaplanır (parça "bekleyen" kalır, boş vektörle kalıcı olarak kaydedilmez).
+class EmbedderDeferred implements Exception {
+  const EmbedderDeferred();
+
+  @override
+  String toString() => 'Anlam modeli şimdi açılmadı (bellek az); sonra yeniden denenecek.';
+}
+
 /// Metni vektöre çeviren motor.
 abstract class Embedder {
   /// Kimlik: indeks bu kimlikle oluşturulur; motor değişirse yeniden indekslenir.
