@@ -298,6 +298,12 @@ class _AppGuardLayerState extends State<AppGuardLayer> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed) unawaited(_markOpen());
   }
 
+  /// Telefon bellek uyarısı verdi: boştaki parçalar bırakılır (çalışan iş durdurulmaz).
+  @override
+  void didHaveMemoryPressure() {
+    unawaited(widget.services.onMemoryPressure());
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!AppGuard.locked.value) return widget.child;

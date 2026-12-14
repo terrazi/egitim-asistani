@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier, compute, debugPrint;
+import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
@@ -972,6 +973,39 @@ class AppServices {
     debugPrint('[bellek] anlam modeline yer acmak icin bostaki dil modeli birakiliyor ($free MB bos)');
     await _safe(l.release());
     return true;
+  }
+
+  bool _pressureRunning = false;
+  DateTime _lastPressure = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Telefon bellek uyarısı verdi (iPhone'da sık gelir): resim önbelleği boşaltılır; programa kalan bellek azsa boştaki anlam
+  /// modeli, daha da azsa boştaki dil modeli bırakılır (gerekince yeniden yüklenir). Çalışan iş (çözüm, okuma) durdurulmaz.
+  Future<void> onMemoryPressure() async {
+    if (_pressureRunning) return;
+    final now = DateTime.now();
+    if (now.difference(_lastPressure) < const Duration(seconds: 5)) return;
+    _lastPressure = now;
+    _pressureRunning = true;
+    try {
+      try {
+        PaintingBinding.instance.imageCache.clear();
+      } catch (_) {}
+      if (!profile.lowMemory) return;
+      final free = await _availMb();
+      if (free == null) return;
+      final e = semanticEmbedder;
+      if (free < 900 && e != null && e.loaded && !e.busy) {
+        debugPrint('[bellek] uyari: bostaki anlam modeli birakiliyor ($free MB)');
+        await _safe(e.release());
+      }
+      final l = llm;
+      if (free < 600 && l != null && l.loaded && !l.busy && !localBusy.value) {
+        debugPrint('[bellek] uyari: bostaki dil modeli birakiliyor ($free MB)');
+        await _safe(l.release());
+      }
+    } finally {
+      _pressureRunning = false;
+    }
   }
 
   /// Dil modeli açılırken bellek sınırdaysa: boştaki anlam modeli bırakılır (gerekince yeniden yüklenir).
