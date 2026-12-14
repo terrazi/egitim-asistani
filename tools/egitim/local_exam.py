@@ -300,6 +300,70 @@ def text_quality(text):
     return total / (len(t) - 2)
 
 
+# ---------------------------------------------------------------- yazı tanımanın karıştırdığı harflerin sözlükle düzeltilmesi
+
+_TOKEN = re.compile(r"[A-Za-zÇĞİÖŞÜçğıöşüâîûÂÎÛ0-9]+")
+_DIGIT_IN = re.compile(r"[0-9]")
+# Yazı tanımanın sık karıştırdığı harfler (bir sözcükte tek bir yer değiştirilir)
+_CONFUSE = (("ı", "i"), ("i", "ı"), ("l", "i"), ("i", "l"), ("rn", "m"), ("m", "rn"), ("cl", "d"), ("s", "ş"), ("ş", "s"),
+            ("g", "ğ"), ("ğ", "g"), ("u", "ü"), ("ü", "u"), ("o", "ö"), ("ö", "o"), ("c", "ç"), ("ç", "c"), ("e", "c"), ("c", "e"),
+            ("q", "g"), ("h", "b"), ("1", "l"), ("1", "i"), ("0", "o"), ("5", "s"), ("ı", "l"), ("l", "ı"))
+_VOCAB = None
+
+
+def _vocab():
+    global _VOCAB
+    if _VOCAB is None:
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sozcukler.json"), encoding="utf-8") as f:
+                _VOCAB = json.load(f)
+        except (OSError, ValueError):
+            _VOCAB = {}
+    return _VOCAB
+
+
+def low(word):
+    return word.replace("İ", "i").replace("I", "ı").lower()
+
+
+def fix_word(word):
+    """Sözlükte (soru bankasının sözcükleri) olmayan sözcükte yazı tanımanın karıştırdığı tek bir harf değiştirilince sözlükte
+    olan tek (ya da açık ara en sık) sözcük çıkıyorsa o yazılır ("anlatılrnak" -> "anlatılmak", "fol1owing" -> "following");
+    yoksa sözcük olduğu gibi kalır. Büyük harfli kısaltmalara ve kısa sözcüklere dokunulmaz."""
+    vocab = _vocab()
+    if not vocab or len(word) < 4 or word.isdigit() or not any(not ch.isdigit() for ch in word):
+        return word
+    letters = [ch for ch in word if not ("0" <= ch <= "9")]
+    if len(letters) >= 2 and all(ch == ch.upper() and ch != ch.lower() for ch in letters):
+        return word
+    w = low(word)
+    if w in vocab:
+        return word
+    found = {}
+    for a, b in _CONFUSE:
+        i = w.find(a)
+        while i >= 0:
+            cand = w[:i] + b + w[i + len(a):]
+            if cand in vocab:
+                found[cand] = vocab[cand]
+            i = w.find(a, i + 1)
+    if not found:
+        return word
+    ranked = sorted(found.items(), key=lambda kv: (-kv[1], kv[0]))
+    if len(ranked) > 1 and ranked[0][1] < 3 * ranked[1][1]:
+        return word
+    best = ranked[0][0]
+    first = word[0]
+    if first != first.lower() and first == first.upper():
+        best = best[0].upper() + best[1:]
+    return best
+
+
+def fix_line(line):
+    """Satırdaki sözcükler fix_word ile düzeltilir (yalnız yazı tanımadan gelen yazıda kullanılır: ocr_join)."""
+    return _TOKEN.sub(lambda m: fix_word(m.group(0)), line or "")
+
+
 def _vote(cands):
     """Aynı numaralı sorunun okunuşları [(numara, parça, kök, şıklar)] -> tek soru: şıkkı çok olan (eşitse kökü düzgün olan) esas
     alınır; her şık için (başka karedekiler dahil) en düzgün okunuş seçilir, esasta eksik şık başka kareden tamamlanır; kök, en

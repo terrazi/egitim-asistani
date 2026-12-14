@@ -8,12 +8,14 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
 import '../app_services.dart';
 import '../core/system_channel.dart';
 import '../rag/cloud_engines.dart';
-import '../rag/local_mode.dart' show ocrJoin, localPassageHead;
+import '../rag/local_mode.dart'
+    show ocrJoin, localPassageHead, vocabularyLoaded, setVocabulary, qualityTableLoaded, setQualityTable;
 import 'exam_answers.dart';
 import 'exam_frames.dart';
 import 'exam_prompts.dart';
@@ -1661,6 +1663,17 @@ class ExamFlow extends ChangeNotifier {
       } catch (e) {
         debugPrint('[yerel] karenin yazisi okunamadi: $e');
       }
+    }
+    // sözlük ve harf üçlüsü modeli (yazı tanıma düzeltmesi ve kareler arası oylama için; bir kez yüklenir)
+    if (!vocabularyLoaded) {
+      try {
+        setVocabulary(await rootBundle.loadString('assets/ocr/sozcukler.json'));
+      } catch (_) {}
+    }
+    if (!qualityTableLoaded) {
+      try {
+        setQualityTable(await rootBundle.loadString('assets/ocr/harf3.json'));
+      } catch (_) {}
     }
     var text = ocrJoin(frames, perFrame: true);
     if (head.isNotEmpty && text.isNotEmpty) text = '$head\n$text';

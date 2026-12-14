@@ -293,7 +293,7 @@ String ocrJoin(List<List<(String, double, double, double, double)>> frames, {int
     for (final lines in frames) {
       final t = [
         for (final l in _frameOrder(lines))
-          if (l.$1.trim().isNotEmpty) l.$1.trim()
+          if (l.$1.trim().isNotEmpty) fixLine(l.$1.trim())
       ].join('\n');
       text += frameSep + (t.length > limit ? t.substring(0, limit) : t);
     }
@@ -319,7 +319,7 @@ String _join(List<List<(String, double, double, double, double)>> frames, int li
       }
       seen.add(key);
       mine.add(grams);
-      out.add(text.trim());
+      out.add(fixLine(text.trim())); // yazı tanımanın karıştırdığı harfler sözlükle düzeltilir
       size += text.length + 1;
       if (size >= limit) return out.join('\n');
     }
@@ -646,6 +646,64 @@ double textQuality(String text) {
   }
   return total / (t.length - 2);
 }
+
+// ---------------------------------------------------------------- yazı tanımanın karıştırdığı harflerin sözlükle düzeltilmesi
+
+final RegExp _token = RegExp(r'[A-Za-zÇĞİÖŞÜçğıöşüâîûÂÎÛ0-9]+');
+const List<(String, String)> _confuse = [
+  ('ı', 'i'), ('i', 'ı'), ('l', 'i'), ('i', 'l'), ('rn', 'm'), ('m', 'rn'), ('cl', 'd'), ('s', 'ş'), ('ş', 's'), //
+  ('g', 'ğ'), ('ğ', 'g'), ('u', 'ü'), ('ü', 'u'), ('o', 'ö'), ('ö', 'o'), ('c', 'ç'), ('ç', 'c'), ('e', 'c'), ('c', 'e'), //
+  ('q', 'g'), ('h', 'b'), ('1', 'l'), ('1', 'i'), ('0', 'o'), ('5', 's'), ('ı', 'l'), ('l', 'ı'),
+];
+Map<String, int> _vocab = const {};
+
+/// Sözlük (tools/egitim/sozcukler.json; telefonda assets/ocr/sozcukler.json) yüklenir; yüklenmezse düzeltme yapılmaz.
+void setVocabulary(String json) {
+  try {
+    _vocab = {for (final e in (jsonDecode(json) as Map<String, dynamic>).entries) e.key: (e.value as num).toInt()};
+  } catch (_) {
+    _vocab = const {};
+  }
+}
+
+bool get vocabularyLoaded => _vocab.isNotEmpty;
+
+String _lowTr(String w) => w.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+
+bool _isDigit(String ch) => ch.length == 1 && ch.compareTo('0') >= 0 && ch.compareTo('9') <= 0;
+
+/// Sözlükte olmayan sözcükte yazı tanımanın karıştırdığı tek bir harf değiştirilince sözlükte olan tek (ya da açık ara en sık)
+/// sözcük çıkıyorsa o yazılır ("anlatılrnak" -> "anlatılmak"); yoksa sözcük olduğu gibi kalır (Windows: fix_word).
+String fixWord(String word) {
+  if (_vocab.isEmpty || word.length < 4) return word;
+  final chars = word.split('');
+  if (chars.every(_isDigit)) return word;
+  final letters = [for (final ch in chars) if (!_isDigit(ch)) ch];
+  if (letters.length >= 2 && letters.every((ch) => ch == ch.toUpperCase() && ch != ch.toLowerCase())) return word;
+  final w = _lowTr(word);
+  if (_vocab.containsKey(w)) return word;
+  final found = <String, int>{};
+  for (final (a, b) in _confuse) {
+    var i = w.indexOf(a);
+    while (i >= 0) {
+      final cand = w.substring(0, i) + b + w.substring(i + a.length);
+      final n = _vocab[cand];
+      if (n != null) found[cand] = n;
+      i = w.indexOf(a, i + 1);
+    }
+  }
+  if (found.isEmpty) return word;
+  final ranked = found.entries.toList()
+    ..sort((x, y) => x.value != y.value ? y.value.compareTo(x.value) : x.key.compareTo(y.key));
+  if (ranked.length > 1 && ranked[0].value < 3 * ranked[1].value) return word;
+  var best = ranked[0].key;
+  final first = word[0];
+  if (first != first.toLowerCase() && first == first.toUpperCase()) best = best[0].toUpperCase() + best.substring(1);
+  return best;
+}
+
+/// Satırdaki sözcükler [fixWord] ile düzeltilir (yalnız yazı tanımadan gelen yazıda: [ocrJoin]) (Windows: fix_line).
+String fixLine(String line) => line.replaceAllMapped(_token, (m) => fixWord(m.group(0)!));
 
 bool _better((int, double) a, (int, double) b) => a.$1 != b.$1 ? a.$1 > b.$1 : a.$2 > b.$2;
 

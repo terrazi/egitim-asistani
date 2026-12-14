@@ -128,6 +128,13 @@ for t in ("Bu parçada asıl anlatılmak istenen aşağıdakilerden hangisidir?"
           "sloga | DOE >4 Sas", "According to the passage, which is true?", "Accordinq to the passaqe, whlch is true?", "", "ab", "12,5 TL"):
     eq("textQuality(%s)" % d(t), LE.text_quality(t))
     eq("qnorm(%s)" % d(t), LE.qnorm(t))
+LE._VOCAB = None
+for t in ("Bu parçad asıl anlatılrnak istenen aşağıdakiIerden hangisidir?", "Accordinq to the passaqe, whlch of the fol1owing is true?",
+          "Ali ile Veli okula gitti.", "TÜRKİYE ve ABD", "Göçmenlerin kimliklerini koruma çabası", "12345 ve 3x", "İstanbuI'da",
+          "hangisidır", "Iştah", "kitap1ar", ""):
+    eq("fixLine(%s)" % d(t), LE.fix_line(t))
+for w in ("anlatılrnak", "whlch", "Accordinq", "abcd", "ABCD", "1234", "fol1owing", "Hangisidır"):
+    eq("fixWord(%s)" % d(w), LE.fix_word(w))
 vrng = random.Random(7)
 
 
@@ -216,6 +223,7 @@ print()
 print("void main() {")
 print("  test(%s, () {" % d("yerel yapay zekanın kuralları (yer, istem, cevap temizleme, karşılaştırma, yazı birleştirme) Windows ile aynı"))
 print("    setQualityTable(File('tools/egitim/harf3.json').readAsStringSync());")
+print("    setVocabulary(File('tools/egitim/sozcukler.json').readAsStringSync());")
 print("\n".join(out))
 print("  });")
 print("}")
