@@ -11,6 +11,8 @@ aynı dosyadır (GitHub'daki deneme bunu kullanır).
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 
 ENGLISH_SYSTEM = '''You are an expert English teacher who prepares students for the YDS and YÖKDİL exams (C1-C2 level).
@@ -251,7 +253,106 @@ def _close(segs, buf, opts):
     segs.append([buf, sorted(opts, key=lambda o: o[0])])
 
 
+# ---------------------------------------------------------------- kareler arası oylama (aynı sorunun birkaç karedeki okunuşları)
+
+FRAME_SEP = "\f"       # ocr_join(..., frames=True): birleşik yazı, ardından her karenin kendi yazısı bu işaretle ayrılarak
+_LETTERS = set("abcçdefgğhıijklmnoöprsştuüvyzqwxâîû")
+_LM = None
+
+
+def qnorm(text):
+    """Harf üçlüsü modeli için yazı: küçük harf (Türkçe I/İ), rakamlar "0", boşluklar tek boşluk, öteki işaretler "#"."""
+    t = (text or "").replace("İ", "i").replace("I", "ı").lower()
+    out = []
+    for ch in t:
+        if ch in _LETTERS:
+            out.append(ch)
+        elif "0" <= ch <= "9":
+            out.append("0")
+        elif ch in " \t\n\r":
+            out.append(" ")
+        else:
+            out.append("#")
+    return re.sub(r" +", " ", "".join(out)).strip()
+
+
+def _lm():
+    global _LM
+    if _LM is None:
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "harf3.json"), encoding="utf-8") as f:
+                _LM = json.load(f)
+        except (OSError, ValueError):
+            _LM = {"taban": 0.0, "u": {}}
+    return _LM
+
+
+def text_quality(text):
+    """Yazının düzgünlüğü: harf üçlülerinin ortalama log10 olasılığı (soru bankasından); bozuk okunmuş yazıda düşüktür."""
+    lm = _lm()
+    table, floor = lm["u"], lm["taban"]
+    t = " " + qnorm(text) + " "
+    if len(t) < 5:
+        return floor
+    total = 0.0
+    for i in range(len(t) - 2):
+        total += table.get(t[i:i + 3], floor)
+    return total / (len(t) - 2)
+
+
+def _vote(cands):
+    """Aynı numaralı sorunun okunuşları [(numara, parça, kök, şıklar)] -> tek soru: şıkkı çok olan (eşitse kökü düzgün olan) esas
+    alınır; her şık için (başka karedekiler dahil) en düzgün okunuş seçilir, esasta eksik şık başka kareden tamamlanır; kök, en
+    uzunun %80'inden kısa olmayan okunuşların en düzgünüdür; parça esasınki (yoksa en uzunu)."""
+    base = cands[0]
+    for c in cands[1:]:
+        if (len(c[3]), text_quality(c[2])) > (len(base[3]), text_quality(base[2])):
+            base = c
+    longest = max(len(c[2]) for c in cands)
+    stem = base[2]
+    for c in cands:
+        if len(c[2]) >= 0.8 * longest and text_quality(c[2]) > text_quality(stem):
+            stem = c[2]
+    passage = base[1] or max((c[1] for c in cands), key=len)
+    opts = []
+    for letter in "ABCDE":
+        texts = [t for c in cands for l, t in c[3] if l == letter]
+        if texts and (any(l == letter for l, _ in base[3]) or len(base[3]) < 5):
+            best = texts[0]
+            for t in texts[1:]:
+                if text_quality(t) > text_quality(best):
+                    best = t
+            opts.append((letter, best))
+    return (base[0], passage, stem, opts)
+
+
 def split_exam(text, expected=None):
+    """Kameradan ya da belgeden okunmuş yazıyı sorulara böler (_split_one). Yazı ocr_join(..., frames=True) ile geldiyse
+    (birleşik yazı + her karenin yazısı, FRAME_SEP ile) her parça ayrı bölünür ve aynı numaralı sorunun okunuşları oylanır
+    (_vote): bir karede bozuk ya da eksik okunan şık, kök başka karedeki düzgün okunuşla değiştirilir."""
+    if FRAME_SEP not in (text or ""):
+        return _split_one(text, expected)
+    parts = text.split(FRAME_SEP)
+    main = _split_one(parts[0], expected)
+    by_n = {}
+    for q in main:
+        if q[0] is not None:
+            by_n.setdefault(q[0], []).append(q)
+    extra = []
+    for part in parts[1:]:
+        for q in _split_one(part, expected):
+            if q[0] is None:
+                continue
+            if q[0] not in by_n:
+                by_n[q[0]] = []
+                extra.append(q[0])
+            by_n[q[0]].append(q)
+    out = [q if q[0] is None else _vote(by_n[q[0]]) for q in main]
+    out += [_vote(by_n[n]) for n in sorted(extra)]
+    return out
+
+
+def _split_one(text, expected=None):
     """Kameradan ya da belgeden okunmuş yazıyı sorulara böler: [(numara, ortak parça, soru gövdesi, [(harf, şık)])].
 
     Şıklar (A'dan başlayan satırlar; yan yana basılmış şıklar yazı tanımada "A, C, E, B, D" sırasıyla da gelebilir) soru sonunu

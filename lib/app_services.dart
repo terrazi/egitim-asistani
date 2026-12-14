@@ -443,7 +443,7 @@ class AppServices {
       // sorulara bölünür (ortak parça her soruya eklenir), her soru Soru Çöz'deki çözücüyle tek tek çözülür; soru ayrılamazsa eski yol.
       clean = await _runLocal(() async =>
           (fake == null && engine != null ? await _solveLocalByQuestion(question, expected, cancelled) : null) ??
-          await _solveLocal(once, question, expected, cancelled));
+          await _solveLocal(once, question.split(frameSep).first, expected, cancelled));
     } catch (e) {
       if (cancelled?.call() ?? false) throw const EngineError('Durduruldu.');
       throw EngineError(localFmt(localNoteFailed, _errorText(e)), status: -2);
@@ -459,6 +459,12 @@ class AppServices {
   /// (eğitilmiş modelin istemi; mantıkta koşul çözücü, sayısalda denklem, bilgi sorusunda kitaplar) tek tek çözer. Cevap satırları
   /// "Soru N, X"; numaralı ve en az iki şıklı soru ayrılamadıysa ya da hiçbir soru cevaplanamadıysa null (eski yol denenir).
   Future<String?> _solveLocalByQuestion(String text, int? expected, bool Function()? cancelled) async {
+    // kareler arası oylama için harf üçlüsü modeli (bir kez yüklenir)
+    if (!qualityTableLoaded) {
+      try {
+        setQualityTable(await rootBundle.loadString('assets/ocr/harf3.json'));
+      } catch (_) {}
+    }
     final qs = [
       for (final q in splitQuestions(text, expected))
         if (q.$1 != null && q.$3.length >= 2 && q.$3.length <= 5) q

@@ -7,6 +7,8 @@
 /// okunan soruyu çözer.
 library;
 
+import 'dart:convert';
+
 const String localName = 'Yerel model';
 const List<String> localModes = ['off', 'first', 'last', 'fallback', 'only'];
 const String localDefaultMode = 'fallback';
@@ -285,7 +287,21 @@ Set<String> _bigrams(String text) {
 /// Birkaç karenin yazı tanıma satırları [(metin, x0, y0, x1, y1)] -> tek metin: her kare okuma sırasıyla (iki sütunlu karede
 /// önce sol sütun); aynı satır ikinci kez yazılmaz. Sonraki karede önceki karelerde okunmuş satırın biraz farklı okunmuşu
 /// (örtüşen kareler: "34. The novel" / "54. ine novel") da atlanır. Çok uzunsa kesilir.
-String ocrJoin(List<List<(String, double, double, double, double)>> frames, {int limit = 6000}) {
+String ocrJoin(List<List<(String, double, double, double, double)>> frames, {int limit = 6000, bool perFrame = false}) {
+  var text = _join(frames, limit);
+  if (perFrame && frames.length > 1) {
+    for (final lines in frames) {
+      final t = [
+        for (final l in _frameOrder(lines))
+          if (l.$1.trim().isNotEmpty) l.$1.trim()
+      ].join('\n');
+      text += frameSep + (t.length > limit ? t.substring(0, limit) : t);
+    }
+  }
+  return text;
+}
+
+String _join(List<List<(String, double, double, double, double)>> frames, int limit) {
   final out = <String>[];
   final seen = <String>{};
   var size = 0;
@@ -580,7 +596,128 @@ void _close(List<(List<String>, List<List<String>>)> segs, List<String> buf, Lis
 /// sonraki soruya ve parçaya gönderme yapan ("parçaya göre", "passage"…) sonraki sorulara eklenir. Numarası okunamayan soru,
 /// parçanın aralığının başı, öncekinin bir fazlası ya da sonrakinin bir eksiği (ilk soruysa [expected]) sayılır; aynı numara iki
 /// kez okunduysa (örtüşen kareler) şıkkı çok olan, eşitse gövdesi uzun olan kalır. İkiden az şıkkı olan soru atılır.
+// ---------------------------------------------------------------- kareler arası oylama (aynı sorunun birkaç karedeki okunuşları)
+
+/// ocrJoin(..., perFrame: true): birleşik yazı, ardından her karenin kendi yazısı bu işaretle ayrılarak.
+const String frameSep = '\f';
+const String _qLetters = 'abcçdefgğhıijklmnoöprsştuüvyzqwxâîû';
+Map<String, double> _lmTable = const {};
+double _lmFloor = 0.0;
+
+/// Harf üçlüsü modeli (tools/egitim/harf3.json; telefonda assets/ocr/harf3.json) yüklenir; yüklenmezse bütün yazılar eşit sayılır.
+void setQualityTable(String json) {
+  try {
+    final m = jsonDecode(json) as Map<String, dynamic>;
+    _lmFloor = (m['taban'] as num).toDouble();
+    _lmTable = {for (final e in (m['u'] as Map<String, dynamic>).entries) e.key: (e.value as num).toDouble()};
+  } catch (_) {
+    _lmTable = const {};
+    _lmFloor = 0.0;
+  }
+}
+
+bool get qualityTableLoaded => _lmTable.isNotEmpty;
+
+/// Harf üçlüsü modeli için yazı: küçük harf (Türkçe I/İ), rakamlar "0", boşluklar tek boşluk, öteki işaretler "#" (Windows: qnorm).
+String qnorm(String text) {
+  final t = text.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+  final out = StringBuffer();
+  for (final ch in t.split('')) {
+    if (_qLetters.contains(ch)) {
+      out.write(ch);
+    } else if (ch.compareTo('0') >= 0 && ch.compareTo('9') <= 0 && ch.length == 1) {
+      out.write('0');
+    } else if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
+      out.write(' ');
+    } else {
+      out.write('#');
+    }
+  }
+  return out.toString().replaceAll(RegExp(r' +'), ' ').trim();
+}
+
+/// Yazının düzgünlüğü: harf üçlülerinin ortalama log10 olasılığı (soru bankasından); bozuk okunmuş yazıda düşüktür.
+double textQuality(String text) {
+  final t = ' ${qnorm(text)} ';
+  if (t.length < 5) return _lmFloor;
+  var total = 0.0;
+  for (var i = 0; i + 2 < t.length; i++) {
+    total += _lmTable[t.substring(i, i + 3)] ?? _lmFloor;
+  }
+  return total / (t.length - 2);
+}
+
+bool _better((int, double) a, (int, double) b) => a.$1 != b.$1 ? a.$1 > b.$1 : a.$2 > b.$2;
+
+/// Aynı numaralı sorunun okunuşları -> tek soru: şıkkı çok olan (eşitse kökü düzgün olan) esas alınır; her şık için en düzgün okunuş
+/// seçilir, esasta eksik şık başka kareden tamamlanır; kök, en uzunun %80'inden kısa olmayan okunuşların en düzgünüdür; parça
+/// esasınki (yoksa en uzunu) (Windows: _vote).
+(int?, String, String, List<(String, String)>) _vote(List<(int?, String, String, List<(String, String)>)> cands) {
+  var base = cands[0];
+  for (final c in cands.skip(1)) {
+    if (_better((c.$4.length, textQuality(c.$3)), (base.$4.length, textQuality(base.$3)))) base = c;
+  }
+  var longest = 0;
+  for (final c in cands) {
+    if (c.$3.length > longest) longest = c.$3.length;
+  }
+  var stem = base.$3;
+  for (final c in cands) {
+    if (c.$3.length >= 0.8 * longest && textQuality(c.$3) > textQuality(stem)) stem = c.$3;
+  }
+  var passage = base.$2;
+  if (passage.isEmpty) {
+    for (final c in cands) {
+      if (c.$2.length > passage.length) passage = c.$2;
+    }
+  }
+  final opts = <(String, String)>[];
+  for (final letter in 'ABCDE'.split('')) {
+    final texts = [
+      for (final c in cands)
+        for (final o in c.$4)
+          if (o.$1 == letter) o.$2
+    ];
+    if (texts.isNotEmpty && (base.$4.any((o) => o.$1 == letter) || base.$4.length < 5)) {
+      var best = texts[0];
+      for (final t in texts.skip(1)) {
+        if (textQuality(t) > textQuality(best)) best = t;
+      }
+      opts.add((letter, best));
+    }
+  }
+  return (base.$1, passage, stem, opts);
+}
+
+/// Kameradan ya da belgeden okunmuş yazıyı sorulara böler ([_splitOne]). Yazı ocrJoin(..., perFrame: true) ile geldiyse her parça
+/// ayrı bölünür ve aynı numaralı sorunun okunuşları oylanır ([_vote]) (Windows: split_exam).
 List<(int?, String, String, List<(String, String)>)> splitExam(String text, [int? expected]) {
+  if (!text.contains(frameSep)) return _splitOne(text, expected);
+  final parts = text.split(frameSep);
+  final main = _splitOne(parts[0], expected);
+  final byN = <int, List<(int?, String, String, List<(String, String)>)>>{};
+  for (final q in main) {
+    if (q.$1 != null) byN.putIfAbsent(q.$1!, () => []).add(q);
+  }
+  final extra = <int>[];
+  for (final part in parts.skip(1)) {
+    for (final q in _splitOne(part, expected)) {
+      if (q.$1 == null) continue;
+      if (!byN.containsKey(q.$1)) {
+        byN[q.$1!] = [];
+        extra.add(q.$1!);
+      }
+      byN[q.$1]!.add(q);
+    }
+  }
+  extra.sort();
+  return [
+    for (final q in main) q.$1 == null ? q : _vote(byN[q.$1]!),
+    for (final n in extra) _vote(byN[n]!),
+  ];
+}
+
+List<(int?, String, String, List<(String, String)>)> _splitOne(String text, [int? expected]) {
   final lines = [
     for (final ln in text.replaceAll('\r', '\n').split('\n'))
       if (ln.trim().isNotEmpty) ln.trim()

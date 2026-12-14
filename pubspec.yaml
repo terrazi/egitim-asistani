@@ -56,5 +56,6 @@ hooks:
 flutter:
   uses-material-design: true
   assets:
+    - assets/ocr/
     - assets/ornekler/
     - assets/quiz/

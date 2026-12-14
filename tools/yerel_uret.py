@@ -122,6 +122,36 @@ for row in range(12):
                        x + 0.2, round(0.07 + row * 0.07, 3)))
 for fs in ([spread], [spread[::-1]], [sorted(spread, key=lambda l: (l[2], -l[1]))]):
     eq("ocrJoin(%s)" % d(fs), L.ocr_join(fs))
+# kareler arası oylama: aynı görüşün bozulmuş ikinci/üçüncü okunuşları (harf karışması, eksik satır)
+LE._LM = None
+for t in ("Bu parçada asıl anlatılmak istenen aşağıdakilerden hangisidir?", "Bu parçad asıl anlatılrnak istenen aşağıdakiIerden hangisidir?",
+          "sloga | DOE >4 Sas", "According to the passage, which is true?", "Accordinq to the passaqe, whlch is true?", "", "ab", "12,5 TL"):
+    eq("textQuality(%s)" % d(t), LE.text_quality(t))
+    eq("qnorm(%s)" % d(t), LE.qnorm(t))
+vrng = random.Random(7)
+
+
+def bozuk(frame, k):
+    out = []
+    for (t, a, b, c, e) in frame:
+        r = vrng.random()
+        if r < 0.12:
+            continue
+        if r < 0.45:
+            for x, y in (("l", "1"), ("m", "rn"), ("ı", "i"), ("a", "ä"), ("e", "c"), ("ş", "s")):
+                if x in t and vrng.random() < 0.5:
+                    t = t.replace(x, y, 1)
+        out.append((t, a, b, c, e))
+    return out
+
+
+for frames in list(KARE_TAKIMLARI.values()):
+    frames = [[tuple(l) for l in f] for f in frames]
+    same = [frames[0]] + [bozuk(frames[0], k) for k in range(2)]
+    for fs in (same, same[::-1], frames + [bozuk(f, 1) for f in frames]):
+        joined = L.ocr_join(fs, per_frame=True)
+        eq("ocrJoin(%s, perFrame: true)" % d(fs), joined)
+        texts.append(joined)
 for frames in KARE_TAKIMLARI.values():
     frames = [[tuple(l) for l in f] for f in frames]
     for fs in (frames, frames[::-1], frames[:1]):
@@ -178,11 +208,14 @@ for m in ("Generation failed (Exception: Tokenization failed or prompt too long)
 
 print("// ÜRETİLMİŞ DOSYA: tools/yerel_uret.py <Windows klasörü> > test/yerel_test.dart")
 print("// Beklenen değerleri Windows programı (sk/local_ai.py) üretir; elle değiştirmeyin.")
+print("import 'dart:io';")
+print()
 print("import 'package:egitim_asistani/rag/local_mode.dart';")
 print("import 'package:flutter_test/flutter_test.dart';")
 print()
 print("void main() {")
 print("  test(%s, () {" % d("yerel yapay zekanın kuralları (yer, istem, cevap temizleme, karşılaştırma, yazı birleştirme) Windows ile aynı"))
+print("    setQualityTable(File('tools/egitim/harf3.json').readAsStringSync());")
 print("\n".join(out))
 print("  });")
 print("}")

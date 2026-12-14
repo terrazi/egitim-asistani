@@ -1662,7 +1662,7 @@ class ExamFlow extends ChangeNotifier {
         debugPrint('[yerel] karenin yazisi okunamadi: $e');
       }
     }
-    var text = ocrJoin(frames);
+    var text = ocrJoin(frames, perFrame: true);
     if (head.isNotEmpty && text.isNotEmpty) text = '$head\n$text';
     debugPrint('[yerel] yerel model icin okunan yazi: ${text.length} harf, ${frames.length} kare');
     return text;
