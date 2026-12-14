@@ -176,6 +176,25 @@ pieces = ["1. - 3. soruları aşağıdaki parçaya göre cevaplayınız.", "Uzun
           "göre cevaplayınız.", "passage below,", "38. - 39. soruları", "aşağıdaki parçaya göre cevaplayınız.",
           "Göç uzun bir parçadır ve çok satır sürer " * 6, "an aşağıdakilerin hangisi çıkarılabilir?", "kurallarına bağlı değildir.",
           "The passage mainly discusses ----.", "The Athenians preferred selection by lot ----.", "46) The idea of commerce held that"]
+# noktasız soru numaraları ("30" satırı, "30 Aşağıdaki", "Soru 30", "30:", "30-"); tablo sayıları ve küçük harfle süren
+# satırlar numara sayılmaz; noktalı numaralarla sıra tutmayan noktasız numara okunamamış sayılır
+_kok = "Aşağıdaki cümlelerin hangisinde yazım yanlışı vardır?\nA) bir\nB) iki\nC) üç\nD) dört\nE) beş"
+texts += ["30\n" + _kok, "30 " + _kok, "Soru 30\n" + _kok, "30: " + _kok, "30- " + _kok, "30\n" + _kok + "\n31\n" + _kok,
+          "30\n" + _kok + "\n31. " + _kok, "5\n" + _kok + "\n31. " + _kok, "30. " + _kok + "\n97\nDiğer sayfaya geçiniz.",
+          "Tabloya göre hangisi doğrudur?\n12\n15\n18\nA) 12\nB) 15\nC) 18\nD) 21\nE) 24",
+          "Bir babanın yaşı oğlunun yaşının 4 katıdır.\n6\nyıl sonra 3 katı olacaktır. Babanın yaşı kaçtır?\nA) 12\nB) 15\nC) 18\nD) 21\nE) 24",
+          "5 - 3 = x ise\nx kaçtır?\nA) 1\nB) 2\nC) 3\nD) 4\nE) 5", "30 - The passage mainly focuses on ---.\nA) a\nB) b\nC) c\nD) d\nE) e",
+          "30-32. soruları aşağıdaki parçaya göre cevaplayınız.\nUzun bir parça metni burada yer alıyor ve devam ediyor.\n"
+          "35 Parçada asıl anlatılmak istenen nedir?\nA) a\nB) b\nC) c\nD) d\nE) e",
+          "“30” \n" + _kok, "30\n“Aşağıdaki” cümlelerden hangisi?\nA) a\nB) b\nC) c\nD) d\nE) e"]
+# karelerden birinde numara kadraj dışında: soru "sıradaki soru" diye ikinci kez çıkmaz, aynı sorunun oylamasına katılır;
+# sıradaki soru yazıdaki sırayla tutmuyorsa (eski sınavdan kalmış) yazıdaki sıra geçerlidir
+_F = "\f"
+texts += ["30. " + _kok + _F + _kok + _F + "30. " + _kok,
+          "29. Önceki soru nedir?\nA) a\nB) b\nC) c\nD) d\nE) e\n30. " + _kok + _F + _kok,
+          "30. " + _kok + _F + "31. Başka bir soru burada yer alıyor mu?\nA) x\nB) y\nC) z\nD) t\nE) w",
+          _kok + _F + _kok, _kok + "\n31. Başka bir soru burada yer alıyor mu?\nA) x\nB) y\nC) z\nD) t\nE) w",
+          _kok + "\n7. Başka bir soru burada yer alıyor mu?\nA) x\nB) y\nC) z\nD) t\nE) w"]
 for _ in range(40):
     texts.append("\n".join(rng.choice(pieces) for _ in range(rng.randint(1, 25))))
 for i, t in enumerate(texts):

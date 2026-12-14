@@ -167,6 +167,38 @@ def _texts(line, run):
 _GROUP_TAIL = re.compile(r"cevaplay|göre|parça|metn|paragraf|passage|text|below|according|refer", re.I)
 
 
+# Noktasız basılmış / noktası okunamamış soru numaraları (yalnız noktalı numara hiç yoksa bakılır): "Soru 30", "30:", "30-",
+# tek başına "30" satırı (ardından büyük harfle başlayan yazı gelir; tablo sayıları gibi art arda sayı satırları sayılmaz) ve
+# cümle başında "30 Aşağıdaki…". Bunlar okunmazsa numara "sıradaki soru"dan verilirdi (30. soru 97 sayılıyordu). Aynı yazıda
+# noktalı numarası okunan sorular varsa noktasız numara onlarla sıra tutmalıdır; tutmazsa okunamamış sayılır.
+_CAP_START = "A-ZÇĞİÖŞÜ\"“'(‘"
+_NUM_SORU = re.compile(r"^\s*soru\s*(\d{1,3})\s*[\.\):\-–]?\s*(.*)$", re.I)
+_NUM_MARK = re.compile(r"^\s*(\d{1,3})\s*[:\-–]\s*([" + _CAP_START + r"].*)$")
+_NUM_BARE = re.compile(r"^\s*(\d{1,3})\s*$")
+_NUM_WORD = re.compile(r"^\s*(\d{1,3})\s+([" + _CAP_START + r"].*)$")
+_CAP_LINE = re.compile(r"^\s*[" + _CAP_START + r"]*[A-ZÇĞİÖŞÜ]")
+
+
+def _loose_num(lines, i):
+    """[i]. satır noktasız yazılmış soru numarasıysa (numara, satırın kalanı); değilse None."""
+    line = lines[i]
+    first = i == 0 or lines[i - 1].rstrip().endswith(_SENT_END)
+    m = _NUM_SORU.match(line) or (_NUM_MARK.match(line) if first else None)
+    if m:
+        return int(m.group(1)), m.group(2).strip()
+    m = _NUM_BARE.match(line)
+    if m:
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        prev = lines[i - 1] if i > 0 else ""
+        if _CAP_LINE.match(nxt) and not _NUM_BARE.match(prev):
+            return int(m.group(1)), ""
+        return None
+    m = _NUM_WORD.match(line) if first else None
+    if m:
+        return int(m.group(1)), m.group(2).strip()
+    return None
+
+
 def _group_at(lines, i):
     """[i]. satırdaki soru aralığı ve aralık yönergesinin kapladığı satır sayısı: (aralık, satır sayısı) ya da (None, 0). Satır
     ikiye bölünmüş okunduysa ("Answer questions 38-41 according" / "to the passage below.") sonrakiyle birlikte; yönergenin
@@ -390,6 +422,27 @@ def _vote(cands):
     return (base[0], passage, stem, opts)
 
 
+def _qwords(q):
+    return {_low(w) for w in _WORD.findall(q[2] + " " + " ".join(t for _, t in q[3])) if len(w) >= 3}
+
+
+def _twin(q, by_n):
+    """Başka karelerde okunmuş sorulardan içeriği (kök + şıklar, en az üç harfli sözcükler) bununla aynı olanın numarası: ortak
+    sözcükler bütün sözcüklerin en az %60'ı; birden çoksa en benzeri. Yoksa None."""
+    words = _qwords(q)
+    best, score = None, 0.6
+    if not words:
+        return None
+    for n, cands in by_n.items():
+        other = _qwords(cands[0])
+        if not other:
+            continue
+        sim = len(words & other) / len(words | other)
+        if sim >= score and (best is None or sim > score):
+            best, score = n, sim
+    return best
+
+
 def split_exam(text, expected=None):
     """Kameradan ya da belgeden okunmuş yazıyı sorulara böler (_split_one). Yazı ocr_join(..., frames=True) ile geldiyse
     (birleşik yazı + her karenin yazısı, FRAME_SEP ile) her parça ayrı bölünür ve aynı numaralı sorunun okunuşları oylanır
@@ -404,7 +457,14 @@ def split_exam(text, expected=None):
             by_n.setdefault(q[0], []).append(q)
     extra = []
     for part in parts[1:]:
-        for q in _split_one(part, expected):
+        # tek karede numarası görünmeyen (kadraj dışında kalan) soru "sıradaki soru" sayılmaz (30. soru bir de 97 diye
+        # çıkıyordu): numarası okunmadıysa içeriği aynı olan soruya katılır, öyle bir soru yoksa atılır
+        for q in _split_one(part, None):
+            if q[0] is None:
+                twin = _twin(q, by_n)
+                if twin is not None:
+                    by_n[twin].append((twin,) + tuple(q[1:]))
+                    continue
             if q[0] is None:
                 continue
             if q[0] not in by_n:
@@ -476,6 +536,7 @@ def _split_one(text, expected=None):
         _close(segs, buf, opts)
 
     items = []              # [numara, aralık, parça yazısı, kök, şıklar]
+    loose_at = set()        # numarası noktasız okunan soruların sırası
     for buf, opts in segs:
         have = {o[0] for o in opts}
         kept = []
@@ -486,11 +547,21 @@ def _split_one(text, expected=None):
                 have.add(m.group(1).upper())
             else:
                 kept.append(line)
-        start = None
+        start, head, loose = None, None, False
         for i in range(len(kept) - 1, -1, -1):
             if _NUM.match(kept[i]) and not _group_at(kept, i)[0]:
                 start = i
+                m = _NUM.match(kept[i])
+                head = (int(m.group(1)), m.group(2))
                 break
+        if start is None:
+            for i in range(len(kept) - 1, -1, -1):
+                if _group_at(kept, i)[0] or (i > 0 and _group_at(kept, i - 1)[0]):
+                    continue
+                head = _loose_num(kept, i)
+                if head:
+                    start, loose = i, True
+                    break
         if start is None:
             pre, stem_lines, n = [], kept, None
             for i in range(len(kept)):
@@ -505,9 +576,8 @@ def _split_one(text, expected=None):
                     pre, stem_lines = kept[:k] + rest[:j], rest[j:]
                     break
         else:
-            m = _NUM.match(kept[start])
-            pre, n = kept[:start], int(m.group(1))
-            stem_lines = ([m.group(2)] if m.group(2) else []) + kept[start + 1:]
+            pre, n = kept[:start], head[0]
+            stem_lines = ([head[1]] if head[1] else []) + kept[start + 1:]
         rng = None
         body = []
         found = []          # bu sorunun önündeki yazıda biten parçalar (okuma sırası karışmış): [(aralık, yazı)]
@@ -535,19 +605,40 @@ def _split_one(text, expected=None):
                 last = items[-1][4]
                 last[-1] = (last[-1][0], (last[-1][1] + " " + pre_text).strip())
             pre_text = ""
+        if loose:
+            loose_at.add(len(items))
         items.append([n, rng, pre_text, "\n".join(stem_lines).strip(), [(l, t) for l, t in opts], found])
 
-    # numaralar: okunamayan, parçanın aralığının başı ya da öncekinin bir fazlası (ilk soruysa expected) sayılır
+    # noktasız numara: aralığın dışındaysa ya da noktalı numarası okunan en yakın soruyla sıra tutmuyorsa okunamamış sayılır
+    strict = [(i, it[0]) for i, it in enumerate(items) if it[0] is not None and i not in loose_at]
+    for i in loose_at:
+        it = items[i]
+        if it[1] and not it[1][0] <= it[0] <= it[1][1]:
+            it[0] = None
+        elif strict:
+            j, sn = min(strict, key=lambda x: abs(x[0] - i))
+            if it[0] != sn + (i - j):
+                it[0] = None
+
+    # numaralar: okunamayan, parçanın aralığının başı ya da öncekinin bir fazlası sayılır
     last_n = None
     for it in items:
         if it[0] is None:
-            it[0] = it[1][0] if it[1] else (last_n + 1 if last_n is not None else expected)
+            it[0] = it[1][0] if it[1] else (last_n + 1 if last_n is not None else None)
         if it[0] is not None:
             last_n = it[0]
+    lead = 0                # baştaki numarası okunamayan sorular
+    while lead < len(items) and items[lead][0] is None:
+        lead += 1
     # öncekinden çıkarılamadıysa sonrakinin bir eksiği
     for i in range(len(items) - 2, -1, -1):
         if items[i][0] is None and items[i + 1][0] is not None and items[i + 1][0] > 1:
             items[i][0] = items[i + 1][0] - 1
+    # baştakiler "sıradaki soru"dan (expected) sayılır; ama yazıda sonraki sorunun numarası okunduysa ve sıradaki soru ondan
+    # çıkan numaradan 2'den çok uzaksa (eski sınavdan kalmış ya da sayfa sırasız çekilmiş) yazıdaki sıra geçerlidir
+    if lead and expected is not None and (items[0][0] is None or abs(items[0][0] - expected) <= 2):
+        for k in range(lead):
+            items[k][0] = expected + k
     # yanlış okunmuş numara ("34." yerine "54."): iki yanındaki sorular ardışık bir boşluk bırakıyorsa o boşluğun numarasıdır
     for i in range(1, len(items) - 1):
         p, n, q = items[i - 1][0], items[i][0], items[i + 1][0]

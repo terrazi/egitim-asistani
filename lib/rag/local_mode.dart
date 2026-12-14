@@ -393,6 +393,35 @@ final RegExp _stemEnd = RegExp(r'(\?|-{3,}\.?|…)\s*$');
   return null;
 }
 
+// Noktasız basılmış / noktası okunamamış soru numaraları (yalnız noktalı numara hiç yoksa bakılır): "Soru 30", "30:", "30-",
+// tek başına "30" satırı (ardından büyük harfle başlayan yazı gelir; tablo sayıları gibi art arda sayı satırları sayılmaz) ve
+// cümle başında "30 Aşağıdaki…". Bunlar okunmazsa numara "sıradaki soru"dan verilirdi (30. soru 97 sayılıyordu). Aynı yazıda
+// noktalı numarası okunan sorular varsa noktasız numara onlarla sıra tutmalıdır; tutmazsa okunamamış sayılır.
+const String _capStart = 'A-ZÇĞİÖŞÜ"“\'(‘';
+final RegExp _numSoru = RegExp(r'^\s*soru\s*(\d{1,3})\s*[\.\):\-–]?\s*(.*)$', caseSensitive: false);
+final RegExp _numMark = RegExp(r'^\s*(\d{1,3})\s*[:\-–]\s*([' + _capStart + r'].*)$');
+final RegExp _numBare = RegExp(r'^\s*(\d{1,3})\s*$');
+final RegExp _numWord = RegExp(r'^\s*(\d{1,3})\s+([' + _capStart + r'].*)$');
+final RegExp _capLine = RegExp(r'^\s*[' + _capStart + r']*[A-ZÇĞİÖŞÜ]');
+
+/// [i]. satır noktasız yazılmış soru numarasıysa (numara, satırın kalanı); değilse null.
+(int, String)? _looseNum(List<String> lines, int i) {
+  final line = lines[i];
+  final first = i == 0 || _sentEnd.any(lines[i - 1].trimRight().endsWith);
+  var m = _numSoru.firstMatch(line) ?? (first ? _numMark.firstMatch(line) : null);
+  if (m != null) return (int.parse(m.group(1)!), m.group(2)!.trim());
+  m = _numBare.firstMatch(line);
+  if (m != null) {
+    final nxt = i + 1 < lines.length ? lines[i + 1] : '';
+    final prev = i > 0 ? lines[i - 1] : '';
+    if (_capLine.hasMatch(nxt) && !_numBare.hasMatch(prev)) return (int.parse(m.group(1)!), '');
+    return null;
+  }
+  m = first ? _numWord.firstMatch(line) : null;
+  if (m != null) return (int.parse(m.group(1)!), m.group(2)!.trim());
+  return null;
+}
+
 bool _isLower(String c) => c.isNotEmpty && c.toLowerCase() == c && c.toUpperCase() != c;
 
 /// [i]. satırdaki soru aralığı ve aralık yönergesinin kapladığı satır sayısı: (aralık, satır sayısı) ya da (null, 0). Satır
@@ -749,6 +778,31 @@ bool _better((int, double) a, (int, double) b) => a.$1 != b.$1 ? a.$1 > b.$1 : a
 
 /// Kameradan ya da belgeden okunmuş yazıyı sorulara böler ([_splitOne]). Yazı ocrJoin(..., perFrame: true) ile geldiyse her parça
 /// ayrı bölünür ve aynı numaralı sorunun okunuşları oylanır ([_vote]) (Windows: split_exam).
+Set<String> _qWords((int?, String, String, List<(String, String)>) q) => <String>{
+      for (final m in _word.allMatches('${q.$3} ${[for (final o in q.$4) o.$2].join(' ')}'))
+        if (m.group(0)!.length >= 3) _low(m.group(0)!)
+    };
+
+/// Başka karelerde okunmuş sorulardan içeriği (kök + şıklar, en az üç harfli sözcükler) bununla aynı olanın numarası: ortak
+/// sözcükler bütün sözcüklerin en az %60'ı; birden çoksa en benzeri. Yoksa null.
+int? _twin((int?, String, String, List<(String, String)>) q,
+    Map<int, List<(int?, String, String, List<(String, String)>)>> byN) {
+  final words = _qWords(q);
+  if (words.isEmpty) return null;
+  int? best;
+  var score = 0.6;
+  for (final e in byN.entries) {
+    final other = _qWords(e.value.first);
+    if (other.isEmpty) continue;
+    final sim = words.intersection(other).length / words.union(other).length;
+    if (sim >= score && (best == null || sim > score)) {
+      best = e.key;
+      score = sim;
+    }
+  }
+  return best;
+}
+
 List<(int?, String, String, List<(String, String)>)> splitExam(String text, [int? expected]) {
   if (!text.contains(frameSep)) return _splitOne(text, expected);
   final parts = text.split(frameSep);
@@ -759,7 +813,16 @@ List<(int?, String, String, List<(String, String)>)> splitExam(String text, [int
   }
   final extra = <int>[];
   for (final part in parts.skip(1)) {
-    for (final q in _splitOne(part, expected)) {
+    // tek karede numarası görünmeyen (kadraj dışında kalan) soru "sıradaki soru" sayılmaz (30. soru bir de 97 diye
+    // çıkıyordu): numarası okunmadıysa içeriği aynı olan soruya katılır, öyle bir soru yoksa atılır
+    for (final q in _splitOne(part)) {
+      if (q.$1 == null) {
+        final twin = _twin(q, byN);
+        if (twin != null) {
+          byN[twin]!.add((twin, q.$2, q.$3, q.$4));
+          continue;
+        }
+      }
       if (q.$1 == null) continue;
       if (!byN.containsKey(q.$1)) {
         byN[q.$1!] = [];
@@ -855,6 +918,7 @@ List<(int?, String, String, List<(String, String)>)> _splitOne(String text, [int
 
   // [numara, aralık, parça yazısı, kök, şıklar, önünde biten parçalar]
   final items = <_Item>[];
+  final looseAt = <int>{}; // numarası noktasız okunan soruların sırası
   for (final (sbuf, sopts0) in segs) {
     var sopts = [for (final x in sopts0) (x[0], x[1])];
     final have = {for (final x in sopts) x.$1};
@@ -870,10 +934,25 @@ List<(int?, String, String, List<(String, String)>)> _splitOne(String text, [int
       }
     }
     int? start;
+    (int, String)? head;
+    var loose = false;
     for (var i = kept.length - 1; i >= 0; i--) {
       if (_qNum.hasMatch(kept[i]) && _groupAt(kept, i).$1 == null) {
         start = i;
+        final m = _qNum.firstMatch(kept[i])!;
+        head = (int.parse(m.group(1)!), m.group(2)!);
         break;
+      }
+    }
+    if (start == null) {
+      for (var i = kept.length - 1; i >= 0; i--) {
+        if (_groupAt(kept, i).$1 != null || (i > 0 && _groupAt(kept, i - 1).$1 != null)) continue;
+        head = _looseNum(kept, i);
+        if (head != null) {
+          start = i;
+          loose = true;
+          break;
+        }
       }
     }
     List<String> pre, stemLines;
@@ -898,10 +977,9 @@ List<(int?, String, String, List<(String, String)>)> _splitOne(String text, [int
         }
       }
     } else {
-      final m = _qNum.firstMatch(kept[start])!;
       pre = kept.sublist(0, start);
-      n = int.parse(m.group(1)!);
-      stemLines = [if (m.group(2)!.isNotEmpty) m.group(2)!, ...kept.sublist(start + 1)];
+      n = head!.$1;
+      stemLines = [if (head.$2.isNotEmpty) head.$2, ...kept.sublist(start + 1)];
     }
     (int, int)? rng;
     var body = <String>[];
@@ -936,19 +1014,50 @@ List<(int?, String, String, List<(String, String)>)> _splitOne(String text, [int
       }
       preText = '';
     }
+    if (loose) looseAt.add(items.length);
     items.add(_Item(n, rng, preText, stemLines.join('\n').trim(), sopts, found));
   }
 
-  // numaralar: okunamayan, parçanın aralığının başı ya da öncekinin bir fazlası (ilk soruysa expected) sayılır
+  // noktasız numara: aralığın dışındaysa ya da noktalı numarası okunan en yakın soruyla sıra tutmuyorsa okunamamış sayılır
+  final strict = [
+    for (var i = 0; i < items.length; i++)
+      if (items[i].n != null && !looseAt.contains(i)) (i, items[i].n!)
+  ];
+  for (final i in looseAt) {
+    final it = items[i];
+    final r = it.rng;
+    if (r != null && !(r.$1 <= it.n! && it.n! <= r.$2)) {
+      it.n = null;
+    } else if (strict.isNotEmpty) {
+      var best = strict.first;
+      for (final x in strict) {
+        if ((x.$1 - i).abs() < (best.$1 - i).abs()) best = x;
+      }
+      if (it.n != best.$2 + (i - best.$1)) it.n = null;
+    }
+  }
+
+  // numaralar: okunamayan, parçanın aralığının başı ya da öncekinin bir fazlası sayılır
   int? lastN;
   for (final it in items) {
-    it.n ??= it.rng != null ? it.rng!.$1 : (lastN != null ? lastN + 1 : expected);
+    it.n ??= it.rng != null ? it.rng!.$1 : (lastN != null ? lastN + 1 : null);
     if (it.n != null) lastN = it.n;
+  }
+  var lead = 0; // baştaki numarası okunamayan sorular
+  while (lead < items.length && items[lead].n == null) {
+    lead++;
   }
   // öncekinden çıkarılamadıysa sonrakinin bir eksiği
   for (var k = items.length - 2; k >= 0; k--) {
     final nx = items[k + 1].n;
     if (items[k].n == null && nx != null && nx > 1) items[k].n = nx - 1;
+  }
+  // baştakiler "sıradaki soru"dan (expected) sayılır; ama yazıda sonraki sorunun numarası okunduysa ve sıradaki soru ondan
+  // çıkan numaradan 2'den çok uzaksa (eski sınavdan kalmış ya da sayfa sırasız çekilmiş) yazıdaki sıra geçerlidir
+  if (lead > 0 && expected != null && (items[0].n == null || (items[0].n! - expected).abs() <= 2)) {
+    for (var k = 0; k < lead; k++) {
+      items[k].n = expected + k;
+    }
   }
   // yanlış okunmuş numara ("34." yerine "54."): iki yanındaki sorular ardışık bir boşluk bırakıyorsa o boşluğun numarasıdır
   for (var k = 1; k < items.length - 1; k++) {
